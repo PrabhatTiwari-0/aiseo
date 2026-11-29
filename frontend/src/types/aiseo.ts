@@ -1,0 +1,254 @@
+export type Severity = "critical" | "warning" | "pass";
+export type CrawlerStatus = "allowed" | "blocked" | "unspecified";
+export type Sentiment = "positive" | "neutral" | "negative" | "absent";
+export type EngineName = "gemini" | "perplexity" | "openai" | "demo";
+export type OutreachStatus = "discovered" | "pitched" | "featured" | "ignored";
+
+export interface CrawlerRuleStatus {
+  bot_name: string;
+  owner: string;
+  status: CrawlerStatus;
+  matched_rule: string;
+}
+
+export interface RenderDiffResult {
+  checked: boolean;
+  engine: string;
+  raw_word_count: number;
+  rendered_word_count: number;
+  hidden_word_count: number;
+  hidden_pct: number;
+  pricing_hidden_in_js: boolean;
+  error?: string | null;
+}
+
+export interface RenderCheck {
+  status_code: number | null;
+  final_url: string;
+  fetch_error: string | null;
+  ssr_extractable: boolean;
+  detected_spa_shell: boolean;
+  meta_title: string;
+  meta_description: string;
+  canonical_url: string;
+  js_diff?: RenderDiffResult;
+}
+
+export interface LlmsTxtCheck {
+  exists: boolean;
+  url: string;
+  line_count: number;
+  has_h1: boolean;
+  has_links: boolean;
+  preview: string;
+}
+
+export interface SchemaCheck {
+  found_types: string[];
+  block_count: number;
+  missing_recommended: string[];
+  parse_errors: number;
+  raw_blocks: Record<string, unknown>[];
+}
+
+export interface AnswerFirstMetrics {
+  word_count: number;
+  h1_count: number;
+  h2_h3_count: number;
+  question_headings: string[];
+  question_heading_ratio: number;
+  table_count: number;
+  list_count: number;
+  avg_paragraph_words: number;
+  has_pricing_signals: boolean;
+}
+
+export interface AuditFinding {
+  category: "crawlers" | "rendering" | "schema" | "llms_txt" | "content";
+  severity: Severity;
+  title: string;
+  detail: string;
+  recommendation: string;
+}
+
+export interface TechnicalAuditResult {
+  readiness_score: number;
+  render_check: RenderCheck;
+  crawler_statuses: CrawlerRuleStatus[];
+  llms_txt: LlmsTxtCheck;
+  schema_check: SchemaCheck;
+  answer_first: AnswerFirstMetrics;
+  findings: AuditFinding[];
+}
+
+export interface CitedSource {
+  title: string;
+  url: string;
+  domain: string;
+}
+
+export interface PromptProbeResult {
+  prompt: string;
+  engine: EngineName;
+  mode: string;
+  raw_answer: string;
+  brand_mentioned: boolean;
+  brand_rank: number | null;
+  sentiment: Sentiment;
+  accuracy_notes: string;
+  mentioned_brands: string[];
+  competitors_mentioned: string[];
+  cited_sources: CitedSource[];
+  web_search_queries: string[];
+  cached?: boolean;
+  error?: string | null;
+}
+
+export interface EngineSummary {
+  engine: EngineName;
+  mode: string;
+  model_used: string;
+  visibility_score: number;
+  mention_rate_pct: number;
+  avg_rank: number | null;
+  prompt_count: number;
+}
+
+export interface CompetitorShare {
+  name: string;
+  is_target_brand: boolean;
+  mentions: number;
+  share_pct: number;
+}
+
+export interface DomainCount {
+  domain: string;
+  count: number;
+}
+
+export interface VisibilityResult {
+  mode: string;
+  model_used: string;
+  engines_used: EngineName[];
+  engine_breakdown: EngineSummary[];
+  visibility_score: number;
+  mention_rate_pct: number;
+  avg_rank: number | null;
+  competitor_shares: CompetitorShare[];
+  top_citation_domains: DomainCount[];
+  top_citation_urls: CitedSource[];
+  prompt_results: PromptProbeResult[];
+}
+
+export interface AnswerFirstRewrite {
+  question: string;
+  current_gap: string;
+  suggested_h2: string;
+  suggested_answer: string;
+  why_it_works: string;
+}
+
+export interface GeneratedFixes {
+  llms_txt: string;
+  json_ld_organization: string;
+  json_ld_product_or_app: string;
+  json_ld_faq: string;
+  robots_txt_snippet: string;
+  answer_first_rewrites: AnswerFirstRewrite[];
+}
+
+export interface ScanReport {
+  id: string;
+  created_at: string;
+  url: string;
+  brand_name: string;
+  industry: string;
+  competitors: string[];
+  overall_score: number;
+  technical_audit: TechnicalAuditResult;
+  visibility: VisibilityResult;
+  fixes: GeneratedFixes;
+}
+
+export interface ScanSummary {
+  id: string;
+  created_at: string;
+  url: string;
+  brand_name: string;
+  overall_score: number;
+  readiness_score: number;
+  visibility_score: number;
+  mode: string;
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  kind: "brand" | "competitor" | "prompt" | "domain";
+  status: "target" | "mentioned" | "absent" | "neutral";
+  weight: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface GraphLink {
+  source: string;
+  target: string;
+  kind: "cites" | "recommends" | "supports";
+  weight: number;
+}
+
+export interface GraphPayload {
+  scan_id: string;
+  brand_name: string;
+  nodes: GraphNode[];
+  links: GraphLink[];
+}
+
+export interface ScanRequestPayload {
+  url: string;
+  brand_name: string;
+  industry: string;
+  competitors: string[];
+  prompts: string[];
+  engines: Array<"gemini" | "perplexity" | "openai">;
+  check_js_diff: boolean;
+  use_cache: boolean;
+  gemini_api_key: string | null;
+  perplexity_api_key: string | null;
+  openai_api_key: string | null;
+  allow_demo_fallback: boolean;
+}
+
+export interface HealthStatus {
+  status: string;
+  gemini_configured: boolean;
+  gemini_model: string;
+  perplexity_configured: boolean;
+  perplexity_model: string;
+  openai_configured: boolean;
+  openai_model: string;
+}
+
+export interface OutreachTarget {
+  id: string;
+  brand_name: string;
+  domain: string;
+  url: string;
+  title: string;
+  status: OutreachStatus;
+  notes: string;
+  citation_count: number;
+  last_scan_id: string;
+  updated_at: string;
+}
+
+export interface BrandTrendPoint {
+  scan_id: string;
+  created_at: string;
+  url: string;
+  overall_score: number;
+  readiness_score: number;
+  visibility_score: number;
+  mention_rate_pct: number;
+  mode: string;
+}

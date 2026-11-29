@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AISEO — GEO Audit &amp; Gemini Visibility Scanner</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <span class="logo-badge">AISEO</span>
+      <span>GEO Audit &amp; Gemini Visibility Scanner</span>
+    </div>
+    <div id="server-status" class="pill">
+      <span id="status-dot" class="dot"></span>
+      <span id="status-text">Checking Gemini status...</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="card">
+        <h2>New AISEO Scan</h2>
+        <form id="scan-form">
+          <label for="url">Website URL</label>
+          <input id="url" type="text" placeholder="https://example.com" required />
+
+          <label for="brand">Brand Name</label>
+          <input id="brand" type="text" placeholder="e.g. Linear, Kova CRM" required />
+
+          <label for="industry">Category / Industry (optional)</label>
+          <input id="industry" type="text" placeholder="e.g. B2B CRM software" />
+
+          <label for="competitors">Competitors (comma-separated)</label>
+          <input id="competitors" type="text" placeholder="e.g. HubSpot, Pipedrive, Zoho" />
+
+          <label for="prompts">Buyer-Intent Prompts (one per line, optional)</label>
+          <textarea id="prompts" placeholder="Leave blank to auto-generate 3–4 buyer prompts, or enter custom ones..."></textarea>
+
+          <label for="api-key">Gemini API Key (optional override)</label>
+          <input id="api-key" type="password" placeholder="Uses .env GEMINI_API_KEY or Demo Mode" />
+
+          <button id="run-btn" class="btn" type="submit">Run Audit &amp; Visibility Scan</button>
+          <div id="form-error" class="error-box hidden"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header-row">
+          <h2>Recent Scans</h2>
+          <button id="refresh-history" class="btn-secondary" type="button">Refresh</button>
+        </div>
+        <div id="history-list" class="history-list">
+          <div class="muted">No scans saved yet.</div>
+        </div>
+      </section>
+    </aside>
+
+    <section id="results-area">
+      <div id="empty-state" class="card empty-state">
+        <h2>Run your first AI Search Visibility Audit</h2>
+        <p class="muted empty-desc">
+          Enter any website URL and brand name. AISEO checks raw HTML crawlability,
+          <code>robots.txt</code> AI bot access, JSON-LD schema, <code>/llms.txt</code>,
+          probes Gemini with Google Search grounding, and generates ready-to-deploy fixes.
+        </p>
+      </div>
+
+      <div id="report-view" class="hidden">
+        <div class="banner">
+          <div>
+            <strong id="rep-brand"></strong>
+            <span class="muted rep-url" id="rep-url"></span>
+            <span id="rep-mode-badge" class="badge rep-mode-badge"></span>
+          </div>
+          <div class="banner-actions">
+            <a id="download-md-btn" class="btn-secondary" href="#" download>Download Report (.md)</a>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Overall AISEO Score</div>
+            <div class="kpi-val" id="kpi-overall">--</div>
+            <div class="kpi-sub">Blended readiness + visibility</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Technical Readiness</div>
+            <div class="kpi-val" id="kpi-tech">--</div>
+            <div class="kpi-sub">Crawl, SSR, schema, llms.txt</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">AI Search Visibility</div>
+            <div class="kpi-val" id="kpi-vis">--</div>
+            <div class="kpi-sub">Share-of-voice &amp; rank</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Prompt Mention Rate</div>
+            <div class="kpi-val" id="kpi-mention">--</div>
+            <div class="kpi-sub" id="kpi-rank-sub">Avg rank: --</div>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tab-tech">1. Technical Audit</button>
+          <button class="tab-btn" data-tab="tab-vis">2. Gemini Visibility &amp; Citations</button>
+          <button class="tab-btn" data-tab="tab-fixes">3. Generated Fixes</button>
+        </div>
+
+        <div id="tab-tech" class="card tab-panel">
+          <h3>Findings &amp; Action Items</h3>
+          <div id="findings-list"></div>
+
+          <h3 class="section-top">AI Crawler Policies (<code>robots.txt</code>)</h3>
+          <table>
+            <thead>
+              <tr><th>Bot</th><th>Owner</th><th>Status</th><th>Matched Rule</th></tr>
+            </thead>
+            <tbody id="crawlers-body"></tbody>
+          </table>
+
+          <h3 class="section-top">Page &amp; Answer-First Signals</h3>
+          <div id="metrics-summary" class="muted"></div>
+        </div>
+
+        <div id="tab-vis" class="card tab-panel hidden">
+          <div class="vis-grid">
+            <div>
+              <h3>Brand Share of Voice</h3>
+              <div id="sov-list"></div>
+            </div>
+            <div>
+              <h3>Top Citation Domains to Target</h3>
+              <div id="citations-list"></div>
+            </div>
+          </div>
+
+          <h3 class="section-top">Prompt-by-Prompt Breakdown</h3>
+          <div id="prompts-breakdown"></div>
+        </div>
+
+        <div id="tab-fixes" class="card tab-panel hidden">
+          <h3>Answer-First H2/H3 Rewrites</h3>
+          <div id="rewrites-list"></div>
+
+          <div class="code-head">
+            <h3>1. Generated <code>/llms.txt</code></h3>
+            <button class="btn-secondary copy-btn" data-target="fix-llms">Copy</button>
+          </div>
+          <pre id="fix-llms"></pre>
+
+          <div class="code-head">
+            <h3>2. JSON-LD: <code>Organization</code></h3>
+            <button class="btn-secondary copy-btn" data-target="fix-org">Copy</button>
+          </div>
+          <pre id="fix-org"></pre>
+
+          <div class="code-head">
+            <h3>3. JSON-LD: <code>SoftwareApplication / Product</code></h3>
+            <button class="btn-secondary copy-btn" data-target="fix-app">Copy</button>
+          </div>
+          <pre id="fix-app"></pre>
+
+          <div class="code-head">
+            <h3>4. JSON-LD: <code>FAQPage</code></h3>
+            <button class="btn-secondary copy-btn" data-target="fix-faq">Copy</button>
+          </div>
+          <pre id="fix-faq"></pre>
+
+          <div class="code-head">
+            <h3>5. AI-Ready <code>robots.txt</code> Snippet</h3>
+            <button class="btn-secondary copy-btn" data-target="fix-robots">Copy</button>
+          </div>
+          <pre id="fix-robots"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
