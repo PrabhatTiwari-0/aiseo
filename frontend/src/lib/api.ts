@@ -1,5 +1,6 @@
 import type {
   BrandTrendPoint,
+  EngineName,
   GraphPayload,
   HealthStatus,
   OutreachStatus,
@@ -102,8 +103,26 @@ export async function probeFollowupPrompt(
   return res.json();
 }
 
+export interface PlannedProbe {
+  index: number;
+  engine: EngineName;
+  prompt: string;
+  /** True when this engine has no API key and the demo simulator will answer. */
+  simulated?: boolean;
+}
+
+export interface ScanStageEvent {
+  step: "audit" | "visibility" | "fixes" | string;
+  message: string;
+  total_prompts?: number;
+  planned?: PlannedProbe[];
+  /** Sent on the first stage: engines that will run, and which of them are simulated. */
+  engines?: EngineName[];
+  simulated_engines?: EngineName[];
+}
+
 export interface StreamHandlers {
-  onStage?: (payload: { step: string; message: string; total_prompts?: number }) => void;
+  onStage?: (payload: ScanStageEvent) => void;
   onAuditComplete?: (audit: TechnicalAuditResult) => void;
   onPromptProbed?: (payload: {
     index: number;
@@ -117,11 +136,13 @@ export interface StreamHandlers {
 export async function streamScan(
   payload: ScanRequestPayload,
   handlers: StreamHandlers,
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch("/api/scan/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!res.ok || !res.body) {

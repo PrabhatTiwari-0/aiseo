@@ -117,6 +117,9 @@ class ScanService:
 
     async def stream_scan(self, payload: ScanRequest) -> AsyncIterator[tuple[str, dict[str, object]]]:
         """Execute a multi-engine scan while yielding real-time SSE events."""
+        # Resolve providers up front: whether an engine falls back to the demo simulator
+        # depends only on API keys, so clients can be told before any probing happens.
+        providers = self._resolve_providers(payload)
         yield (
             "stage",
             {
@@ -125,6 +128,8 @@ class ScanService:
                     "Auditing robots.txt, SSR HTML, JSON-LD, /llms.txt"
                     + (" + headless JS diff..." if payload.check_js_diff else "...")
                 ),
+                "engines": [prov.engine for prov in providers],
+                "simulated_engines": [prov.engine for prov in providers if prov.mode == "demo"],
             },
         )
         technical_audit = await audit_website(
@@ -141,7 +146,6 @@ class ScanService:
             competitors=payload.competitors,
             audit=technical_audit,
         )
-        providers = self._resolve_providers(payload)
         work_items = [(prov, prompt) for prov in providers for prompt in prompts]
         total_probes = len(work_items)
 
@@ -151,6 +155,17 @@ class ScanService:
                 "step": "visibility",
                 "message": f"Probing {len(prompts)} prompt(s) across {len(providers)} engine(s)...",
                 "total_prompts": total_probes,
+                # Planned work items in index order so clients can render placeholders
+                # before each `prompt_probed` event (which carries the same `index`).
+                "planned": [
+                    {
+                        "index": i,
+                        "engine": prov.engine,
+                        "prompt": prompt,
+                        "simulated": prov.mode == "demo",
+                    }
+                    for i, (prov, prompt) in enumerate(work_items)
+                ],
             },
         )
 

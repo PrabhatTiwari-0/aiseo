@@ -1,94 +1,133 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
+import { useState } from "react";
 
-import { Badge } from "@/components/ui/Badge";
+import { AnswerCard } from "@/components/hud/AnswerCard";
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { GraphPayload, ScanReport } from "@/types/aiseo";
 
+type AnswerFilter = "all" | "mentioned" | "absent";
+
+/** 2D "AI Answers" view: one readable card per buyer question, plus most-cited sources. */
 export function Citation2DFallback({
   report,
-  graph,
 }: {
   report: ScanReport;
   graph: GraphPayload;
 }) {
-  const setSelectedNodeId = useAiseoStore((s) => s.setSelectedNodeId);
-  const selectedNodeId = useAiseoStore((s) => s.selectedNodeId);
+  const engineFilter = useAiseoStore((s) => s.engineFilter);
+  const [filter, setFilter] = useState<AnswerFilter>("all");
+
+  const byEngine = report.visibility.prompt_results.filter(
+    (p) => engineFilter === "all" || p.engine === engineFilter,
+  );
+  const mentionedCount = byEngine.filter((p) => p.brand_mentioned).length;
+  const visible = byEngine.filter((p) =>
+    filter === "all" ? true : filter === "mentioned" ? p.brand_mentioned : !p.brand_mentioned,
+  );
+
+  const filters: Array<{ id: AnswerFilter; label: string; count: number }> = [
+    { id: "all", label: "All", count: byEngine.length },
+    { id: "absent", label: "Not mentioned", count: byEngine.length - mentionedCount },
+    { id: "mentioned", label: "Mentioned", count: mentionedCount },
+  ];
 
   return (
-    <div className="h-full overflow-y-auto p-5">
-      <div className="mb-4">
-        <h2 className="text-base font-semibold text-ink">
-          Visibility &amp; Citation Matrix (2D Accessible View)
-        </h2>
-        <p className="text-xs text-ink-2">
-          Click any prompt row to inspect full AI responses in the side drawer.
-        </p>
-      </div>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-3xl space-y-4 p-5">
+        <header>
+          <h2 className="text-[17px] font-semibold text-ink">What AI tells buyers</h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">
+            <strong className={mentionedCount ? "text-success" : "text-error"}>
+              {report.brand_name}
+            </strong>{" "}
+            was mentioned in{" "}
+            <strong className="tabular-nums text-ink">
+              {mentionedCount} of {byEngine.length}
+            </strong>{" "}
+            answers{engineFilter !== "all" ? ` from ${engineFilter}` : ""}. Your brand is
+            highlighted in green, other brands in amber.
+          </p>
+        </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-[10px] border border-line bg-surface p-4">
-          <h3 className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
-            Probed Prompts ({report.visibility.prompt_results.length})
-          </h3>
-          <div className="space-y-2">
-            {report.visibility.prompt_results.map((probe, idx) => {
-              const nodeId = `prompt:${probe.engine}:${idx}`;
-              const selected = selectedNodeId === nodeId;
-              return (
-                <button
-                  key={`${probe.engine}-${probe.prompt}-${idx}`}
-                  type="button"
-                  onClick={() => setSelectedNodeId(nodeId)}
-                  className={`w-full rounded-[8px] border p-3 text-left transition-colors ${
-                    selected
-                      ? "border-accent bg-accent/10"
-                      : "border-line bg-canvas hover:border-accent/50"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-medium text-ink">
-                      <span className="mr-1.5 font-mono text-[10px] uppercase text-muted">
-                        [{probe.engine}]
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter answers">
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f.id}
+              className={`rounded-[6px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                filter === f.id
+                  ? "border-accent bg-accent/10 text-ink"
+                  : "border-line bg-surface text-ink-2 hover:text-ink"
+              }`}
+            >
+              {f.label} <span className="tabular-nums text-muted">{f.count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-3">
+          {visible.length === 0 ? (
+            <div className="rounded-[12px] border border-dashed border-line p-6 text-center text-[13px] text-ink-2">
+              No answers match this filter.
+            </div>
+          ) : (
+            visible.map((probe, idx) => (
+              <AnswerCard
+                key={`${probe.engine}-${probe.prompt}-${idx}`}
+                probe={probe}
+                brandName={report.brand_name}
+                extraCompetitors={report.competitors}
+              />
+            ))
+          )}
+        </div>
+
+        {report.visibility.top_citation_domains.length > 0 && (
+          <section className="rounded-[12px] border border-line bg-surface p-4">
+            <h3 className="text-[14px] font-semibold text-ink">Sources AI trusts most</h3>
+            <p className="mt-0.5 text-[12px] text-ink-2">
+              Getting listed or reviewed on these sites is the fastest off-site way into these
+              answers.
+            </p>
+            <ul className="mt-3 divide-y divide-line">
+              {report.visibility.top_citation_domains.map((d) => {
+                const example = report.visibility.top_citation_urls.find(
+                  (u) => u.domain === d.domain,
+                );
+                return (
+                  <li key={d.domain} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[12px] text-ink">{d.domain}</div>
+                      {example?.title && (
+                        <div className="truncate text-[12px] text-ink-2">{example.title}</div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="text-[12px] tabular-nums text-muted">
+                        cited {d.count}×
                       </span>
-                      {probe.prompt}
-                    </span>
-                    <Badge tone={probe.brand_mentioned ? "success" : "error"} mono>
-                      {probe.brand_mentioned ? `#${probe.brand_rank ?? "?"}` : "Absent"}
-                    </Badge>
-                  </div>
-                  <div className="mt-1.5 text-[11px] text-ink-2">
-                    {probe.accuracy_notes || `Brands: ${probe.mentioned_brands.join(", ") || "None"}`}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-[10px] border border-line bg-surface p-4">
-          <h3 className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
-            Top Cited Sources ({graph.nodes.filter((n) => n.kind === "domain").length} domains)
-          </h3>
-          <div className="space-y-2">
-            {report.visibility.top_citation_urls.map((src) => (
-              <a
-                key={src.url}
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 rounded-[8px] border border-line bg-canvas p-2.5 text-xs hover:border-accent"
-              >
-                <div className="min-w-0">
-                  <div className="font-mono text-[11px] text-accent">{src.domain}</div>
-                  <div className="truncate text-ink">{src.title || src.url}</div>
-                </div>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted" />
-              </a>
-            ))}
-          </div>
-        </div>
+                      {example && (
+                        <a
+                          href={example.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${d.domain}`}
+                          className="text-muted hover:text-accent"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
     </div>
   );

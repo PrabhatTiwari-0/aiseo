@@ -3,6 +3,7 @@
 import { Check, ExternalLink, Plus, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 
+import { AnswerCard } from "@/components/hud/AnswerCard";
 import { Badge } from "@/components/ui/Badge";
 import { createOutreach } from "@/lib/api";
 import { useAiseoStore } from "@/store/useAiseoStore";
@@ -237,7 +238,22 @@ export function NodeInspectorDrawer() {
 
       <div className="flex-1 overflow-y-auto p-4">
         {node.kind === "brand" && <BrandInspector report={report} />}
-        {node.kind === "prompt" && <PromptInspector node={node} />}
+        {node.kind === "prompt" &&
+          (() => {
+            const probeIdx = Number(node.id.split(":").pop());
+            const probe = report.visibility.prompt_results[probeIdx];
+            return probe ? (
+              <AnswerCard
+                probe={probe}
+                brandName={report.brand_name}
+                extraCompetitors={report.competitors}
+                defaultExpanded
+                className="shadow-none"
+              />
+            ) : (
+              <PromptInspector node={node} />
+            );
+          })()}
         {node.kind === "domain" && <DomainInspector node={node} brandName={report.brand_name} />}
         {node.kind === "competitor" && (
           <div className="space-y-3 text-xs text-ink-2">

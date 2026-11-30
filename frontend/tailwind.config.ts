@@ -1,24 +1,30 @@
 import type { Config } from "tailwindcss";
 
+const token = (name: string) =>
+  `color-mix(in srgb, var(${name}) calc(<alpha-value> * 100%), transparent)`;
+
 const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   darkMode: ["class", '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        canvas: "var(--bg)",
-        surface: "var(--surface)",
-        subtle: "var(--surface-2)",
-        ink: "var(--text)",
-        "ink-2": "var(--text-2)",
-        muted: "var(--muted)",
-        line: "var(--border)",
-        accent: "var(--accent)",
-        "accent-hover": "var(--accent-hover)",
-        "accent-fg": "var(--accent-fg)",
-        success: "var(--success)",
-        warning: "var(--warning)",
-        error: "var(--error)",
+        // Tokens are CSS variables (light/dark in globals.css). Wrapping them in color-mix
+        // with <alpha-value> makes opacity modifiers like bg-success/10 or border-accent/30
+        // work; with a bare var() Tailwind silently drops those utilities.
+        canvas: token("--bg"),
+        surface: token("--surface"),
+        subtle: token("--surface-2"),
+        ink: token("--text"),
+        "ink-2": token("--text-2"),
+        muted: token("--muted"),
+        line: token("--border"),
+        accent: token("--accent"),
+        "accent-hover": token("--accent-hover"),
+        "accent-fg": token("--accent-fg"),
+        success: token("--success"),
+        warning: token("--warning"),
+        error: token("--error"),
       },
       borderRadius: {
         control: "6px",
@@ -27,8 +33,18 @@ const config: Config = {
         panel: "14px",
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
-        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+        display: ["var(--font-display)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
+      },
+      keyframes: {
+        rise: {
+          from: { opacity: "0", transform: "translateY(6px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+      },
+      animation: {
+        rise: "rise 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both",
       },
       boxShadow: {
         quiet: "0 1px 2px rgba(23, 25, 22, 0.04), 0 4px 12px rgba(23, 25, 22, 0.03)",

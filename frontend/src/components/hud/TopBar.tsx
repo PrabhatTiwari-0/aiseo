@@ -42,8 +42,25 @@ export function TopBar() {
   const setCommandOpen = useAiseoStore((s) => s.setCommandOpen);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
   const setMobileSidebarOpen = useAiseoStore((s) => s.setMobileSidebarOpen);
+  const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
+  const isScanning = useAiseoStore((s) => s.isScanning);
+  const scanTarget = useAiseoStore((s) => s.scanTarget);
+  const scanError = useAiseoStore((s) => s.scanError);
+  const closeLiveScan = useAiseoStore((s) => s.closeLiveScan);
 
-  const has3DView = activeWorkspace === "constellation" || activeWorkspace === "xray";
+  // While the live scan view is open it covers the tabs' content, so the bar describes the
+  // scan instead of the previously loaded report.
+  const showingLiveScan = liveScanOpen && Boolean(scanTarget);
+  const has3DView =
+    !showingLiveScan && (activeWorkspace === "constellation" || activeWorkspace === "xray");
+
+  const openTab = (id: ActiveWorkspace) => {
+    if (showingLiveScan) {
+      if (isScanning) return;
+      closeLiveScan();
+    }
+    setActiveWorkspace(id);
+  };
   const hasLiveKey = Boolean(
     health?.gemini_configured || health?.perplexity_configured || health?.openai_configured,
   );
@@ -71,34 +88,66 @@ export function TopBar() {
 
         <span className="hidden text-line sm:inline">/</span>
 
-        {report && (
+        {showingLiveScan && scanTarget ? (
+          <div className="hidden items-center gap-2 text-xs sm:flex" role="status">
+            <span className="max-w-[14rem] truncate font-medium text-ink">{scanTarget.brandName}</span>
+            {isScanning ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-accent">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
+                SCANNING
+              </span>
+            ) : scanError ? (
+              <span className="rounded-[6px] border border-error/30 bg-error/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-error">
+                FAILED
+              </span>
+            ) : (
+              <span className="rounded-[6px] border border-success/30 bg-success/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-success">
+                COMPLETE
+              </span>
+            )}
+          </div>
+        ) : report ? (
           <div className="hidden items-center gap-2 text-xs xl:flex">
             <span className="font-medium text-ink">{report.brand_name}</span>
-            <span className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-ink-2">
-              {report.id === "kova-sandbox"
-                ? "SANDBOX"
-                : report.visibility.mode === "demo"
-                  ? "SIMULATED"
-                  : "GROUNDED"}
-            </span>
+            {report.id === "kova-sandbox" ? (
+              <span className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2">
+                SANDBOX
+              </span>
+            ) : report.visibility.mode === "demo" ? (
+              <span
+                className="rounded-[6px] border border-warning/40 bg-warning/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-warning"
+                title="AI answers in this report came from the demo engine, not real AI search"
+              >
+                SIMULATED
+              </span>
+            ) : (
+              <span className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2">
+                GROUNDED
+              </span>
+            )}
           </div>
-        )}
+        ) : null}
 
         <nav
           className="flex items-center gap-0.5 rounded-[8px] border border-line bg-subtle p-0.5"
           aria-label="Workspace tabs"
         >
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = activeWorkspace === id;
+            const active = !showingLiveScan && activeWorkspace === id;
+            const locked = showingLiveScan && isScanning;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveWorkspace(id)}
-                className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                onClick={() => openTab(id)}
+                disabled={locked}
+                aria-current={active ? "page" : undefined}
+                aria-label={label}
+                title={locked ? "Available when the scan finishes" : label}
+                className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
                   active
                     ? "bg-surface text-ink shadow-quiet"
-                    : "text-ink-2 hover:text-ink"
+                    : "text-ink-2 hover:text-ink disabled:hover:text-ink-2"
                 }`}
               >
                 <Icon className={`h-3.5 w-3.5 ${active ? "text-accent" : ""}`} />
@@ -112,7 +161,7 @@ export function TopBar() {
       <div className="flex items-center gap-1.5 sm:gap-2">
         <div className="hidden items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2 py-1 text-[11px] text-ink-2 2xl:flex">
           <span className={`h-1.5 w-1.5 rounded-full ${hasLiveKey ? "bg-success" : "bg-warning"}`} />
-          <span className="font-mono text-[10px]">{hasLiveKey ? "API READY" : "DEMO / BYOK"}</span>
+          <span className="font-mono text-[11px]">{hasLiveKey ? "API READY" : "DEMO / BYOK"}</span>
         </div>
 
         <button
@@ -153,10 +202,10 @@ export function TopBar() {
           aria-label="Open command bar"
         >
           <Command className="h-3.5 w-3.5" />
-          <span className="font-mono text-[10px]">⌘K</span>
+          <span className="font-mono text-[11px]">⌘K</span>
         </button>
 
-        {report && (
+        {report && !isScanning && (
           <>
             <a
               href={`/api/scans/${encodeURIComponent(report.id)}/report.pdf`}

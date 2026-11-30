@@ -7,6 +7,7 @@ import { Citation2DFallback } from "@/components/hud/Citation2DFallback";
 import { CommandBar } from "@/components/hud/CommandBar";
 import { FixesStudio } from "@/components/hud/FixesStudio";
 import { LeftRail } from "@/components/hud/LeftRail";
+import { LiveScanView } from "@/components/hud/LiveScanView";
 import { NodeInspectorDrawer } from "@/components/hud/NodeInspectorDrawer";
 import { OutreachBoard } from "@/components/hud/OutreachBoard";
 import { OverviewView } from "@/components/hud/OverviewView";
@@ -40,6 +41,7 @@ function WorkspaceShell() {
   const graph = useAiseoStore((s) => s.graph);
   const activeWorkspace = useAiseoStore((s) => s.activeWorkspace);
   const renderDimension = useAiseoStore((s) => s.renderDimension);
+  const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
   const triggerCameraPreset = useAiseoStore((s) => s.triggerCameraPreset);
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setHealth = useAiseoStore((s) => s.setHealth);
@@ -99,7 +101,11 @@ function WorkspaceShell() {
         </div>
       )}
 
-      {!report || !graph ? (
+      {liveScanOpen ? (
+        <main className="flex-1 overflow-y-auto bg-canvas">
+          <LiveScanView />
+        </main>
+      ) : !report || !graph ? (
         !bootError && (
           <div className="flex flex-1 items-center justify-center font-mono text-xs text-muted">
             Loading workspace...
@@ -114,15 +120,17 @@ function WorkspaceShell() {
           )}
 
           {activeWorkspace === "constellation" && (
-            <div className="flex flex-1 flex-col lg:h-[calc(100vh-53px)] lg:flex-row">
+            <div className="flex flex-1 flex-col lg:h-[calc(100vh-57px)] lg:flex-row">
               <LeftRail />
 
-              <div className="relative h-[460px] flex-1 bg-canvas lg:h-full">
+              <div className="relative min-h-[500px] w-full flex-1 bg-canvas lg:min-h-0">
                 {renderDimension === "3d" ? (
                   <>
-                    <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
-                      <DynamicCitationConstellation graph={graph} />
-                    </WebGLGuard>
+                    <div className="absolute inset-0">
+                      <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
+                        <DynamicCitationConstellation graph={graph} />
+                      </WebGLGuard>
+                    </div>
 
                     <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2 sm:inset-x-4 sm:bottom-4 sm:gap-3">
                       <div className="pointer-events-auto flex items-center gap-1 rounded-[8px] border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md">
@@ -131,7 +139,7 @@ function WorkspaceShell() {
                             key={preset}
                             type="button"
                             onClick={() => triggerCameraPreset(preset)}
-                            className="rounded-[6px] px-2.5 py-1 font-mono text-[10px] uppercase text-ink-2 transition-colors hover:bg-subtle hover:text-ink"
+                            className="rounded-[6px] px-2.5 py-1 font-mono text-[11px] uppercase text-ink-2 transition-colors hover:bg-subtle hover:text-ink"
                           >
                             {preset}
                           </button>
@@ -151,20 +159,22 @@ function WorkspaceShell() {
           )}
 
           {activeWorkspace === "xray" && (
-            <div className="flex flex-1 flex-col lg:h-[calc(100vh-53px)] lg:flex-row">
+            <div className="flex flex-1 flex-col lg:h-[calc(100vh-57px)] lg:flex-row">
               <LeftRail />
 
-              <div className="relative h-[440px] flex-1 bg-canvas lg:h-full">
+              <div className="relative min-h-[500px] w-full flex-1 bg-canvas lg:min-h-0">
                 {renderDimension === "3d" ? (
-                  <WebGLGuard
-                    fallback={
-                      <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
-                        WebGL unavailable — inspect all 5 layers using the numbered selector on the right.
-                      </div>
-                    }
-                  >
-                    <DynamicSiteXRayStack audit={report.technical_audit} />
-                  </WebGLGuard>
+                  <div className="absolute inset-0">
+                    <WebGLGuard
+                      fallback={
+                        <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
+                          WebGL unavailable — inspect all 5 layers using the numbered selector on the right.
+                        </div>
+                      }
+                    >
+                      <DynamicSiteXRayStack audit={report.technical_audit} />
+                    </WebGLGuard>
+                  </div>
                 ) : (
                   <SiteXRayChecklist audit={report.technical_audit} />
                 )}

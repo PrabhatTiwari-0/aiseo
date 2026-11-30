@@ -1,12 +1,11 @@
 "use client";
 
-import { Loader2, Radio } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input, Textarea } from "@/components/ui/Input";
-import { fetchHistory, streamScan } from "@/lib/api";
+import { useScan } from "@/hooks/useScan";
 import { useAiseoStore } from "@/store/useAiseoStore";
 
 type EngineChoice = "gemini" | "perplexity" | "openai";
@@ -21,20 +20,7 @@ export function ScanModal() {
   const open = useAiseoStore((s) => s.scanModalOpen);
   const setOpen = useAiseoStore((s) => s.setScanModalOpen);
   const isScanning = useAiseoStore((s) => s.isScanning);
-  const scanStatusText = useAiseoStore((s) => s.scanStatusText);
-  const liveAudit = useAiseoStore((s) => s.liveAudit);
-  const liveProbes = useAiseoStore((s) => s.liveProbes);
-  const scanTotalPrompts = useAiseoStore((s) => s.scanTotalPrompts);
-  const scanError = useAiseoStore((s) => s.scanError);
-
-  const startScanProgress = useAiseoStore((s) => s.startScanProgress);
-  const setScanStage = useAiseoStore((s) => s.setScanStage);
-  const setLiveAudit = useAiseoStore((s) => s.setLiveAudit);
-  const appendLiveProbe = useAiseoStore((s) => s.appendLiveProbe);
-  const setScanError = useAiseoStore((s) => s.setScanError);
-  const finishScan = useAiseoStore((s) => s.finishScan);
-  const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
-  const setHistory = useAiseoStore((s) => s.setHistory);
+  const { runScan } = useScan();
 
   const [url, setUrl] = useState("");
   const [brandName, setBrandName] = useState("");
@@ -58,60 +44,38 @@ export function ScanModal() {
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    startScanProgress();
-
-    try {
-      await streamScan(
-        {
-          url: url.trim(),
-          brand_name: brandName.trim(),
-          industry: industry.trim(),
-          competitors: competitors
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          prompts: prompts
-            .split("\n")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          engines,
-          check_js_diff: checkJsDiff,
-          use_cache: useCache,
-          gemini_api_key: geminiKey.trim() || null,
-          perplexity_api_key: perplexityKey.trim() || null,
-          openai_api_key: openaiKey.trim() || null,
-          allow_demo_fallback: true,
-        },
-        {
-          onStage: (stage) => setScanStage(stage.message, stage.total_prompts),
-          onAuditComplete: (audit) => setLiveAudit(audit),
-          onPromptProbed: (evt) => appendLiveProbe(evt.probe),
-          onComplete: async ({ report, graph }) => {
-            setReportAndGraph(report, graph);
-            finishScan();
-            setOpen(false);
-            try {
-              setHistory(await fetchHistory());
-            } catch {
-              // Non-fatal history refresh failure
-            }
-          },
-        },
-      );
-    } catch (err) {
-      setScanError(err instanceof Error ? err.message : "Scan failed");
-    }
+    // Hand off to LiveScanView, which takes over the workspace and streams results in.
+    setOpen(false);
+    void runScan({
+      url: url.trim(),
+      brand_name: brandName.trim(),
+      industry: industry.trim(),
+      competitors: competitors
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      prompts: prompts
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      engines,
+      check_js_diff: checkJsDiff,
+      use_cache: useCache,
+      gemini_api_key: geminiKey.trim() || null,
+      perplexity_api_key: perplexityKey.trim() || null,
+      openai_api_key: openaiKey.trim() || null,
+      allow_demo_fallback: true,
+    });
   };
 
   return (
     <Dialog
       open={open}
       onClose={() => setOpen(false)}
-      disableClose={isScanning}
       title="Run Multi-Engine AISEO Scan"
-      description="Streams technical audit, multi-engine AI probes, and 3D citation graph in real time."
+      description="Watch the site audit and each AI engine's answer stream in live."
     >
       <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -259,32 +223,6 @@ export function ScanModal() {
           )}
         </div>
 
-        {isScanning && (
-          <div className="space-y-2 rounded-[8px] border border-accent/30 bg-accent/10 p-3">
-            <div className="flex items-center gap-2 font-medium text-ink">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-              <span>{scanStatusText}</span>
-            </div>
-            {liveAudit && (
-              <div className="flex items-center gap-2 font-mono text-[11px] text-success">
-                <Radio className="h-3 w-3" />
-                <span>Technical readiness scored: {liveAudit.readiness_score}/100</span>
-              </div>
-            )}
-            {scanTotalPrompts > 0 && (
-              <div className="font-mono text-[11px] text-ink-2">
-                Probes completed: {liveProbes.length}/{scanTotalPrompts}
-              </div>
-            )}
-          </div>
-        )}
-
-        {scanError && (
-          <div className="rounded-[8px] border border-error/30 bg-error/10 p-2.5 text-error">
-            {scanError}
-          </div>
-        )}
-
         <div className="flex justify-end gap-2 pt-2">
           <Button
             type="button"
@@ -295,7 +233,7 @@ export function ScanModal() {
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isScanning}>
-            {isScanning ? "Streaming Scan..." : "Start Scan"}
+            {isScanning ? "A scan is running…" : "Start Scan"}
           </Button>
         </div>
       </form>

@@ -17,22 +17,20 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { fetchHistory, streamScan } from "@/lib/api";
+import { useScan } from "@/hooks/useScan";
 import { useAiseoStore } from "@/store/useAiseoStore";
 
 export function OverviewView() {
   const report = useAiseoStore((s) => s.report);
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
-  const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
-  const setHistory = useAiseoStore((s) => s.setHistory);
+  const running = useAiseoStore((s) => s.isScanning);
+  const health = useAiseoStore((s) => s.health);
+  const { runScan } = useScan();
 
   const [url, setUrl] = useState("");
   const [brandName, setBrandName] = useState("");
   const [competitors, setCompetitors] = useState("");
-  const [running, setRunning] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!report) return null;
 
@@ -55,53 +53,29 @@ export function OverviewView() {
     ]),
   ).slice(0, 4);
 
-  const handleQuickScan = async (e: React.FormEvent) => {
+  const handleQuickScan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim() || !brandName.trim() || running) return;
-    setRunning(true);
-    setErrorMsg(null);
-    setStatusMsg("Auditing robots.txt, HTML & AI engines...");
-
-    try {
-      await streamScan(
-        {
-          url: url.trim(),
-          brand_name: brandName.trim(),
-          industry: "",
-          competitors: competitors
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          prompts: [],
-          engines: ["gemini"],
-          check_js_diff: false,
-          use_cache: true,
-          gemini_api_key: null,
-          perplexity_api_key: null,
-          openai_api_key: null,
-          allow_demo_fallback: true,
-        },
-        {
-          onStage: (stage) => setStatusMsg(stage.message),
-          onComplete: async ({ report: nextReport, graph: nextGraph }) => {
-            setReportAndGraph(nextReport, nextGraph);
-            setStatusMsg(null);
-            setUrl("");
-            setBrandName("");
-            setCompetitors("");
-            try {
-              setHistory(await fetchHistory());
-            } catch {
-              // Non-fatal history refresh
-            }
-          },
-        },
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Scan failed");
-    } finally {
-      setRunning(false);
-    }
+    void runScan({
+      url: url.trim(),
+      brand_name: brandName.trim(),
+      industry: "",
+      competitors: competitors
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      prompts: [],
+      engines: ["gemini"],
+      check_js_diff: false,
+      use_cache: true,
+      gemini_api_key: null,
+      perplexity_api_key: null,
+      openai_api_key: null,
+      allow_demo_fallback: true,
+    });
+    setUrl("");
+    setBrandName("");
+    setCompetitors("");
   };
 
   return (
@@ -111,19 +85,19 @@ export function OverviewView() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
                 {isSandbox ? "Interactive Demo Dataset" : "Active Brand Audit"}
               </span>
               <Badge tone={isSandbox ? "neutral" : "accent"} mono>
                 {report.brand_name}
               </Badge>
             </div>
-            <h1 className="mt-1.5 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            <h1 className="mt-2 font-display text-[26px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[32px]">
               {isSandbox
                 ? "See why AI engines skip or cite your brand—and how to fix it."
                 : `${report.brand_name} — AI Visibility & Readiness Overview`}
             </h1>
-            <p className="mt-1 max-w-3xl text-[13px] text-ink-2">
+            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
               {isSandbox
                 ? "You are viewing the Kova CRM sample audit. Enter your own website below to check how Gemini, Perplexity, and ChatGPT Search read your site and rank your brand."
                 : `Audited ${report.url}. Review what AI search engines said below, fix technical blockers, and pitch cited publishers.`}
@@ -187,12 +161,24 @@ export function OverviewView() {
           </div>
         </form>
 
-        {statusMsg && (
-          <div className="mt-2.5 font-mono text-[11px] text-accent">{statusMsg}</div>
+        {health && !health.gemini_configured && (
+          <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-ink-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+            <span>
+              No Gemini API key is configured, so AI answers will be <strong>simulated</strong>.
+              Site checks are always real. For real answers, add a key under{" "}
+              <button
+                type="button"
+                onClick={() => setScanModalOpen(true)}
+                className="font-medium text-accent hover:underline"
+              >
+                Advanced Scan Options
+              </button>
+              .
+            </span>
+          </p>
         )}
-        {errorMsg && (
-          <div className="mt-2.5 font-mono text-[11px] text-error">{errorMsg}</div>
-        )}
+
       </section>
 
       {/* Plain-English 3-Part Diagnosis */}
@@ -200,18 +186,18 @@ export function OverviewView() {
         <div className="flex flex-col justify-between rounded-[12px] border border-line bg-surface p-5">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
                 1 · AI Visibility Verdict
               </span>
               <span className="font-mono text-lg font-semibold tabular-nums text-accent">
                 {report.visibility.visibility_score}/100
               </span>
             </div>
-            <h2 className="mt-2 text-sm font-semibold text-ink">
+            <h2 className="mt-2.5 text-[15px] font-semibold text-ink">
               Mentioned in {mentionedCount} of {prompts.length} buyer questions (
               {report.visibility.mention_rate_pct}%)
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">
               {missedPrompts.length > 0
                 ? `Omitted when buyers ask: "${missedPrompts[0].prompt}". Competitors are capturing those recommendations instead.`
                 : "Your brand appeared across all probed buyer questions."}
@@ -221,35 +207,35 @@ export function OverviewView() {
           <button
             type="button"
             onClick={() => setActiveWorkspace("constellation")}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
           >
             <Network className="h-3.5 w-3.5" />
             <span>Inspect AI Answers &amp; Citations</span>
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <div className="flex flex-col justify-between rounded-[12px] border border-line bg-surface p-5">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
                 2 · Site Crawlability
               </span>
               <span className="font-mono text-lg font-semibold tabular-nums text-ink">
                 {report.technical_audit.readiness_score}/100
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-1.5">
+            <div className="mt-2.5 flex items-center gap-1.5">
               {topBlocker ? (
                 <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
               ) : (
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
               )}
-              <h2 className="text-sm font-semibold text-ink">
+              <h2 className="text-[15px] font-semibold text-ink">
                 {topBlocker ? topBlocker.title : "Technical site checks passed"}
               </h2>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">
               {topBlocker
                 ? topBlocker.detail
                 : "AI search crawlers can read your HTML, structured data, and /llms.txt cleanly."}
@@ -259,28 +245,28 @@ export function OverviewView() {
           <button
             type="button"
             onClick={() => setActiveWorkspace("xray")}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
           >
             <Layers className="h-3.5 w-3.5" />
             <span>Review 5-Layer Site Audit</span>
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <div className="flex flex-col justify-between rounded-[12px] border border-line bg-surface p-5">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
                 3 · Recommended Next Steps
               </span>
               <Badge tone="neutral" mono>
                 ACTIONABLE
               </Badge>
             </div>
-            <h2 className="mt-2 text-sm font-semibold text-ink">
+            <h2 className="mt-2.5 text-[15px] font-semibold text-ink">
               Ship on-site code fixes &amp; pitch {uniqueDomains.length} cited sites
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">
               {uniqueDomains.length > 0
                 ? `AI engines heavily cite ${uniqueDomains.join(", ")}. Copy your generated /llms.txt + JSON-LD and pitch those sources.`
                 : "Generate and deploy /llms.txt, JSON-LD schemas, and Answer-First Q&A sections."}
@@ -291,7 +277,7 @@ export function OverviewView() {
             <button
               type="button"
               onClick={() => setActiveWorkspace("fixes")}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
             >
               <FileCode2 className="h-3.5 w-3.5" />
               <span>Open Fix Studio</span>
@@ -299,7 +285,7 @@ export function OverviewView() {
             <button
               type="button"
               onClick={() => setActiveWorkspace("outreach")}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-ink hover:underline"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2 hover:text-ink hover:underline"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Open Outreach ({uniqueDomains.length})</span>
@@ -311,10 +297,10 @@ export function OverviewView() {
       {/* Guided 4-Step Workflow */}
       <section className="rounded-[12px] border border-line bg-surface p-5">
         <div className="mb-3 flex items-center justify-between">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
             How AISEO Works — 4-Step Workflow
           </div>
-          <div className="flex items-center gap-1.5 font-mono text-[11px] text-ink-2">
+          <div className="flex items-center gap-1.5 font-mono text-[12px] text-ink-2">
             <Globe className="h-3.5 w-3.5 text-accent" />
             <span>{report.url}</span>
           </div>
@@ -353,12 +339,12 @@ export function OverviewView() {
               onClick={() => setActiveWorkspace(item.tab)}
               className="group rounded-[10px] border border-line bg-canvas p-4 text-left transition-colors hover:border-accent"
             >
-              <div className="font-mono text-[10px] font-semibold text-accent">{item.step}</div>
-              <div className="mt-1 flex items-center justify-between text-xs font-semibold text-ink">
+              <div className="font-mono text-[11px] font-semibold text-accent">{item.step}</div>
+              <div className="mt-1 flex items-center justify-between text-[13px] font-semibold text-ink">
                 <span>{item.title}</span>
                 <ArrowRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-2">{item.desc}</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-ink-2">{item.desc}</p>
             </button>
           ))}
         </div>
