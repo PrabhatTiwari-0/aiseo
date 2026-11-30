@@ -1,7 +1,9 @@
 "use client";
 
 import { History, Sparkles, X } from "lucide-react";
+import { useMemo } from "react";
 
+import { buildOrbitModel } from "@/lib/answerOrbit";
 import { fetchSandbox, fetchScanWithGraph } from "@/lib/api";
 import { useAiseoStore, type EngineFilter } from "@/store/useAiseoStore";
 
@@ -14,6 +16,7 @@ const ENGINE_FILTERS: Array<{ id: EngineFilter; label: string }> = [
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const report = useAiseoStore((s) => s.report);
+  const orbit = useMemo(() => (report ? buildOrbitModel(report).insights : null), [report]);
   const history = useAiseoStore((s) => s.history);
   const activeWorkspace = useAiseoStore((s) => s.activeWorkspace);
   const renderDimension = useAiseoStore((s) => s.renderDimension);
@@ -148,28 +151,28 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      {activeWorkspace === "constellation" && renderDimension === "3d" && (
-        <div className="border-t border-line p-4 text-[11px] text-ink-2">
-          <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">
-            3D Legend
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rotate-45 bg-accent" /> Target Brand (Octahedron)
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-ink-2" /> Competitor (Facet)
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-[2px] bg-success" /> Prompt Won
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-[2px] bg-error" /> Prompt Missed
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-muted" /> Cited Publisher (Hex)
-            </div>
-          </div>
+      {activeWorkspace === "constellation" && renderDimension === "3d" && orbit && (
+        <div className="border-t border-line p-4 text-[12px] text-ink-2">
+          <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">What you&apos;re looking at</div>
+          <ul className="space-y-1.5">
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-success" aria-hidden />
+              {orbit.brandName} (you) · in {orbit.mentioned} of {orbit.answers} answers
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-muted" aria-hidden />
+              Other brands recommended
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-error" aria-hidden />
+              You weren&apos;t mentioned ({orbit.missing})
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rotate-45 bg-warning" aria-hidden />
+              Websites AI quoted ({orbit.domainCount})
+            </li>
+          </ul>
+          <p className="mt-2 text-[11px] text-muted">Closer to the centre = ranked higher.</p>
         </div>
       )}
 

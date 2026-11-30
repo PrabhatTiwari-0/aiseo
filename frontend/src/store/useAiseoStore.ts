@@ -51,6 +51,8 @@ interface AiseoState {
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
   selectedXRayLayer: number;
+  /** Current step of the Answer Orbit guided tour (null = not touring). */
+  orbitTourStep: number | null;
 
   /** Live scan theatre state (see components/hud/LiveScanView). */
   liveScanOpen: boolean;
@@ -86,6 +88,7 @@ interface AiseoState {
   setSelectedNodeId: (id: string | null) => void;
   setHoveredNodeId: (id: string | null) => void;
   setSelectedXRayLayer: (layerIdx: number) => void;
+  setOrbitTourStep: (step: number | null) => void;
 
   startScanProgress: (target: ScanTarget) => void;
   setScanStage: (step: ScanStep, event: ScanStageEvent) => void;
@@ -116,6 +119,7 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   selectedNodeId: null,
   hoveredNodeId: null,
   selectedXRayLayer: 0,
+  orbitTourStep: null,
 
   liveScanOpen: false,
   isScanning: false,
@@ -159,6 +163,7 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
   setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),
   setSelectedXRayLayer: (selectedXRayLayer) => set({ selectedXRayLayer }),
+  setOrbitTourStep: (orbitTourStep) => set({ orbitTourStep }),
 
   startScanProgress: (scanTarget) =>
     set({

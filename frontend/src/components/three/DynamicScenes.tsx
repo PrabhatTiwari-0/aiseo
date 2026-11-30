@@ -32,16 +32,13 @@ export const DynamicScrollWorkflowScene = dynamic(
   },
 );
 
-export const DynamicCitationConstellation = dynamic(
-  () =>
-    import("@/components/three/CitationConstellation").then(
-      (m) => m.CitationConstellation,
-    ),
+export const DynamicAnswerOrbit = dynamic(
+  () => import("@/components/three/AnswerOrbit").then((m) => m.AnswerOrbit),
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center font-mono text-xs text-muted">
-        Initializing 3D Citation Constellation…
+      <div className="flex h-full w-full items-center justify-center text-[12px] text-muted">
+        Loading the 3D Answer Orbit…
       </div>
     ),
   },

@@ -18,7 +18,7 @@ import { TopBar } from "@/components/hud/TopBar";
 import { TrendsView } from "@/components/hud/TrendsView";
 import { XRayInspectorPanel } from "@/components/hud/XRayInspectorPanel";
 import {
-  DynamicCitationConstellation,
+  DynamicAnswerOrbit,
   DynamicSiteXRayStack,
 } from "@/components/three/DynamicScenes";
 import { WebGLGuard } from "@/components/three/WebGLGuard";
@@ -128,7 +128,7 @@ function WorkspaceShell() {
                   <>
                     <div className="absolute inset-0">
                       <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
-                        <DynamicCitationConstellation graph={graph} />
+                        <DynamicAnswerOrbit report={report} />
                       </WebGLGuard>
                     </div>
 
