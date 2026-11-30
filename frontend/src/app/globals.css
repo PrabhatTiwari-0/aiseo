@@ -17,6 +17,14 @@
   --success: #1E744C;
   --warning: #9C6421;
   --error: #B33F3F;
+  /* Rank heat ramp (accent over surface; validated ordinal, light end >= 2:1).
+     --heat-1 is rank #1 (strongest). Each has a text ink chosen for >= 4.5:1. */
+  --heat-1: #607360;
+  --heat-1-ink: #FFFFFF;
+  --heat-2: #839283;
+  --heat-2-ink: #141613;
+  --heat-3: #A7B1A7;
+  --heat-3-ink: #141613;
 }
 
 [data-theme="dark"] {
@@ -34,6 +42,13 @@
   --success: #3FA073;
   --warning: #D19146;
   --error: #D96565;
+  /* On a dark surface, stronger ranks are lighter. */
+  --heat-1: #8B9F87;
+  --heat-1-ink: #111310;
+  --heat-2: #73836F;
+  --heat-2-ink: #111310;
+  --heat-3: #4F5A4D;
+  --heat-3-ink: #F3F4EF;
 }
 
 html {

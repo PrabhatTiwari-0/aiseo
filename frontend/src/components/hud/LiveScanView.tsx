@@ -360,10 +360,10 @@ function ResultBanner() {
     >
       <div className="flex flex-wrap items-center gap-5">
         <div className="flex items-baseline gap-1">
-          <span className={`font-mono text-[44px] font-semibold leading-none tabular-nums ${scoreTone(result.overall_score)}`}>
+          <span className={`text-[52px] font-semibold leading-none tracking-[-0.03em] ${scoreTone(result.overall_score)}`}>
             {overall}
           </span>
-          <span className="font-mono text-[14px] text-muted">/100</span>
+          <span className="text-[15px] text-muted">/100</span>
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-medium uppercase tracking-wider text-muted">

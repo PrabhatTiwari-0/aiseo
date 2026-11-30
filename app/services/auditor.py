@@ -22,6 +22,7 @@ from app.models import (
     LlmsTxtCheck,
     RenderCheck,
     SchemaCheck,
+    ScoreComponent,
     TechnicalAuditResult,
 )
 from app.services.js_diff import diff_raw_vs_rendered
@@ -302,6 +303,130 @@ def _extract_price_snippets(chunks: list[str]) -> list[str]:
     return snippets
 
 
+def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, int]:
+    """Points for question headings (8), tables/lists (6), and pricing/concise copy (6)."""
+    if answer_first.question_heading_ratio >= 0.25:
+        headings = 8
+    elif answer_first.question_headings:
+        headings = 4
+    else:
+        headings = 0
+
+    if answer_first.table_count > 0 or answer_first.list_count >= 2:
+        structure = 6
+    elif answer_first.list_count == 1:
+        structure = 3
+    else:
+        structure = 0
+
+    if answer_first.has_pricing_signals and 10 <= answer_first.avg_paragraph_words <= 65:
+        facts = 6
+    elif answer_first.has_pricing_signals or (0 < answer_first.avg_paragraph_words <= 80):
+        facts = 3
+    else:
+        facts = 0
+    return headings, structure, facts
+
+
+def readiness_components(
+    render_check: RenderCheck,
+    crawler_statuses: list[CrawlerRuleStatus],
+    llms_txt: LlmsTxtCheck,
+    schema_check: SchemaCheck,
+    answer_first: AnswerFirstMetrics,
+) -> list[ScoreComponent]:
+    """Points earned per readiness area (max 20/25/20/15/20 = 100), in display order."""
+    words = answer_first.word_count
+
+    # AI bot access (20)
+    blocked = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
+    if not blocked:
+        crawlers = ScoreComponent(
+            category="crawlers", label="AI bots allowed in", earned=20, max_points=20,
+            summary="No AI search crawlers are blocked in robots.txt.",
+        )
+    else:
+        crawlers = ScoreComponent(
+            category="crawlers", label="AI bots allowed in",
+            earned=max(0, round(20 * (1 - len(blocked) / max(len(crawler_statuses), 1)))),
+            max_points=20,
+            summary=f"{len(blocked)} of {len(crawler_statuses)} AI crawlers blocked: {', '.join(blocked)}.",
+        )
+
+    # Rendering (25)
+    if render_check.fetch_error:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript", earned=0, max_points=25,
+            summary="The page could not be fetched, so nothing was readable.",
+        )
+    elif render_check.ssr_extractable:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript", earned=25, max_points=25,
+            summary=f"{words} words are readable in the raw HTML.",
+        )
+    else:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript",
+            earned=8 if words > 40 else 0, max_points=25,
+            summary=f"Only {words} words are readable without running JavaScript.",
+        )
+
+    # Structured data (20)
+    if not schema_check.missing_recommended and schema_check.block_count > 0:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=20, max_points=20,
+            summary=f"Found {', '.join(schema_check.found_types)}.",
+        )
+    elif schema_check.block_count > 0:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=10, max_points=20,
+            summary=f"Missing {', '.join(schema_check.missing_recommended)}.",
+        )
+    else:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=0, max_points=20,
+            summary="No JSON-LD structured data found.",
+        )
+
+    # /llms.txt (15)
+    if llms_txt.exists and llms_txt.has_links:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=15, max_points=15,
+            summary=f"Live with {llms_txt.line_count} lines and links.",
+        )
+    elif llms_txt.exists:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=8, max_points=15,
+            summary="Exists but has no Markdown links to key pages.",
+        )
+    else:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=0, max_points=15,
+            summary="No /llms.txt at the domain root.",
+        )
+
+    # Answer-ready content (20)
+    headings, structure, facts = _answer_first_points(answer_first)
+    gaps = []
+    if headings < 8:
+        gaps.append("few question-style headings")
+    if structure < 6:
+        gaps.append("no comparison tables or lists")
+    if facts < 6:
+        gaps.append("pricing or concise answers missing")
+    content = ScoreComponent(
+        category="content", label="Answer-ready page content",
+        earned=headings + structure + facts, max_points=20,
+        summary=(
+            ("Gaps: " + "; ".join(gaps) + ".")
+            if gaps
+            else "Question headings, tables or lists, and pricing are all present."
+        ),
+    )
+
+    return [crawlers, rendering, schema, llms, content]
+
+
 def score_technical_readiness(
     render_check: RenderCheck,
     crawler_statuses: list[CrawlerRuleStatus],
@@ -309,8 +434,21 @@ def score_technical_readiness(
     schema_check: SchemaCheck,
     answer_first: AnswerFirstMetrics,
 ) -> tuple[int, list[AuditFinding]]:
-    """Compute a 0-100 AI-Readiness score and itemized AuditFinding list."""
-    score = 0
+    """Compute a 0-100 AI-Readiness score and itemized AuditFinding list.
+
+    The score is the sum of `readiness_components`, so the per-area breakdown shown to
+    users always adds up to the headline number.
+    """
+    score = sum(
+        c.earned
+        for c in readiness_components(
+            render_check=render_check,
+            crawler_statuses=crawler_statuses,
+            llms_txt=llms_txt,
+            schema_check=schema_check,
+            answer_first=answer_first,
+        )
+    )
     findings: list[AuditFinding] = []
 
     # 1. Rendering & Crawlability (25 pts)
@@ -325,7 +463,6 @@ def score_technical_readiness(
             )
         )
     elif render_check.ssr_extractable:
-        score += 25
         findings.append(
             AuditFinding(
                 category="rendering",
@@ -336,7 +473,6 @@ def score_technical_readiness(
             )
         )
     else:
-        score += 8 if answer_first.word_count > 40 else 0
         findings.append(
             AuditFinding(
                 category="rendering",
@@ -370,7 +506,6 @@ def score_technical_readiness(
     # 2. AI Bot Policies (20 pts)
     blocked_bots = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
     if not blocked_bots:
-        score += 20
         findings.append(
             AuditFinding(
                 category="crawlers",
@@ -381,7 +516,6 @@ def score_technical_readiness(
             )
         )
     else:
-        score += max(0, round(20 * (1 - len(blocked_bots) / max(len(crawler_statuses), 1))))
         findings.append(
             AuditFinding(
                 category="crawlers",
@@ -394,7 +528,6 @@ def score_technical_readiness(
 
     # 3. JSON-LD Structured Data (20 pts)
     if not schema_check.missing_recommended and schema_check.block_count > 0:
-        score += 20
         findings.append(
             AuditFinding(
                 category="schema",
@@ -405,7 +538,6 @@ def score_technical_readiness(
             )
         )
     elif schema_check.block_count > 0:
-        score += 10
         findings.append(
             AuditFinding(
                 category="schema",
@@ -431,7 +563,6 @@ def score_technical_readiness(
 
     # 4. /llms.txt Readiness (15 pts)
     if llms_txt.exists and llms_txt.has_links:
-        score += 15
         findings.append(
             AuditFinding(
                 category="llms_txt",
@@ -442,7 +573,6 @@ def score_technical_readiness(
             )
         )
     elif llms_txt.exists:
-        score += 8
         findings.append(
             AuditFinding(
                 category="llms_txt",
@@ -464,23 +594,7 @@ def score_technical_readiness(
         )
 
     # 5. Answer-First Content Structure (20 pts)
-    af_points = 0
-    if answer_first.question_heading_ratio >= 0.25:
-        af_points += 8
-    elif answer_first.question_headings:
-        af_points += 4
-
-    if answer_first.table_count > 0 or answer_first.list_count >= 2:
-        af_points += 6
-    elif answer_first.list_count == 1:
-        af_points += 3
-
-    if answer_first.has_pricing_signals and 10 <= answer_first.avg_paragraph_words <= 65:
-        af_points += 6
-    elif answer_first.has_pricing_signals or (0 < answer_first.avg_paragraph_words <= 80):
-        af_points += 3
-
-    score += af_points
+    af_points = sum(_answer_first_points(answer_first))
     findings.append(
         AuditFinding(
             category="content",

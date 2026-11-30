@@ -21,6 +21,7 @@ from app.repositories import ScanRepository
 from app.services.auditor import audit_website
 from app.services.generators import build_generated_fixes
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
+from app.services.scoring import compute_overall_score
 from app.services.visibility import aggregate_visibility, build_default_prompts, select_providers
 
 
@@ -240,8 +241,8 @@ class ScanService:
             api_key=active_gemini_key,
             model=self.settings.gemini_model,
         )
-        overall_score = round(
-            technical_audit.readiness_score * 0.45 + visibility.visibility_score * 0.55
+        overall_score = compute_overall_score(
+            technical_audit.readiness_score, visibility.visibility_score
         )
         report = ScanReport(
             id=uuid4().hex[:12],
@@ -300,9 +301,8 @@ class ScanService:
             competitors=base_report.competitors,
             providers=all_providers,
         )
-        updated_overall = round(
-            base_report.technical_audit.readiness_score * 0.45
-            + updated_visibility.visibility_score * 0.55
+        updated_overall = compute_overall_score(
+            base_report.technical_audit.readiness_score, updated_visibility.visibility_score
         )
         updated_report = base_report.model_copy(
             update={

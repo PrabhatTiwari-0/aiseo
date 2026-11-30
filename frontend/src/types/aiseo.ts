@@ -71,6 +71,14 @@ export interface AuditFinding {
   recommendation: string;
 }
 
+export interface ScoreComponent {
+  category: AuditFinding["category"];
+  label: string;
+  earned: number;
+  max_points: number;
+  summary: string;
+}
+
 export interface TechnicalAuditResult {
   readiness_score: number;
   render_check: RenderCheck;
@@ -79,6 +87,8 @@ export interface TechnicalAuditResult {
   schema_check: SchemaCheck;
   answer_first: AnswerFirstMetrics;
   findings: AuditFinding[];
+  /** Points per readiness area; sums to readiness_score. */
+  score_breakdown?: ScoreComponent[];
 }
 
 export interface CitedSource {

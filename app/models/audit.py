@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CrawlerRuleStatus(BaseModel):
@@ -99,6 +99,16 @@ class ExtractedSiteContext(BaseModel):
     price_snippets: list[str] = Field(default_factory=list)
 
 
+class ScoreComponent(BaseModel):
+    """Points earned in one readiness area; the components sum to `readiness_score`."""
+
+    category: Literal["crawlers", "rendering", "schema", "llms_txt", "content"]
+    label: str
+    earned: int = Field(ge=0)
+    max_points: int = Field(gt=0)
+    summary: str
+
+
 class TechnicalAuditResult(BaseModel):
     """Complete deterministic technical AI-readiness audit."""
 
@@ -110,3 +120,21 @@ class TechnicalAuditResult(BaseModel):
     answer_first: AnswerFirstMetrics
     findings: list[AuditFinding] = Field(default_factory=list)
     extracted_context: ExtractedSiteContext = Field(default_factory=ExtractedSiteContext)
+    score_breakdown: list[ScoreComponent] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _fill_score_breakdown(self) -> TechnicalAuditResult:
+        # Reports saved before the breakdown existed (and hand-built fixtures) get it derived
+        # from their stored metrics. Imported lazily: the scoring rules live in the auditor
+        # service, which itself imports these models.
+        if not self.score_breakdown:
+            from app.services.auditor import readiness_components
+
+            self.score_breakdown = readiness_components(
+                render_check=self.render_check,
+                crawler_statuses=self.crawler_statuses,
+                llms_txt=self.llms_txt,
+                schema_check=self.schema_check,
+                answer_first=self.answer_first,
+            )
+        return self

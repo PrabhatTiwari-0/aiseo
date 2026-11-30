@@ -17,6 +17,9 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PromptBrandGrid } from "@/components/hud/PromptBrandGrid";
+import { ScoreBreakdown } from "@/components/hud/ScoreBreakdown";
+import { ShareOfVoice } from "@/components/hud/ShareOfVoice";
 import { useScan } from "@/hooks/useScan";
 import { useAiseoStore } from "@/store/useAiseoStore";
 
@@ -293,6 +296,14 @@ export function OverviewView() {
           </div>
         </div>
       </section>
+
+      {/* Score breakdown + competitive position */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <ScoreBreakdown report={report} />
+        <ShareOfVoice report={report} />
+      </div>
+
+      <PromptBrandGrid report={report} />
 
       {/* Guided 4-Step Workflow */}
       <section className="rounded-[12px] border border-line bg-surface p-5">

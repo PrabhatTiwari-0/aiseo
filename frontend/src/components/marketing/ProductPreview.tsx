@@ -41,7 +41,7 @@ export function ProductPreview() {
           <Badge tone="neutral" mono>Illustrative Sandbox</Badge>
         </div>
         <div className="flex items-center gap-3 font-mono text-[11px] text-ink-2">
-          <span>Tech Readiness: <strong className="text-ink">48/100</strong></span>
+          <span>Tech Readiness: <strong className="text-ink">61/100</strong></span>
           <span className="text-line">|</span>
           <span>AI Visibility: <strong className="text-accent">44/100</strong></span>
         </div>

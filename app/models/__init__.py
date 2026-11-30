@@ -9,6 +9,7 @@ from app.models.audit import (
     RenderCheck,
     RenderDiffResult,
     SchemaCheck,
+    ScoreComponent,
     TechnicalAuditResult,
 )
 from app.models.fixes import AnswerFirstRewrite, GeneratedFixes
@@ -64,6 +65,7 @@ __all__ = [
     "ScanRequest",
     "ScanSummary",
     "SchemaCheck",
+    "ScoreComponent",
     "TechnicalAuditResult",
     "VisibilityResult",
 ]
