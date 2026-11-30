@@ -16,13 +16,13 @@ export function SiteXRayChecklist({ audit }: { audit: TechnicalAuditResult }) {
   return (
     <div className="h-full overflow-y-auto p-5 sm:p-6">
       <div className="mb-4">
-        <div className="font-mono text-[10px] uppercase tracking-wider text-accent">
+        <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
           Technical AI-Readiness Checklist
         </div>
         <h2 className="mt-1 text-base font-semibold text-ink">
           5-Layer Site Audit — How AI Crawlers Read Your Website
         </h2>
-        <p className="text-xs text-ink-2">
+        <p className="text-[13px] text-ink-2">
           Select any layer below to inspect detailed findings and copyable fixes on the right.
         </p>
       </div>
@@ -57,11 +57,11 @@ export function SiteXRayChecklist({ audit }: { audit: TechnicalAuditResult }) {
               <div className="flex min-w-0 items-start gap-3">
                 <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
                 <div className="min-w-0">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     {layer.code}
                   </div>
                   <div className="text-sm font-semibold text-ink">{layer.title}</div>
-                  <div className="mt-0.5 truncate text-xs text-ink-2">{layer.subtitle}</div>
+                  <div className="mt-0.5 truncate text-[13px] text-ink-2">{layer.subtitle}</div>
                 </div>
               </div>
 

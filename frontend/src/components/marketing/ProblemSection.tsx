@@ -29,10 +29,7 @@ export function ProblemSection() {
       <Container>
         <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              The Visibility Gap
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[38px]">
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[40px]">
               Ranking on Google no longer guarantees being recommended.
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-ink-2">

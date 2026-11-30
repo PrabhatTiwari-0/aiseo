@@ -110,10 +110,7 @@ export function DemoSection() {
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              Interactive Demonstration
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
               Inspect a sample diagnosis or audit your own domain.
             </h2>
           </div>

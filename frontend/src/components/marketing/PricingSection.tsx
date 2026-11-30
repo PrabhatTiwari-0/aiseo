@@ -78,10 +78,7 @@ export function PricingSection() {
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-xl">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              Pricing &amp; Plans
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
               Built around grounded search unit economics.
             </h2>
             <p className="mt-3 text-[15px] text-ink-2">

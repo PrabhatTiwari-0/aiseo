@@ -34,10 +34,7 @@ export function WorkflowSection() {
       <Container>
         <div className="grid items-end gap-8 lg:grid-cols-12">
           <div className="max-w-2xl lg:col-span-7">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              How It Works
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
               From diagnostic scan to deployable fixes in one workflow.
             </h2>
           </div>
@@ -57,19 +54,19 @@ export function WorkflowSection() {
 
               <div className="grid gap-5 sm:grid-cols-3 lg:col-span-8">
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Input
                   </div>
                   <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">{item.userDoes}</p>
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Engine
                   </div>
                   <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">{item.systemDoes}</p>
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Output
                   </div>
                   <p className="mt-1.5 text-[14px] leading-relaxed text-ink">{item.result}</p>

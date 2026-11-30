@@ -34,10 +34,7 @@ export function FAQSection() {
       <Container>
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              FAQ
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink">
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink">
               Technical clarity, no hype.
             </h2>
             <p className="mt-3 text-[15px] text-ink-2">

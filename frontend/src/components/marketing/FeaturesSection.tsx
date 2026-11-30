@@ -6,10 +6,7 @@ export function FeaturesSection() {
     <section id="capabilities" className="border-t border-line py-20 sm:py-24">
       <Container className="space-y-16">
         <div className="max-w-2xl">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-            Core Capabilities
-          </div>
-          <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
+          <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
             Engineered for technical SEOs, founders, and GEO agencies.
           </h2>
         </div>
