@@ -262,3 +262,46 @@ export interface BrandTrendPoint {
   mention_rate_pct: number;
   mode: string;
 }
+
+export type ActionCategory = ScoreComponent["category"];
+export type FixKey =
+  | "robots_txt_snippet"
+  | "llms_txt"
+  | "json_ld_organization"
+  | "json_ld_product_or_app"
+  | "json_ld_faq"
+  | "answer_first_rewrites";
+
+export interface ActionItem {
+  category: ActionCategory;
+  title: string;
+  why: string;
+  steps: string[];
+  effort: string;
+  readiness_points: number;
+  overall_points: number;
+  fix_keys: FixKey[];
+  earned_at_scan: number;
+  max_points: number;
+  done: boolean;
+  verified: ScoreComponent | null;
+  verified_at: string | null;
+  status: "todo" | "done" | "improved" | "verified";
+}
+
+export interface ActionPlan {
+  scan_id: string;
+  can_verify: boolean;
+  readiness_score: number;
+  verified_readiness_score: number;
+  estimated_overall_score: number;
+  overall_score: number;
+  items: ActionItem[];
+}
+
+export interface VerifyResponse {
+  plan: ActionPlan;
+  results: Array<{ category: ActionCategory; before: number; after: ScoreComponent }>;
+  fetch_error: string | null;
+  checked_at: string;
+}

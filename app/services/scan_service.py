@@ -9,20 +9,31 @@ from uuid import uuid4
 
 from app.core.config import Settings
 from app.models import (
+    ActionCategory,
+    ActionPlan,
     FollowupProbeRequest,
     GraphPayload,
     PromptProbeResult,
     ScanReport,
     ScanRequest,
     TechnicalAuditResult,
+    VerifyResponse,
+    VerifyResult,
 )
 from app.providers import VisibilityProvider
 from app.repositories import ScanRepository
+from app.services.action_plan import build_action_plan
 from app.services.auditor import audit_website
 from app.services.generators import build_generated_fixes
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
 from app.services.scoring import compute_overall_score
 from app.services.visibility import aggregate_visibility, build_default_prompts, select_providers
+
+SANDBOX_SCAN_ID = "kova-sandbox"
+
+
+class SandboxReadOnlyError(Exception):
+    """Raised when trying to change or live-verify the built-in demo report."""
 
 
 class ScanService:
@@ -314,3 +325,70 @@ class ScanService:
         if scan_id != "kova-sandbox":
             self.repository.save(updated_report)
         return updated_report, build_citation_graph(updated_report)
+
+    # -- Action plan ------------------------------------------------------------
+
+    def _load_report(self, scan_id: str) -> ScanReport | None:
+        if scan_id == SANDBOX_SCAN_ID:
+            return build_kova_sandbox_report()
+        return self.repository.get(scan_id)
+
+    def get_action_plan(self, scan_id: str) -> ActionPlan | None:
+        """Prioritized fixes for a scan, merged with saved progress and live re-checks."""
+        report = self._load_report(scan_id)
+        if report is None:
+            return None
+        sandbox = scan_id == SANDBOX_SCAN_ID
+        statuses = {} if sandbox else self.repository.get_action_statuses(scan_id)
+        return build_action_plan(report, statuses, can_verify=not sandbox)
+
+    def set_action_done(self, scan_id: str, category: ActionCategory, done: bool) -> ActionPlan | None:
+        if scan_id == SANDBOX_SCAN_ID:
+            raise SandboxReadOnlyError("The demo report is read-only.")
+        if self.repository.get(scan_id) is None:
+            return None
+        self.repository.set_action_done(scan_id, category, done)
+        return self.get_action_plan(scan_id)
+
+    async def verify_actions(
+        self, scan_id: str, categories: list[ActionCategory] | None
+    ) -> VerifyResponse | None:
+        """Re-run the free technical audit against the live site and record the results.
+
+        Only the deterministic site checks are repeated (no AI engine calls, no cost).
+        If the page itself can't be fetched nothing is recorded: the auditor would score
+        an unreachable robots.txt as "nothing blocked", which must never read as fixed.
+        """
+        if scan_id == SANDBOX_SCAN_ID:
+            raise SandboxReadOnlyError("Verify checks a live site; the demo site isn't real.")
+        report = self.repository.get(scan_id)
+        if report is None:
+            return None
+
+        plan_categories = [item.category for item in build_action_plan(report, {}, True).items]
+        wanted = [c for c in (categories or plan_categories) if c in plan_categories]
+
+        live_audit = await audit_website(
+            url=report.url,
+            timeout_seconds=self.settings.http_timeout_seconds,
+            check_js_diff=False,
+        )
+        checked_at = datetime.now(UTC).isoformat()
+        fetch_error = live_audit.render_check.fetch_error
+        results: list[VerifyResult] = []
+
+        if not fetch_error:
+            before = {c.category: c.earned for c in report.technical_audit.score_breakdown}
+            live = {c.category: c for c in live_audit.score_breakdown}
+            for category in wanted:
+                component = live[category]
+                self.repository.save_action_verification(scan_id, component, checked_at)
+                results.append(
+                    VerifyResult(category=category, before=before.get(category, 0), after=component)
+                )
+
+        plan = self.get_action_plan(scan_id)
+        assert plan is not None  # report exists, checked above
+        return VerifyResponse(
+            plan=plan, results=results, fetch_error=fetch_error, checked_at=checked_at
+        )

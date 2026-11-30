@@ -1,4 +1,6 @@
 import type {
+  ActionCategory,
+  ActionPlan,
   BrandTrendPoint,
   EngineName,
   GraphPayload,
@@ -10,6 +12,7 @@ import type {
   ScanRequestPayload,
   ScanSummary,
   TechnicalAuditResult,
+  VerifyResponse,
 } from "@/types/aiseo";
 
 export async function fetchHealth(): Promise<HealthStatus> {
@@ -83,6 +86,52 @@ export async function updateOutreach(
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error("Failed to update outreach target");
+  return res.json();
+}
+
+async function errorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    return typeof body?.detail === "string" ? body.detail : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function fetchActionPlan(scanId: string): Promise<ActionPlan> {
+  const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/actions`);
+  if (!res.ok) throw new Error(await errorDetail(res, "Failed to load action plan"));
+  return res.json();
+}
+
+export async function setActionDone(
+  scanId: string,
+  category: ActionCategory,
+  done: boolean,
+): Promise<ActionPlan> {
+  const res = await fetch(
+    `/api/scans/${encodeURIComponent(scanId)}/actions/${encodeURIComponent(category)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done }),
+    },
+  );
+  if (!res.ok) throw new Error(await errorDetail(res, "Failed to update action"));
+  return res.json();
+}
+
+/** Re-run the free site checks against the live site (all plan items when categories is omitted). */
+export async function verifyActions(
+  scanId: string,
+  categories?: ActionCategory[],
+): Promise<VerifyResponse> {
+  const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/actions/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ categories: categories ?? null }),
+  });
+  if (!res.ok) throw new Error(await errorDetail(res, "Verification failed"));
   return res.json();
 }
 

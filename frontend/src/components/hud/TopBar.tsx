@@ -25,7 +25,7 @@ const NAV_ITEMS: Array<{ id: ActiveWorkspace; label: string; icon: typeof Networ
   { id: "overview", label: "Overview", icon: Compass },
   { id: "constellation", label: "AI Answers", icon: Network },
   { id: "xray", label: "Site Audit", icon: Layers },
-  { id: "fixes", label: "Fix Studio", icon: FileCode2 },
+  { id: "fixes", label: "Action Plan", icon: FileCode2 },
   { id: "outreach", label: "Outreach", icon: Send },
   { id: "trends", label: "Trends", icon: TrendingUp },
 ];

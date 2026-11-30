@@ -95,7 +95,7 @@ export function CommandBar() {
     },
     {
       id: "ws-fixes",
-      label: "Open GEO Fix Studio",
+      label: "Open action plan",
       hint: "/llms.txt, JSON-LD & Q&A diffs",
       icon: FileCode2,
       run: () => setActiveWorkspace("fixes"),

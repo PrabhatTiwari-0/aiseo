@@ -1,5 +1,15 @@
 """Public schema exports for the AISEO domain."""
 
+from app.models.actions import (
+    ActionCategory,
+    ActionDoneUpdate,
+    ActionItem,
+    ActionPlan,
+    ActionStatusRecord,
+    VerifyRequest,
+    VerifyResponse,
+    VerifyResult,
+)
 from app.models.audit import (
     AnswerFirstMetrics,
     AuditFinding,
@@ -36,6 +46,11 @@ from app.models.visibility import (
 )
 
 __all__ = [
+    "ActionCategory",
+    "ActionDoneUpdate",
+    "ActionItem",
+    "ActionPlan",
+    "ActionStatusRecord",
     "AnswerFirstMetrics",
     "AnswerFirstRewrite",
     "AuditFinding",
@@ -67,5 +82,8 @@ __all__ = [
     "SchemaCheck",
     "ScoreComponent",
     "TechnicalAuditResult",
+    "VerifyRequest",
+    "VerifyResponse",
+    "VerifyResult",
     "VisibilityResult",
 ]

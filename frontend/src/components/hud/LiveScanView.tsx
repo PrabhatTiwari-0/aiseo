@@ -16,6 +16,7 @@ import { AnswerCard, ENGINE_LABELS } from "@/components/hud/AnswerCard";
 import { buildXRayLayers } from "@/components/three/SiteXRayStack";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useCountUp } from "@/hooks/useCountUp";
 import { useScan } from "@/hooks/useScan";
 import { useAiseoStore, type ScanStep } from "@/store/useAiseoStore";
 import type { AuditFinding, EngineName, PromptProbeResult, Severity } from "@/types/aiseo";
@@ -42,34 +43,6 @@ const STEPS: Array<{ id: ScanStep; label: string }> = [
   { id: "fixes", label: "Build fixes" },
   { id: "done", label: "Report ready" },
 ];
-
-function useCountUp(target: number | null, durationMs = 900) {
-  const reducedMotion = useAiseoStore((s) => s.reducedMotion);
-  const [value, setValue] = useState(0);
-
-  useEffect(() => {
-    if (target === null) {
-      setValue(0);
-      return;
-    }
-    if (reducedMotion) {
-      setValue(target);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setValue(Math.round(target * eased));
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, durationMs, reducedMotion]);
-
-  return value;
-}
 
 function useElapsedSeconds(startedAt: number | null, running: boolean) {
   const [now, setNow] = useState(() => Date.now());

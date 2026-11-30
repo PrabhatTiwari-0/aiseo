@@ -283,7 +283,7 @@ export function OverviewView() {
               className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
             >
               <FileCode2 className="h-3.5 w-3.5" />
-              <span>Open Fix Studio</span>
+              <span>Open action plan</span>
             </button>
             <button
               type="button"

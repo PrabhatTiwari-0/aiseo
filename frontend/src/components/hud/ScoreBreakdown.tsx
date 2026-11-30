@@ -99,7 +99,19 @@ export function ScoreBreakdown({ report }: { report: ScanReport }) {
 
       {components.length > 0 && (
         <div className="mt-5">
-          <h3 className="text-[13px] font-semibold text-ink">Site readiness, by area</h3>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-ink">Site readiness, by area</h3>
+            {pointsLost > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace("fixes")}
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
+              >
+                Fix these in your action plan
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            )}
+          </div>
           <p className="text-[12px] text-ink-2">Biggest gaps first. Select a row to see the details.</p>
 
           <ul className="mt-2 divide-y divide-line">

@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from app.models import (
+    ActionStatusRecord,
     BrandTrendPoint,
     OutreachCreateRequest,
     OutreachTarget,
@@ -16,6 +17,7 @@ from app.models import (
     PromptProbeResult,
     ScanReport,
     ScanSummary,
+    ScoreComponent,
 )
 
 
@@ -86,6 +88,18 @@ class SQLiteScanRepository:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_outreach_brand ON outreach_targets(LOWER(brand_name))"
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS action_status (
+                    scan_id TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    done INTEGER NOT NULL DEFAULT 0,
+                    verified_json TEXT,
+                    verified_at TEXT,
+                    PRIMARY KEY (scan_id, category)
+                )
+                """
+            )
 
     def save(self, report: ScanReport) -> None:
         with self._connect() as conn:
@@ -136,7 +150,55 @@ class SQLiteScanRepository:
     def delete(self, scan_id: str) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+            conn.execute("DELETE FROM action_status WHERE scan_id = ?", (scan_id,))
         return cur.rowcount > 0
+
+    # -- Action plan progress -------------------------------------------------
+
+    def get_action_statuses(self, scan_id: str) -> dict[str, ActionStatusRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT category, done, verified_json, verified_at FROM action_status WHERE scan_id = ?",
+                (scan_id,),
+            ).fetchall()
+        return {
+            row["category"]: ActionStatusRecord(
+                category=row["category"],
+                done=bool(row["done"]),
+                verified=(
+                    ScoreComponent.model_validate_json(row["verified_json"])
+                    if row["verified_json"]
+                    else None
+                ),
+                verified_at=row["verified_at"],
+            )
+            for row in rows
+        }
+
+    def set_action_done(self, scan_id: str, category: str, done: bool) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO action_status (scan_id, category, done) VALUES (?, ?, ?)
+                ON CONFLICT(scan_id, category) DO UPDATE SET done = excluded.done
+                """,
+                (scan_id, category, int(done)),
+            )
+
+    def save_action_verification(
+        self, scan_id: str, component: ScoreComponent, checked_at: str
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO action_status (scan_id, category, verified_json, verified_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(scan_id, category) DO UPDATE SET
+                    verified_json = excluded.verified_json,
+                    verified_at = excluded.verified_at
+                """,
+                (scan_id, component.category, component.model_dump_json(), checked_at),
+            )
 
     def list_brand_trends(self, brand_name: str, limit: int = 30) -> list[BrandTrendPoint]:
         with self._connect() as conn:

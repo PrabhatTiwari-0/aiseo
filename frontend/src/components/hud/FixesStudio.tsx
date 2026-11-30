@@ -3,56 +3,9 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
+import { ActionPlanSection } from "@/components/hud/ActionPlanSection";
+import { CopyCodeBlock } from "@/components/hud/CopyCodeBlock";
 import type { ScanReport } from "@/types/aiseo";
-
-function CopyCodeBlock({
-  title,
-  subtitle,
-  code,
-}: {
-  title: string;
-  subtitle: string;
-  code: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  };
-
-  return (
-    <div className="overflow-hidden rounded-[10px] border border-line bg-surface">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <div>
-          <h3 className="text-xs font-semibold text-ink">{title}</h3>
-          <p className="text-[11px] text-ink-2">{subtitle}</p>
-        </div>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="flex items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-subtle"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-success" />
-              <span>Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5 text-ink-2" />
-              <span>Copy</span>
-            </>
-          )}
-        </button>
-      </div>
-      <pre className="max-h-72 overflow-auto bg-canvas p-4 font-mono text-xs leading-relaxed text-ink">
-        {code}
-      </pre>
-    </div>
-  );
-}
 
 export function FixesStudio({ report }: { report: ScanReport }) {
   const { fixes, technical_audit: ta } = report;
@@ -61,14 +14,6 @@ export function FixesStudio({ report }: { report: ScanReport }) {
     ta.render_check.meta_description ||
     ta.render_check.meta_title ||
     "Generic marketing copy without explicit pricing or buyer-question H2 structure.";
-
-  const blockedBots = ta.crawler_statuses.filter((c) => c.status === "blocked").length;
-  const checklist = [
-    { label: "robots.txt", ok: blockedBots === 0, status: blockedBots ? `${blockedBots} blocked` : "Permitted" },
-    { label: "/llms.txt", ok: ta.llms_txt.exists, status: ta.llms_txt.exists ? "Live" : "Missing" },
-    { label: "JSON-LD", ok: ta.schema_check.found_types.length > 0, status: ta.schema_check.found_types.length ? `${ta.schema_check.found_types.length} types` : "Missing" },
-    { label: "Q&A Copy", ok: ta.answer_first.question_heading_ratio >= 0.3, status: `${Math.round(ta.answer_first.question_heading_ratio * 100)}% Q-H2` },
-  ];
 
   const handleCopyBundle = async () => {
     const bundle = [
@@ -83,16 +28,22 @@ export function FixesStudio({ report }: { report: ScanReport }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+      <header>
+        <h1 className="font-display text-[26px] font-medium leading-tight tracking-[-0.02em] text-ink">
+          Action plan — {report.brand_name}
+        </h1>
+        <p className="mt-1 text-[13px] text-ink-2">
+          What to fix on your site, in order, with the exact code to ship.
+        </p>
+      </header>
+
+      <ActionPlanSection report={report} />
+
+      <div className="flex flex-wrap items-end justify-between gap-4 border-t border-line pt-6">
         <div>
-          <div className="font-mono text-[10px] uppercase tracking-wider text-accent">
-            Ready-to-Deploy GEO Artifacts
-          </div>
-          <h2 className="mt-1 text-lg font-semibold text-ink">
-            Fix Studio — {report.brand_name}
-          </h2>
+          <h2 className="text-[15px] font-semibold text-ink">All generated files</h2>
           <p className="text-[13px] text-ink-2">
-            Compare current extracted page copy against Answer-First rewrites, then deploy /llms.txt and JSON-LD blocks.
+            Every rewrite and code block from this scan in one place.
           </p>
         </div>
 
@@ -114,20 +65,6 @@ export function FixesStudio({ report }: { report: ScanReport }) {
           )}
         </button>
       </div>
-
-      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {checklist.map((item) => (
-          <div
-            key={item.label}
-            className="flex items-center justify-between rounded-[8px] border border-line bg-surface px-3 py-2 text-xs"
-          >
-            <span className="font-mono text-[11px] text-ink-2">{item.label}</span>
-            <span className={`font-mono text-[11px] font-medium ${item.ok ? "text-success" : "text-warning"}`}>
-              {item.status}
-            </span>
-          </div>
-        ))}
-      </section>
 
       <section className="space-y-3">
         <h3 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">

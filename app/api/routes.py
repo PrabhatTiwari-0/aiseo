@@ -10,6 +10,9 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from app.api.dependencies import get_app_settings, get_scan_repository, get_scan_service
 from app.core.config import Settings
 from app.models import (
+    ActionCategory,
+    ActionDoneUpdate,
+    ActionPlan,
     BrandTrendPoint,
     FollowupProbeRequest,
     GraphPayload,
@@ -19,12 +22,14 @@ from app.models import (
     ScanReport,
     ScanRequest,
     ScanSummary,
+    VerifyRequest,
+    VerifyResponse,
 )
 from app.repositories import ScanRepository
 from app.services.generators import render_markdown_report
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
 from app.services.pdf_exporter import render_pdf_report
-from app.services.scan_service import ScanService
+from app.services.scan_service import SandboxReadOnlyError, ScanService
 
 router = APIRouter(prefix="/api", tags=["aiseo"])
 
@@ -133,6 +138,51 @@ async def probe_followup_prompt(
         raise HTTPException(status_code=404, detail="Scan report not found.")
     report, graph = result
     return {"report": report.model_dump(), "graph": graph.model_dump()}
+
+
+@router.get("/scans/{scan_id}/actions", response_model=ActionPlan)
+async def get_action_plan(
+    scan_id: str,
+    service: ScanService = Depends(get_scan_service),
+) -> ActionPlan:
+    """Prioritized fixes for a scan with saved progress and live re-check results."""
+    plan = service.get_action_plan(scan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    return plan
+
+
+@router.patch("/scans/{scan_id}/actions/{category}", response_model=ActionPlan)
+async def mark_action_done(
+    scan_id: str,
+    category: ActionCategory,
+    payload: ActionDoneUpdate,
+    service: ScanService = Depends(get_scan_service),
+) -> ActionPlan:
+    """Mark one action as done (self-reported) or not done."""
+    try:
+        plan = service.set_action_done(scan_id, category, payload.done)
+    except SandboxReadOnlyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    return plan
+
+
+@router.post("/scans/{scan_id}/actions/verify", response_model=VerifyResponse)
+async def verify_actions(
+    scan_id: str,
+    payload: VerifyRequest,
+    service: ScanService = Depends(get_scan_service),
+) -> VerifyResponse:
+    """Re-run the free site checks against the live site for some or all actions."""
+    try:
+        result = await service.verify_actions(scan_id, payload.categories)
+    except SandboxReadOnlyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    return result
 
 
 @router.delete("/scans/{scan_id}", status_code=204)

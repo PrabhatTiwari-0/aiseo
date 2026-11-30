@@ -275,7 +275,7 @@ export function NodeInspectorDrawer() {
           className="flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-line bg-subtle px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-canvas"
         >
           <Sparkles className="h-3.5 w-3.5 text-accent" />
-          <span>Open Fix Studio</span>
+          <span>Open action plan</span>
         </button>
       </div>
     </aside>

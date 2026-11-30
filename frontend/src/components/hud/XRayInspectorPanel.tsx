@@ -155,7 +155,7 @@ export function XRayInspectorPanel({ audit }: { audit: TechnicalAuditResult }) {
           onClick={() => setActiveWorkspace("fixes")}
           className="w-full rounded-[8px] border border-line bg-subtle px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-canvas"
         >
-          View Copyable Fixes in Fix Studio
+          See the fix in your action plan
         </button>
       </div>
     </aside>
