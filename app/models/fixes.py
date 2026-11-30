@@ -24,3 +24,10 @@ class GeneratedFixes(BaseModel):
     json_ld_faq: str
     robots_txt_snippet: str
     answer_first_rewrites: list[AnswerFirstRewrite] = Field(default_factory=list)
+    notes: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=(
+            "Per-fix 'before you paste' notes, keyed by GeneratedFixes field name, for anything "
+            "the generator could not take from the page (instead of writing placeholders)."
+        ),
+    )

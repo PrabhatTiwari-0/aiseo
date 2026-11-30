@@ -165,6 +165,8 @@ export interface GeneratedFixes {
   json_ld_faq: string;
   robots_txt_snippet: string;
   answer_first_rewrites: AnswerFirstRewrite[];
+  /** "Before you paste" notes per fix key, for facts the page didn't provide. */
+  notes?: Partial<Record<string, string[]>>;
 }
 
 export interface ScanReport {

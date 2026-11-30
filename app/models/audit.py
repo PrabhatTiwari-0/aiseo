@@ -97,6 +97,13 @@ class ExtractedSiteContext(BaseModel):
     key_paragraphs: list[str] = Field(default_factory=list)
     internal_links: list[dict[str, str]] = Field(default_factory=list)
     price_snippets: list[str] = Field(default_factory=list)
+    social_profiles: list[str] = Field(
+        default_factory=list, description="Official profile URLs linked from the page (for sameAs)."
+    )
+    qa_pairs: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Question headings already on the page with the text that answers them.",
+    )
 
 
 class ScoreComponent(BaseModel):

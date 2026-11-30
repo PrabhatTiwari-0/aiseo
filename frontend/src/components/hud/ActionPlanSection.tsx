@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { CopyCodeBlock } from "@/components/hud/CopyCodeBlock";
+import { CopyCodeBlock, NotesList } from "@/components/hud/CopyCodeBlock";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useCountUp } from "@/hooks/useCountUp";
@@ -110,7 +110,12 @@ function HowToFix({ item, report }: { item: ActionItem; report: ScanReport }) {
       {item.fix_keys.map((key) =>
         key === "answer_first_rewrites" ? (
           <div key={key} className="space-y-2">
-            <div className="text-[12px] font-medium text-ink-2">Suggested question headings</div>
+            {report.fixes.answer_first_rewrites.length > 0 && (
+              <div className="text-[12px] font-medium text-ink-2">Suggested question headings</div>
+            )}
+            <div className="overflow-hidden rounded-[8px] border border-line empty:hidden">
+              <NotesList notes={report.fixes.notes?.answer_first_rewrites} />
+            </div>
             {report.fixes.answer_first_rewrites.map((rw) => (
               <div key={rw.suggested_h2} className="rounded-[8px] border border-line bg-canvas p-3">
                 <div className="text-[13px] font-semibold text-ink">{rw.suggested_h2}</div>
@@ -118,13 +123,19 @@ function HowToFix({ item, report }: { item: ActionItem; report: ScanReport }) {
               </div>
             ))}
           </div>
-        ) : (
+        ) : report.fixes[key].trim() ? (
           <CopyCodeBlock
             key={key}
             title={CODE_FIXES[key].title}
             subtitle={CODE_FIXES[key].subtitle}
             code={report.fixes[key]}
+            notes={report.fixes.notes?.[key]}
           />
+        ) : (
+          <div key={key} className="overflow-hidden rounded-[8px] border border-line">
+            <div className="px-4 py-2.5 text-xs font-semibold text-ink">{CODE_FIXES[key].title}</div>
+            <NotesList notes={report.fixes.notes?.[key]} />
+          </div>
         ),
       )}
     </div>

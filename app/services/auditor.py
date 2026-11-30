@@ -47,6 +47,28 @@ PRICE_SIGNAL_RE = re.compile(
     r"(\$\s?\d+|€\s?\d+|£\s?\d+|₹\s?\d+|/\s?(mo|month|yr|year|user|seat)|pricing|free plan|free tier)",
     re.IGNORECASE,
 )
+# For copy we need real price information, not just the word "pricing" (often a nav link).
+PRICE_FACT_RE = re.compile(
+    r"(\$\s?\d+|€\s?\d+|£\s?\d+|₹\s?\d+|/\s?(mo|month|yr|year|user|seat)\b|free plan|free tier)",
+    re.IGNORECASE,
+)
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+SOCIAL_PROFILE_HOSTS = (
+    "linkedin.com",
+    "twitter.com",
+    "x.com",
+    "github.com",
+    "facebook.com",
+    "instagram.com",
+    "youtube.com",
+    "crunchbase.com",
+)
+# Pages that don't belong in an /llms.txt "important pages" list.
+JUNK_LINK_RE = re.compile(
+    r"(log ?in|sign ?in|sign ?up|register|logout|log out|account|cart|checkout|"
+    r"privacy|terms|cookie|legal|careers?|jobs)",
+    re.IGNORECASE,
+)
 SPA_MARKERS = ("__next_data__", "data-reactroot", 'id="root"', 'id="app"', "ng-version")
 
 
@@ -199,12 +221,62 @@ def _extract_internal_links(soup: BeautifulSoup, base_url: str) -> list[dict[str
         abs_url = urljoin(base_url, href)
         if urlparse(abs_url).netloc == parsed_base.netloc and abs_url not in seen:
             label = re.sub(r"\s+", " ", a_tag.get_text(" ", strip=True))[:70]
-            if label:
+            if label and not JUNK_LINK_RE.search(f"{label} {urlparse(abs_url).path}"):
                 seen.add(abs_url)
                 links.append({"title": label, "url": abs_url})
         if len(links) >= 12:
             break
     return links
+
+
+def _extract_social_profiles(soup: BeautifulSoup) -> list[str]:
+    """Official profile links (LinkedIn, X, GitHub, ...) for Organization sameAs."""
+    profiles: list[str] = []
+    for a_tag in soup.find_all("a", href=True):
+        href = str(a_tag["href"]).strip()
+        parsed = urlparse(href)
+        host = parsed.netloc.lower().removeprefix("www.")
+        if parsed.scheme not in ("http", "https") or not any(
+            host == h or host.endswith(f".{h}") for h in SOCIAL_PROFILE_HOSTS
+        ):
+            continue
+        path = parsed.path.strip("/")
+        # Skip share/intent buttons and bare domains; keep profile pages.
+        if not path or re.search(r"(share|intent|sharer|status/)", href, re.IGNORECASE):
+            continue
+        clean = f"{parsed.scheme}://{parsed.netloc}/{path}"
+        if clean not in profiles:
+            profiles.append(clean)
+        if len(profiles) >= 6:
+            break
+    return profiles
+
+
+def _extract_qa_pairs(question_tags: list) -> list[dict[str, str]]:
+    """Pair each question heading with the text right below it (up to the next heading)."""
+    pairs: list[dict[str, str]] = []
+    for tag in question_tags:
+        question = re.sub(r"\s+", " ", tag.get_text(" ", strip=True))
+        parts: list[str] = []
+        for sibling in tag.find_next_siblings():
+            if sibling.name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                break
+            if sibling.name in ("p", "ul", "ol", "div", "table"):
+                text = re.sub(r"\s+", " ", sibling.get_text(" ", strip=True))
+                if text:
+                    parts.append(text)
+            if sum(len(p.split()) for p in parts) >= 60:
+                break
+        answer = " ".join(parts).strip()
+        words = answer.split()
+        if len(words) < 5:
+            continue
+        if len(words) > 90:
+            answer = " ".join(words[:90]).rstrip(",;:") + "…"
+        pairs.append({"question": question, "answer": answer})
+        if len(pairs) >= 8:
+            break
+    return pairs
 
 
 def analyze_html_document(
@@ -222,6 +294,7 @@ def analyze_html_document(
 
     schema_check = extract_json_ld(soup)
     internal_links = _extract_internal_links(soup, base_url)
+    social_profiles = _extract_social_profiles(soup)
 
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
@@ -246,6 +319,14 @@ def analyze_html_document(
         if tag.get_text(strip=True)
     ]
     question_headings = [h for h in h2_h3_texts if h.endswith("?") or QUESTION_PREFIX_RE.match(h)]
+    qa_pairs = _extract_qa_pairs(
+        [
+            tag
+            for tag in h2_h3_tags
+            if (text := re.sub(r"\s+", " ", tag.get_text(" ", strip=True)))
+            and (text.endswith("?") or QUESTION_PREFIX_RE.match(text))
+        ]
+    )
     q_ratio = round(len(question_headings) / len(h2_h3_texts), 2) if h2_h3_texts else 0.0
 
     paragraphs = [
@@ -259,7 +340,12 @@ def analyze_html_document(
         else 0.0
     )
 
-    price_snippets = _extract_price_snippets([*non_empty_paragraphs, visible_text[:2000]])
+    price_chunks = [*non_empty_paragraphs, visible_text[:2000]]
+    # The meta description often carries the headline price; use it for copy, not scoring.
+    price_snippets = _extract_price_snippets([meta_description, *price_chunks])
+    # Scoring keeps its original meaning (any pricing signal anywhere), independent of
+    # which snippets are clean enough for generated copy.
+    has_pricing_signals = any(PRICE_SIGNAL_RE.search(chunk) for chunk in price_chunks)
 
     answer_first = AnswerFirstMetrics(
         word_count=word_count,
@@ -270,7 +356,7 @@ def analyze_html_document(
         table_count=len(soup.find_all("table")),
         list_count=len(soup.find_all(["ul", "ol"])),
         avg_paragraph_words=avg_p_words,
-        has_pricing_signals=bool(price_snippets),
+        has_pricing_signals=has_pricing_signals,
     )
     render_check = RenderCheck(
         final_url=base_url,
@@ -287,17 +373,35 @@ def analyze_html_document(
         key_paragraphs=non_empty_paragraphs[:8],
         internal_links=internal_links,
         price_snippets=price_snippets,
+        social_profiles=social_profiles,
+        qa_pairs=qa_pairs,
     )
     return render_check, schema_check, answer_first, context
 
 
 def _extract_price_snippets(chunks: list[str]) -> list[str]:
+    """Whole sentences that mention pricing (never cut mid-word), deduplicated."""
     snippets: list[str] = []
     for chunk in chunks:
-        for match in PRICE_SIGNAL_RE.finditer(chunk):
-            snippet = chunk[max(0, match.start() - 35) : min(len(chunk), match.end() + 55)].strip()
-            if snippet and snippet not in snippets:
-                snippets.append(snippet)
+        for sentence in SENTENCE_SPLIT_RE.split(chunk):
+            sentence = sentence.strip()
+            match = PRICE_FACT_RE.search(sentence)
+            # Nav fragments like "Log in Pricing Docs" aren't usable copy.
+            if not sentence or not match or len(sentence.split()) < 6:
+                continue
+            if len(sentence) > 220:
+                # Very long run-on text: keep whole words around the match.
+                start = max(0, match.start() - 80)
+                end = min(len(sentence), match.end() + 120)
+                window = sentence[start:end]
+                if start > 0:
+                    window = window.split(" ", 1)[-1]
+                if end < len(sentence):
+                    window = window.rsplit(" ", 1)[0]
+                sentence = ("…" if start > 0 else "") + window.strip() + ("…" if end < len(sentence) else "")
+            if any(sentence in s or s in sentence for s in snippets):
+                continue
+            snippets.append(sentence)
             if len(snippets) >= 4:
                 return snippets
     return snippets

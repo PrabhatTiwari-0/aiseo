@@ -1,6 +1,7 @@
 """Tests for GEO fix generators, visibility aggregation, and provider parsing."""
 
 import json
+import re
 
 import pytest
 from google.genai import types
@@ -98,7 +99,19 @@ async def test_demo_provider_and_fixes_produce_valid_json_ld() -> None:
     assert org["@type"] == "Organization"
     assert app_ld["@type"] == "SoftwareApplication"
     assert faq["@type"] == "FAQPage"
-    assert len(faq["mainEntity"]) >= 3
+    assert len(faq["mainEntity"]) >= 2
+    # Facts come from the page: the real $29 price, no placeholders, no invented profiles.
+    assert app_ld["offers"]["price"] == "29"
+    assert app_ld["offers"]["priceCurrency"] == "USD"
+    assert "sameAs" not in org
+    everything = " ".join(
+        [fixes.llms_txt, fixes.json_ld_organization, fixes.json_ld_product_or_app, fixes.json_ld_faq]
+        + [f"{rw.suggested_h2} {rw.suggested_answer}" for rw in fixes.answer_first_rewrites]
+    )
+    # A "[...]" on one line that isn't a Markdown link is a placeholder (JSON arrays span lines).
+    assert not re.search(r"\[[^\]\n]{2,}\](?!\()", everything)
+    assert "0.00" not in everything
+    assert "linkedin.com" not in everything
 
 
 def test_extract_citations_resolves_vertex_redirect_domain() -> None:
@@ -135,3 +148,64 @@ def test_heuristic_parse_answer_ranks_brands() -> None:
     assert parsed.brand_rank == 2
     assert parsed.sentiment == "positive"
     assert parsed.competitors_mentioned == ["Pipedrive"]
+
+
+def test_generated_robots_block_unblocks_every_audited_bot() -> None:
+    from app.services.auditor import AI_CRAWLERS, parse_robots_txt
+    from app.services.generators import generate_robots_txt_snippet
+
+    statuses = parse_robots_txt(generate_robots_txt_snippet())
+    assert {s.bot_name for s in statuses if s.status == "allowed"} == {name for name, _ in AI_CRAWLERS}
+
+
+def test_extractor_keeps_whole_sentences_real_links_and_page_qa() -> None:
+    html = """
+    <html><head><title>Bloom</title>
+    <meta name="description" content="Handmade planters shipped across the UK from £18."></head>
+    <body><nav><a href="/login">Log in</a><a href="/privacy">Privacy</a><a href="/shop">Shop planters</a>
+    <a href="/pricing">Pricing</a></nav>
+    <h2>Do you ship to Europe?</h2><p>Yes, we ship to most EU countries within five working days.</p>
+    <a href="https://www.instagram.com/bloomplanters">Instagram</a>
+    <a href="https://twitter.com/intent/tweet?url=x">Share</a></body></html>
+    """
+    _, _, _, ctx = analyze_html_document(html, "https://bloom.test/")
+
+    assert ctx.price_snippets == ["Handmade planters shipped across the UK from £18."]
+    assert [link["title"] for link in ctx.internal_links] == ["Shop planters", "Pricing"]
+    assert ctx.social_profiles == ["https://www.instagram.com/bloomplanters"]
+    assert ctx.qa_pairs == [
+        {
+            "question": "Do you ship to Europe?",
+            "answer": "Yes, we ship to most EU countries within five working days.",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fixes_never_invent_price_profiles_or_faq() -> None:
+    html = "<html><head><title>Acme Studio</title></head><body><h1>Acme Studio</h1><p>Welcome.</p></body></html>"
+    render, schema, af, ctx = analyze_html_document(html, "https://acme.test/")
+    audit = TechnicalAuditResult(
+        readiness_score=0,
+        render_check=render,
+        llms_txt=LlmsTxtCheck(exists=False, url="https://acme.test/llms.txt"),
+        schema_check=schema,
+        answer_first=af,
+        extracted_context=ctx,
+    )
+    vis = aggregate_visibility([], "Acme Studio", [], DemoVisibilityProvider())
+    fixes = await build_generated_fixes(
+        brand_name="Acme Studio", url="https://acme.test/", industry="", competitors=[],
+        audit=audit, visibility=vis, api_key="",
+    )
+
+    app_ld = json.loads(fixes.json_ld_product_or_app)
+    assert "offers" not in app_ld
+    assert "sameAs" not in json.loads(fixes.json_ld_organization)
+    assert fixes.json_ld_faq == ""
+    assert fixes.answer_first_rewrites == []
+    assert "/pricing" not in fixes.llms_txt and "/docs" not in fixes.llms_txt
+    # Each gap is explained instead of filled with a guess.
+    assert {"json_ld_product_or_app", "json_ld_organization", "json_ld_faq", "answer_first_rewrites"} <= set(
+        fixes.notes
+    )

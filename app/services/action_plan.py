@@ -128,6 +128,16 @@ def _guide(category: ActionCategory, report: ScanReport) -> _Guide:
     )
 
 
+def _has_fix(report: ScanReport, key: FixKey) -> bool:
+    """Whether a generated fix (or a note about it) exists to show for this key."""
+    fixes = report.fixes
+    if fixes.notes.get(key):
+        return True
+    if key == "answer_first_rewrites":
+        return bool(fixes.answer_first_rewrites)
+    return bool(getattr(fixes, key).strip())
+
+
 def build_action_plan(
     report: ScanReport,
     statuses: dict[str, ActionStatusRecord],
@@ -143,6 +153,7 @@ def build_action_plan(
             continue
         record = statuses.get(comp.category)
         guide = _guide(comp.category, report)
+        fix_keys = [key for key in guide.fix_keys if _has_fix(report, key)]
         verified = record.verified if record else None
         if verified and verified.earned >= verified.max_points:
             status = "verified"
@@ -161,7 +172,7 @@ def build_action_plan(
                 effort=guide.effort,
                 readiness_points=lost,
                 overall_points=round(lost * READINESS_WEIGHT),
-                fix_keys=guide.fix_keys,
+                fix_keys=fix_keys,
                 earned_at_scan=comp.earned,
                 max_points=comp.max_points,
                 done=bool(record and record.done),

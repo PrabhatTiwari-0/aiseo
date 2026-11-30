@@ -4,23 +4,25 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { ActionPlanSection } from "@/components/hud/ActionPlanSection";
-import { CopyCodeBlock } from "@/components/hud/CopyCodeBlock";
+import { CopyCodeBlock, NotesList } from "@/components/hud/CopyCodeBlock";
 import type { ScanReport } from "@/types/aiseo";
 
 export function FixesStudio({ report }: { report: ScanReport }) {
   const { fixes, technical_audit: ta } = report;
   const [copiedBundle, setCopiedBundle] = useState(false);
-  const currentHero =
-    ta.render_check.meta_description ||
-    ta.render_check.meta_title ||
-    "Generic marketing copy without explicit pricing or buyer-question H2 structure.";
+  const notes = fixes.notes ?? {};
+  const codeBlocks = [
+    { key: "llms_txt", title: "/llms.txt", subtitle: "Save at your domain root, served as plain text" },
+    { key: "robots_txt_snippet", title: "robots.txt allow block", subtitle: "Lets every AI crawler this audit checks reach your pages" },
+    { key: "json_ld_organization", title: "JSON-LD: Organization", subtitle: "Paste inside <head> on your homepage" },
+    { key: "json_ld_product_or_app", title: "JSON-LD: Product / SoftwareApplication", subtitle: "Paste inside <head>; price comes from your page" },
+    { key: "json_ld_faq", title: "JSON-LD: FAQPage", subtitle: "Questions answered on your page, plus suggestions" },
+  ] as const;
 
   const handleCopyBundle = async () => {
-    const bundle = [
-      fixes.json_ld_organization,
-      fixes.json_ld_product_or_app,
-      fixes.json_ld_faq,
-    ].join("\n\n");
+    const bundle = [fixes.json_ld_organization, fixes.json_ld_product_or_app, fixes.json_ld_faq]
+      .filter((block) => block.trim())
+      .join("\n\n");
     await navigator.clipboard.writeText(bundle);
     setCopiedBundle(true);
     setTimeout(() => setCopiedBundle(false), 1400);
@@ -67,65 +69,48 @@ export function FixesStudio({ report }: { report: ScanReport }) {
       </div>
 
       <section className="space-y-3">
-        <h3 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Before / After Answer-First Diff
-        </h3>
-        <div className="space-y-3">
-          {fixes.answer_first_rewrites.map((rw, idx) => (
-            <div
-              key={rw.suggested_h2}
-              className="grid overflow-hidden rounded-[10px] border border-line bg-surface md:grid-cols-2"
-            >
-              <div className="border-b border-line p-4 md:border-b-0 md:border-r">
-                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-error">
-                  <span>Current Gap #{idx + 1}</span>
-                  <span>Low RAG Extractability</span>
-                </div>
-                <p className="text-xs leading-relaxed text-ink-2">
-                  {idx === 0 ? `“${currentHero}” — ` : ""}
-                  {rw.current_gap}
-                </p>
-              </div>
-              <div className="bg-subtle/50 p-4">
-                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-success">
-                  <span>Suggested H2: {rw.suggested_h2}</span>
-                  <span>AI-Quotable</span>
-                </div>
-                <p className="text-xs leading-relaxed text-ink">{rw.suggested_answer}</p>
-              </div>
+        <h3 className="text-[13px] font-semibold text-ink">Suggested question headings</h3>
+        {fixes.answer_first_rewrites.length === 0 && !notes.answer_first_rewrites?.length && (
+          <p className="text-[13px] text-ink-2">Your page already covers the questions we check for.</p>
+        )}
+        {fixes.answer_first_rewrites.map((rw) => (
+          <div
+            key={rw.suggested_h2}
+            className="grid overflow-hidden rounded-[10px] border border-line bg-surface md:grid-cols-2"
+          >
+            <div className="border-b border-line p-4 md:border-b-0 md:border-r">
+              <div className="mb-1 text-[12px] font-medium text-ink-2">What we found</div>
+              <p className="text-[13px] leading-relaxed text-ink-2">{rw.current_gap}</p>
             </div>
-          ))}
-        </div>
+            <div className="bg-subtle/50 p-4">
+              <div className="mb-1 text-[12px] font-medium text-ink-2">Add this heading and answer</div>
+              <div className="text-[13px] font-semibold text-ink">{rw.suggested_h2}</div>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink">{rw.suggested_answer}</p>
+            </div>
+          </div>
+        ))}
+        {notes.answer_first_rewrites?.length ? (
+          <div className="overflow-hidden rounded-[10px] border border-line">
+            <NotesList notes={notes.answer_first_rewrites} />
+          </div>
+        ) : null}
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
-        <CopyCodeBlock
-          title="/llms.txt Manifest"
-          subtitle="Publish at your domain root for fast AI agent & crawler ingestion"
-          code={fixes.llms_txt}
-        />
-        <CopyCodeBlock
-          title="robots.txt AI Allow Block"
-          subtitle="Explicitly permit OpenAI, Perplexity, Gemini, and Claude search crawlers"
-          code={fixes.robots_txt_snippet}
-        />
-        <CopyCodeBlock
-          title="JSON-LD: Organization"
-          subtitle="Embed inside <head> to anchor brand identity & third-party sameAs links"
-          code={fixes.json_ld_organization}
-        />
-        <CopyCodeBlock
-          title="JSON-LD: SoftwareApplication / Product"
-          subtitle="Provides unambiguous pricing & product metadata to prevent hallucinations"
-          code={fixes.json_ld_product_or_app}
-        />
+        {codeBlocks.map(({ key, title, subtitle }) =>
+          fixes[key].trim() ? (
+            <CopyCodeBlock key={key} title={title} subtitle={subtitle} code={fixes[key]} notes={notes[key]} />
+          ) : notes[key]?.length ? (
+            <div key={key} className="overflow-hidden rounded-[10px] border border-line bg-surface">
+              <div className="border-b border-line px-4 py-3">
+                <h3 className="text-xs font-semibold text-ink">{title}</h3>
+                <p className="text-[11px] text-ink-2">Not generated for this page</p>
+              </div>
+              <NotesList notes={notes[key]} />
+            </div>
+          ) : null,
+        )}
       </section>
-
-      <CopyCodeBlock
-        title="JSON-LD: FAQPage"
-        subtitle="Structured Q&A pairs matching your Answer-First H2 blocks"
-        code={fixes.json_ld_faq}
-      />
     </div>
   );
 }
