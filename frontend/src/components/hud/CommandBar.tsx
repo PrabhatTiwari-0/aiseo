@@ -115,9 +115,9 @@ export function CommandBar() {
       run: () => setTheme(theme === "light" ? "dark" : "light"),
     },
     {
-      id: "load-kova",
-      label: "Load Kova CRM Interactive Sandbox",
-      hint: "Showcase dataset",
+      id: "open-example",
+      label: "Open example report",
+      hint: "Sample data for a fictional brand",
       icon: Sparkles,
       run: async () => {
         const data = await fetchSandbox();

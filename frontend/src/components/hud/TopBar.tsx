@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { EXAMPLE_SCAN_ID } from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 
 const NAV_ITEMS: Array<{ id: ActiveWorkspace; label: string; icon: typeof Network }> = [
@@ -109,9 +110,12 @@ export function TopBar() {
         ) : report ? (
           <div className="hidden items-center gap-2 text-xs xl:flex">
             <span className="font-medium text-ink">{report.brand_name}</span>
-            {report.id === "kova-sandbox" ? (
-              <span className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2">
-                SANDBOX
+            {report.id === EXAMPLE_SCAN_ID ? (
+              <span
+                className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2"
+                title="Sample data for a fictional brand"
+              >
+                EXAMPLE REPORT
               </span>
             ) : report.visibility.mode === "demo" ? (
               <span

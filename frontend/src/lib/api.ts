@@ -21,9 +21,12 @@ export async function fetchHealth(): Promise<HealthStatus> {
   return res.json();
 }
 
+/** Id of the built-in example report: only opened on purpose (e.g. "View an example report"). */
+export const EXAMPLE_SCAN_ID = "kova-sandbox";
+
 export async function fetchSandbox(): Promise<{ report: ScanReport; graph: GraphPayload }> {
   const res = await fetch("/api/demo/sandbox");
-  if (!res.ok) throw new Error("Failed to load Kova CRM sandbox");
+  if (!res.ok) throw new Error("Failed to load the example report");
   return res.json();
 }
 

@@ -7,37 +7,26 @@ import {
   FileCode2,
   Globe,
   Layers,
-  Loader2,
   Network,
   Send,
   SlidersHorizontal,
 } from "lucide-react";
-import { useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { PromptBrandGrid } from "@/components/hud/PromptBrandGrid";
 import { ScoreBreakdown } from "@/components/hud/ScoreBreakdown";
+import { QuickScanForm } from "@/components/hud/QuickScanForm";
 import { ShareOfVoice } from "@/components/hud/ShareOfVoice";
-import { useScan } from "@/hooks/useScan";
+import { EXAMPLE_SCAN_ID } from "@/lib/api";
 import { useAiseoStore } from "@/store/useAiseoStore";
 
 export function OverviewView() {
   const report = useAiseoStore((s) => s.report);
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
-  const running = useAiseoStore((s) => s.isScanning);
-  const health = useAiseoStore((s) => s.health);
-  const { runScan } = useScan();
-
-  const [url, setUrl] = useState("");
-  const [brandName, setBrandName] = useState("");
-  const [competitors, setCompetitors] = useState("");
-
   if (!report) return null;
 
-  const isSandbox = report.id === "kova-sandbox";
+  const isSandbox = report.id === EXAMPLE_SCAN_ID;
   const prompts = report.visibility.prompt_results;
   const mentionedCount = prompts.filter((p) => p.brand_mentioned).length;
   const missedPrompts = prompts.filter((p) => !p.brand_mentioned);
@@ -56,31 +45,6 @@ export function OverviewView() {
     ]),
   ).slice(0, 4);
 
-  const handleQuickScan = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!url.trim() || !brandName.trim() || running) return;
-    void runScan({
-      url: url.trim(),
-      brand_name: brandName.trim(),
-      industry: "",
-      competitors: competitors
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      prompts: [],
-      engines: ["gemini"],
-      check_js_diff: false,
-      use_cache: true,
-      gemini_api_key: null,
-      perplexity_api_key: null,
-      openai_api_key: null,
-      allow_demo_fallback: true,
-    });
-    setUrl("");
-    setBrandName("");
-    setCompetitors("");
-  };
-
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-5 sm:p-6">
       {/* Inline Quick Scan Header */}
@@ -89,7 +53,7 @@ export function OverviewView() {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
-                {isSandbox ? "Interactive Demo Dataset" : "Active Brand Audit"}
+                {isSandbox ? "Example report" : "Active Brand Audit"}
               </span>
               <Badge tone={isSandbox ? "neutral" : "accent"} mono>
                 {report.brand_name}
@@ -97,12 +61,12 @@ export function OverviewView() {
             </div>
             <h1 className="mt-2 font-display text-[26px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[32px]">
               {isSandbox
-                ? "See why AI engines skip or cite your brand—and how to fix it."
+                ? "An example of a finished AISEO report"
                 : `${report.brand_name} — AI Visibility & Readiness Overview`}
             </h1>
             <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-2">
               {isSandbox
-                ? "You are viewing the Kova CRM sample audit. Enter your own website below to check how Gemini, Perplexity, and ChatGPT Search read your site and rank your brand."
+                ? "Sample data for a fictional brand, so you can see every view. Run an audit below to get your own results."
                 : `Audited ${report.url}. Review what AI search engines said below, fix technical blockers, and pitch cited publishers.`}
             </p>
           </div>
@@ -117,71 +81,9 @@ export function OverviewView() {
           </button>
         </div>
 
-        <form onSubmit={handleQuickScan} className="mt-4 grid gap-2.5 sm:grid-cols-12">
-          <div className="sm:col-span-4">
-            <Input
-              type="url"
-              required
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="Website URL (e.g. https://linear.app)"
-              aria-label="Website URL"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Input
-              type="text"
-              required
-              value={brandName}
-              onChange={(e) => setBrandName(e.target.value)}
-              placeholder="Brand name (e.g. Linear)"
-              aria-label="Brand name"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Input
-              type="text"
-              value={competitors}
-              onChange={(e) => setCompetitors(e.target.value)}
-              placeholder="Competitors (e.g. Jira, Asana)"
-              aria-label="Competitors"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={running} className="w-full">
-              {running ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Scanning</span>
-                </>
-              ) : (
-                <>
-                  <span>Run Audit</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
-
-        {health && !health.gemini_configured && (
-          <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-ink-2">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
-            <span>
-              No Gemini API key is configured, so AI answers will be <strong>simulated</strong>.
-              Site checks are always real. For real answers, add a key under{" "}
-              <button
-                type="button"
-                onClick={() => setScanModalOpen(true)}
-                className="font-medium text-accent hover:underline"
-              >
-                Advanced Scan Options
-              </button>
-              .
-            </span>
-          </p>
-        )}
-
+        <div className="mt-4">
+          <QuickScanForm />
+        </div>
       </section>
 
       {/* Plain-English 3-Part Diagnosis */}

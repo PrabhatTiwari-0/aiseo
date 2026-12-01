@@ -1,10 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Citation2DFallback } from "@/components/hud/Citation2DFallback";
 import { CommandBar } from "@/components/hud/CommandBar";
+import { FirstAuditView } from "@/components/hud/FirstAuditView";
 import { FixesStudio } from "@/components/hud/FixesStudio";
 import { LeftRail } from "@/components/hud/LeftRail";
 import { LiveScanView } from "@/components/hud/LiveScanView";
@@ -22,7 +23,7 @@ import {
   DynamicSiteXRayStack,
 } from "@/components/three/DynamicScenes";
 import { WebGLGuard } from "@/components/three/WebGLGuard";
-import { fetchHealth, fetchHistory, fetchSandbox, fetchScanWithGraph } from "@/lib/api";
+import { EXAMPLE_SCAN_ID, fetchHealth, fetchHistory, fetchSandbox, fetchScanWithGraph } from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 
 const VALID_TABS = new Set<ActiveWorkspace>([
@@ -50,6 +51,8 @@ function WorkspaceShell() {
   const setReducedMotion = useAiseoStore((s) => s.setReducedMotion);
 
   const [bootError, setBootError] = useState<string | null>(null);
+  const [noScans, setNoScans] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -62,31 +65,67 @@ function WorkspaceShell() {
     }
   }, [searchParams, setActiveWorkspace]);
 
+  // One-time: motion preference, backend health, scan history.
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReducedMotion(media.matches);
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     media.addEventListener("change", onChange);
 
-    const scanId = searchParams.get("scan");
-    const loadInitialData = scanId ? fetchScanWithGraph(scanId) : fetchSandbox();
-
-    Promise.all([fetchHealth(), loadInitialData, fetchHistory()])
-      .then(([healthData, scanData, historyData]) => {
+    Promise.all([fetchHealth(), fetchHistory()])
+      .then(([healthData, historyData]) => {
         setHealth(healthData);
-        setReportAndGraph(scanData.report, scanData.graph);
         setHistory(historyData);
       })
       .catch((err) => {
-        setBootError(
-          err instanceof Error
-            ? err.message
-            : "Could not reach FastAPI backend on port 8000.",
-        );
+        setBootError(err instanceof Error ? err.message : "Could not reach FastAPI backend on port 8000.");
       });
 
     return () => media.removeEventListener("change", onChange);
-  }, [searchParams, setHealth, setHistory, setReducedMotion, setReportAndGraph]);
+  }, [setHealth, setHistory, setReducedMotion]);
+
+  // Show the scan named in the URL; otherwise the latest scan. Never default to the example.
+  const scanParam = searchParams.get("scan");
+  useEffect(() => {
+    if (scanParam && useAiseoStore.getState().report?.id === scanParam) return; // URL just caught up
+    let cancelled = false;
+    (async () => {
+      try {
+        let id = scanParam;
+        if (!id) {
+          const historyData = await fetchHistory();
+          if (cancelled) return;
+          if (historyData.length === 0) {
+            setNoScans(true);
+            return;
+          }
+          id = historyData[0].id;
+        }
+        const data = id === EXAMPLE_SCAN_ID ? await fetchSandbox() : await fetchScanWithGraph(id);
+        if (cancelled) return;
+        setNoScans(false);
+        setReportAndGraph(data.report, data.graph);
+      } catch (err) {
+        if (!cancelled) {
+          setBootError(err instanceof Error ? err.message : "Could not load this scan.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [scanParam, setReportAndGraph]);
+
+  // Keep the address bar in sync with what's on screen, so refresh and shared links work.
+  const reportId = report?.id;
+  useEffect(() => {
+    if (!reportId) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("scan") === reportId && params.get("tab") === activeWorkspace) return;
+    params.set("scan", reportId);
+    params.set("tab", activeWorkspace);
+    router.replace(`/workspace?${params.toString()}`, { scroll: false });
+  }, [reportId, activeWorkspace, router]);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
@@ -105,6 +144,10 @@ function WorkspaceShell() {
         <main className="flex-1 overflow-y-auto bg-canvas">
           <LiveScanView />
         </main>
+      ) : noScans && !report ? (
+        <main className="flex-1 overflow-y-auto bg-canvas">
+          <FirstAuditView />
+        </main>
       ) : !report || !graph ? (
         !bootError && (
           <div className="flex flex-1 items-center justify-center font-mono text-xs text-muted">
@@ -113,6 +156,21 @@ function WorkspaceShell() {
         )
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
+          {report.id === EXAMPLE_SCAN_ID && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-[13px] text-ink">
+              <span>
+                <strong className="font-semibold">Example report:</strong> sample data for a fictional brand, to
+                show what a finished audit looks like.
+              </span>
+              <button
+                type="button"
+                onClick={() => useAiseoStore.getState().setScanModalOpen(true)}
+                className="rounded-[6px] bg-accent px-2.5 py-1 text-[12px] font-medium text-accent-fg hover:bg-accent-hover"
+              >
+                Run your own audit
+              </button>
+            </div>
+          )}
           {activeWorkspace === "overview" && (
             <div className="flex-1 overflow-y-auto bg-canvas">
               <OverviewView />

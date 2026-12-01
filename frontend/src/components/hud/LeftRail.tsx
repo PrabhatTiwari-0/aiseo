@@ -1,10 +1,10 @@
 "use client";
 
-import { History, Sparkles, X } from "lucide-react";
+import { History, X } from "lucide-react";
 import { useMemo } from "react";
 
 import { buildOrbitModel } from "@/lib/answerOrbit";
-import { fetchSandbox, fetchScanWithGraph } from "@/lib/api";
+import { EXAMPLE_SCAN_ID, fetchScanWithGraph } from "@/lib/api";
 import { useAiseoStore, type EngineFilter } from "@/store/useAiseoStore";
 
 const ENGINE_FILTERS: Array<{ id: EngineFilter; label: string }> = [
@@ -99,24 +99,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
               Scans
             </span>
-            <button
-              type="button"
-              onClick={async () => {
-                const data = await fetchSandbox();
-                setReportAndGraph(data.report, data.graph);
-                onNavigate?.();
-              }}
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-accent hover:underline"
-            >
-              <Sparkles className="h-2.5 w-2.5" />
-              <span>Kova Sandbox</span>
-            </button>
           </div>
 
           <div className="space-y-1">
             {history.length === 0 ? (
               <div className="rounded-[8px] border border-line bg-canvas px-3 py-2.5 text-[11px] text-ink-2">
-                Viewing Kova CRM sandbox. Run New Scan to save audits.
+                {report.id === EXAMPLE_SCAN_ID
+                  ? "You're viewing an example report. Run an audit to see your own results."
+                  : "No saved scans yet. Run an audit to save one."}
               </div>
             ) : (
               history.slice(0, 8).map((item) => {
