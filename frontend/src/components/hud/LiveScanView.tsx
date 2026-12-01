@@ -10,10 +10,12 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import gsap from "gsap";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AnswerCard, ENGINE_LABELS } from "@/components/hud/AnswerCard";
 import { buildXRayLayers } from "@/components/three/SiteXRayStack";
+import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useCountUp } from "@/hooks/useCountUp";
@@ -110,11 +112,68 @@ function StepTracker({ current, failed }: { current: ScanStep | null; failed: bo
   );
 }
 
+type CheckLevel = "full" | "partial" | "low";
+const checkLevel = (earned: number, max: number): CheckLevel =>
+  earned >= max ? "full" : earned / max >= 0.5 ? "partial" : "low";
+const LEVEL_SEVERITY: Record<CheckLevel, Severity> = { full: "pass", partial: "warning", low: "critical" };
+const LEVEL_TEXT: Record<CheckLevel, string> = { full: "text-success", partial: "text-warning", low: "text-error" };
+
+/**
+ * Site checks land one at a time (GSAP), each adding its points to a readiness total
+ * that visibly builds from its parts. Instant under reduced motion.
+ */
 function SiteChecksPanel() {
   const liveAudit = useAiseoStore((s) => s.liveAudit);
   const isScanning = useAiseoStore((s) => s.isScanning);
-  const readiness = useCountUp(liveAudit ? liveAudit.readiness_score : null);
+  const reducedMotion = usePrefersReducedMotion();
   const layers = useMemo(() => (liveAudit ? buildXRayLayers(liveAudit) : null), [liveAudit]);
+  const components = useMemo(
+    () => new Map((liveAudit?.score_breakdown ?? []).map((c) => [c.category, c])),
+    [liveAudit],
+  );
+  const rowRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const [landed, setLanded] = useState(0);
+  const [total, setTotal] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (!liveAudit) {
+      setLanded(0);
+      setTotal(null);
+      return;
+    }
+    if (reducedMotion) {
+      setLanded(CHECK_ORDER.length);
+      setTotal(liveAudit.readiness_score);
+      return;
+    }
+    setLanded(0);
+    setTotal(0);
+    const counter = { value: 0 };
+    let running = 0;
+    const tl = gsap.timeline();
+    CHECK_ORDER.forEach((category, i) => {
+      running += components.get(category)?.earned ?? 0;
+      const target = running;
+      tl.call(() => setLanded(i + 1));
+      const el = rowRefs.current[i];
+      // immediateRender: false keeps each placeholder visible until its own turn.
+      if (el) {
+        tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.28, ease: "power2.out", immediateRender: false });
+      }
+      tl.to(
+        counter,
+        { value: target, duration: 0.35, ease: "power1.out", onUpdate: () => setTotal(Math.round(counter.value)) },
+        "<0.08",
+      );
+    });
+    // Land exactly on the audited score (components always sum to it; this guards old data).
+    tl.call(() => setTotal(liveAudit.readiness_score));
+    return () => {
+      tl.kill();
+    };
+  }, [liveAudit, reducedMotion, components]);
+
+  const done = liveAudit !== null && landed >= CHECK_ORDER.length;
 
   return (
     <section className="rounded-[12px] border border-line bg-surface p-4" aria-labelledby="checks-heading">
@@ -122,47 +181,57 @@ function SiteChecksPanel() {
         <h2 id="checks-heading" className="text-[14px] font-semibold text-ink">
           Can AI read your site?
         </h2>
-        <div className="text-right">
+        <div className="text-right" aria-live="polite">
           <span
             className={`font-mono text-[22px] font-semibold tabular-nums ${
-              liveAudit ? scoreTone(liveAudit.readiness_score) : "text-muted"
+              liveAudit && done ? scoreTone(liveAudit.readiness_score) : liveAudit ? "text-ink" : "text-muted"
             }`}
           >
-            {liveAudit ? readiness : "--"}
+            {total ?? "--"}
           </span>
           <span className="font-mono text-[12px] text-muted">/100</span>
         </div>
       </div>
       <p className="mt-0.5 text-[12px] text-ink-2">
         {liveAudit
-          ? "Technical readiness — how easily AI crawlers can fetch and understand your pages."
+          ? "Technical readiness: each check adds the points it earned."
           : "Fetching robots.txt, raw HTML, structured data and /llms.txt…"}
       </p>
 
       <ul className="mt-3 space-y-1.5">
         {CHECK_ORDER.map((category, idx) => {
-          const layer = layers?.find((l) => l.category === category);
+          const layer = idx < landed ? layers?.find((l) => l.category === category) : undefined;
+          const comp = components.get(category);
+          const level = comp ? checkLevel(comp.earned, comp.max_points) : null;
           return (
             <li
               key={category}
+              ref={(el) => {
+                rowRefs.current[idx] = el;
+              }}
               className={`flex items-start gap-2.5 rounded-[8px] border px-3 py-2 ${
-                layer ? "animate-rise border-line bg-canvas" : "border-dashed border-line"
+                layer ? "border-line bg-canvas" : "border-dashed border-line"
               }`}
-              style={layer ? { animationDelay: `${idx * 160}ms` } : undefined}
             >
               <span className="mt-0.5 shrink-0">
                 {layer ? (
-                  <SeverityIcon severity={layer.severity} />
+                  <SeverityIcon severity={level ? LEVEL_SEVERITY[level] : layer.severity} />
                 ) : (
                   <span className="block h-4 w-4 animate-pulse rounded-full bg-subtle" aria-hidden />
                 )}
               </span>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className={`text-[13px] font-medium ${layer ? "text-ink" : "text-muted"}`}>
                   {CHECK_LABELS[category]}
                 </div>
                 {layer && <div className="truncate text-[12px] text-ink-2">{layer.subtitle}</div>}
               </div>
+              {layer && comp && level && (
+                <span className={`shrink-0 font-mono text-[12px] tabular-nums ${LEVEL_TEXT[level]}`}>
+                  +{comp.earned}
+                  <span className="text-muted">/{comp.max_points}</span>
+                </span>
+              )}
             </li>
           );
         })}
@@ -181,6 +250,24 @@ function SiteChecksPanel() {
       )}
     </section>
   );
+}
+
+/** Slides an element in once when it mounts (e.g. an answer replacing its placeholder). */
+function EnterOnMount({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  useLayoutEffect(() => {
+    if (reducedMotion || !ref.current) return;
+    const tween = gsap.fromTo(
+      ref.current,
+      { opacity: 0, y: 12, scale: 0.985 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out", clearProps: "transform,opacity" },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [reducedMotion]);
+  return <div ref={ref}>{children}</div>;
 }
 
 function PendingAnswerCard({
@@ -285,13 +372,9 @@ function AnswersFeed() {
         <div className="space-y-3">
           {slots.map(({ index, plan, probe }) =>
             probe ? (
-              <AnswerCard
-                key={`done-${index}`}
-                probe={probe}
-                brandName={scanTarget.brandName}
-                extraCompetitors={scanTarget.competitors}
-                className="animate-rise"
-              />
+              <EnterOnMount key={`done-${index}`}>
+                <AnswerCard probe={probe} brandName={scanTarget.brandName} extraCompetitors={scanTarget.competitors} />
+              </EnterOnMount>
             ) : (
               <PendingAnswerCard
                 key={`pending-${index}`}
