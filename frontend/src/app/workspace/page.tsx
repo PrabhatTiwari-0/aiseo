@@ -172,7 +172,7 @@ function WorkspaceShell() {
                         </div>
                       }
                     >
-                      <DynamicSiteXRayStack audit={report.technical_audit} />
+                      <DynamicSiteXRayStack report={report} />
                     </WebGLGuard>
                   </div>
                 ) : (

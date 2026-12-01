@@ -1,13 +1,18 @@
 "use client";
 
-import { Html, OrbitControls } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef, useState } from "react";
+import { Line, OrbitControls } from "@react-three/drei";
+import { useThree } from "@react-three/fiber";
+import gsap from "gsap";
+import { ChevronDown, RotateCcw } from "lucide-react";
+import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
+import { LabelLayer, LabelProjector, type ProjectedLabel, useLabelRefs } from "@/components/three/SceneLabels";
 import { SceneShell } from "@/components/three/SceneShell";
-import { useAiseoStore, type ThemeMode } from "@/store/useAiseoStore";
-import type { Severity, TechnicalAuditResult } from "@/types/aiseo";
+import { usePrefersReducedMotion, useScenePalette, type ScenePalette } from "@/components/three/useScenePalette";
+import { fetchActionPlan } from "@/lib/api";
+import { useAiseoStore } from "@/store/useAiseoStore";
+import type { ScanReport, ScoreComponent, Severity, TechnicalAuditResult } from "@/types/aiseo";
 
 export interface XRayLayerInfo {
   index: number;
@@ -78,79 +83,98 @@ export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
   ];
 }
 
-const SEVERITY_COLORS: Record<ThemeMode, Record<Severity, string>> = {
-  light: {
-    pass: "#28845A",
-    warning: "#B77A32",
-    critical: "#C34D4D",
-  },
-  dark: {
-    pass: "#3FA073",
-    warning: "#D19146",
-    critical: "#D96565",
-  },
-};
 
-function LayerSlab({
-  layer,
-  selected,
-  hovered,
-  reducedMotion,
-  theme,
-  onSelect,
-  onHover,
-}: {
-  layer: XRayLayerInfo;
-  selected: boolean;
-  hovered: boolean;
-  reducedMotion: boolean;
-  theme: ThemeMode;
-  onSelect: () => void;
-  onHover: (hovering: boolean) => void;
-}) {
-  const groupRef = useRef<THREE.Group>(null);
-  const scanBeamRef = useRef<THREE.Mesh>(null);
-  const baseY = (2 - layer.index) * 1.95;
-  const accent = SEVERITY_COLORS[theme][layer.severity];
+// ---------------------------------------------------------------------------------------
+// 3D Site Audit: a stack of meters a crawler reads from the top layer down
+// ---------------------------------------------------------------------------------------
 
-  const slabColor =
-    theme === "light"
-      ? selected
-        ? "#E6E8E1"
-        : "#FFFFFF"
-      : selected
-        ? "#242923"
-        : "#191C18";
-  const inlayColor =
-    theme === "light"
-      ? selected
-        ? "#DCE0D6"
-        : "#F0F0EC"
-      : selected
-        ? "#2C322B"
-        : "#20241F";
-  const beamColor = theme === "light" ? "#687B69" : "#91A68D";
+const LAYER_GAP = 1.9;
+const SLAB = { w: 7.4, h: 0.3, d: 4.4 };
+const FILL = { w: 6.9, d: 3.9 };
+const SELECT_Z = 1.5;
+const STACK_X = -1.6; // shift left so the labels on the right fit
 
-  useFrame((state, delta) => {
-    const group = groupRef.current;
-    if (!group) return;
-    const targetZ = selected ? 1.9 : hovered ? 0.75 : 0;
-    const targetY = selected ? baseY + 0.16 : baseY;
+type Level = "full" | "partial" | "low";
 
-    if (reducedMotion) {
-      group.position.set(0, targetY, targetZ);
-    } else {
-      group.position.y = THREE.MathUtils.damp(group.position.y, targetY, 8, delta);
-      group.position.z = THREE.MathUtils.damp(group.position.z, targetZ, 8, delta);
-    }
+interface StackLayer {
+  index: number;
+  code: string;
+  category: XRayLayerInfo["category"];
+  label: string;
+  summary: string;
+  earned: number;
+  /** Points from the latest live Verify, if there is one. */
+  live: number | null;
+  max: number;
+  y: number;
+}
 
-    if (scanBeamRef.current && selected && !reducedMotion) {
-      scanBeamRef.current.position.z = Math.sin(state.clock.elapsedTime * 1.6) * 1.95;
-    }
+const levelOf = (earned: number, max: number): Level =>
+  earned >= max ? "full" : earned / max >= 0.5 ? "partial" : "low";
+const levelColor = (palette: ScenePalette, level: Level) =>
+  level === "full" ? palette.success : level === "partial" ? palette.warning : palette.error;
+const shownPoints = (l: StackLayer) => l.live ?? l.earned;
+const fraction = (points: number, max: number) => Math.max(0.0001, Math.min(1, points / max));
+
+function buildStack(audit: TechnicalAuditResult, verified: Partial<Record<string, ScoreComponent>>): StackLayer[] {
+  const byCategory = new Map((audit.score_breakdown ?? []).map((c) => [c.category, c]));
+  return buildXRayLayers(audit).map((layer) => {
+    const comp = byCategory.get(layer.category);
+    const live = verified[layer.category];
+    return {
+      index: layer.index,
+      code: String(layer.index + 1).padStart(2, "0"),
+      category: layer.category,
+      label: comp?.label ?? layer.title,
+      summary: live?.summary ?? comp?.summary ?? layer.subtitle,
+      earned: comp?.earned ?? 0,
+      live: live ? live.earned : null,
+      max: comp?.max_points ?? 1,
+      y: (2 - layer.index) * LAYER_GAP,
+    };
   });
+}
+
+function rectangle(w: number, d: number, y: number): [number, number, number][] {
+  return [
+    [-w / 2, y, -d / 2],
+    [w / 2, y, -d / 2],
+    [w / 2, y, d / 2],
+    [-w / 2, y, d / 2],
+    [-w / 2, y, -d / 2],
+  ];
+}
+
+interface SceneRefs {
+  groups: MutableRefObject<(THREE.Group | null)[]>;
+  fills: MutableRefObject<(THREE.Group | null)[]>;
+  beam: MutableRefObject<THREE.Group | null>;
+  beamMaterial: MutableRefObject<THREE.MeshBasicMaterial | null>;
+}
+
+function Slab({
+  layer,
+  palette,
+  refs,
+  onSelect,
+}: {
+  layer: StackLayer;
+  palette: ScenePalette;
+  refs: SceneRefs;
+  onSelect: () => void;
+}) {
+  const color = levelColor(palette, levelOf(shownPoints(layer), layer.max));
+  // Large areas read calmer slightly desaturated toward the surface; the hue stays the level's.
+  const fillColor = useMemo(
+    () => `#${new THREE.Color(color).lerp(new THREE.Color(palette.surface), 0.25).getHexString()}`,
+    [color, palette.surface],
+  );
+  const top = SLAB.h / 2;
+  const outline = useMemo(() => rectangle(SLAB.w, SLAB.d, top + 0.002), [top]);
+  const showScanMarker = layer.live !== null && layer.live !== layer.earned;
 
   return (
-    <group ref={groupRef} position={[0, baseY, 0]}>
+    <group ref={(g) => void (refs.groups.current[layer.index] = g)} position={[0, layer.y, 0]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -159,98 +183,423 @@ function LayerSlab({
         onPointerOver={(e) => {
           e.stopPropagation();
           document.body.style.cursor = "pointer";
-          onHover(true);
         }}
         onPointerOut={() => {
           document.body.style.cursor = "auto";
-          onHover(false);
         }}
       >
-        <boxGeometry args={[7.4, 0.32, 4.4]} />
-        <meshStandardMaterial color={slabColor} roughness={0.4} metalness={0.18} />
+        <boxGeometry args={[SLAB.w, SLAB.h, SLAB.d]} />
+        <meshStandardMaterial color={palette.surface} roughness={0.55} metalness={0.05} />
+      </mesh>
+      <Line points={outline} color={palette.border} lineWidth={1} />
+
+      {/* Track: the points available, in a light step of the level colour */}
+      <mesh position={[0, top + 0.012, 0]}>
+        <boxGeometry args={[FILL.w, 0.02, FILL.d]} />
+        <meshBasicMaterial color={color} transparent opacity={0.16} />
       </mesh>
 
-      <mesh position={[0, 0.17, 0]}>
-        <boxGeometry args={[6.9, 0.03, 3.9]} />
-        <meshStandardMaterial color={inlayColor} roughness={0.5} metalness={0.12} />
-      </mesh>
+      {/* Fill: the points earned. Anchored at the left edge and scaled along x by GSAP. */}
+      <group
+        ref={(g) => void (refs.fills.current[layer.index] = g)}
+        position={[-FILL.w / 2, top + 0.03, 0]}
+        scale={[0.0001, 1, 1]}
+      >
+        <mesh position={[FILL.w / 2, 0, 0]}>
+          <boxGeometry args={[FILL.w, 0.035, FILL.d]} />
+          <meshStandardMaterial color={fillColor} roughness={0.6} />
+        </mesh>
+      </group>
 
-      <mesh position={[0, 0, 2.22]}>
-        <boxGeometry args={[7.4, 0.08, 0.04]} />
-        <meshBasicMaterial color={accent} />
-      </mesh>
-
-      {selected && (
-        <mesh ref={scanBeamRef} position={[0, 0.2, 0]}>
-          <boxGeometry args={[7.0, 0.025, 0.04]} />
-          <meshBasicMaterial color={beamColor} transparent opacity={0.85} />
+      {/* Where the scan left it, when a live re-check has since changed the score */}
+      {showScanMarker && (
+        <mesh position={[-FILL.w / 2 + FILL.w * (layer.earned / layer.max), top + 0.06, 0]}>
+          <boxGeometry args={[0.07, 0.07, FILL.d + 0.2]} />
+          <meshBasicMaterial color={palette.ink} transparent opacity={0.55} />
         </mesh>
       )}
-
-      <Html position={[3.95, 0, 0]} center={false} style={{ pointerEvents: "none" }}>
-        <div
-          className={`w-44 rounded-[8px] border px-2.5 py-1.5 shadow-quiet backdrop-blur-md transition-colors ${
-            selected ? "border-accent bg-surface text-ink" : "border-line bg-surface/90 text-ink-2"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 font-mono text-[9px] tracking-wider text-muted">
-            <span className="truncate">{layer.code}</span>
-            <span className="shrink-0" style={{ color: accent }}>
-              {layer.severity.toUpperCase()}
-            </span>
-          </div>
-          <div className="truncate text-[11px] font-semibold text-ink">{layer.title}</div>
-        </div>
-      </Html>
     </group>
   );
 }
 
-export function SiteXRayStack({ audit }: { audit: TechnicalAuditResult }) {
-  const [hoveredLayer, setHoveredLayer] = useState<number | null>(null);
-  const theme = useAiseoStore((s) => s.theme);
-  const selectedXRayLayer = useAiseoStore((s) => s.selectedXRayLayer);
-  const setSelectedXRayLayer = useAiseoStore((s) => s.setSelectedXRayLayer);
-  const reducedMotion = useAiseoStore((s) => s.reducedMotion);
+function Beam({ palette, refs }: { palette: ScenePalette; refs: SceneRefs }) {
+  const outline = useMemo(() => rectangle(SLAB.w + 0.8, SLAB.d + 0.6, 0), []);
+  return (
+    <group ref={refs.beam} visible={false}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[SLAB.w + 0.8, SLAB.d + 0.6]} />
+        <meshBasicMaterial
+          ref={refs.beamMaterial}
+          color={palette.accent}
+          transparent
+          opacity={0.14}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <Line points={outline} color={palette.accent} lineWidth={1.5} />
+    </group>
+  );
+}
 
-  const layers = useMemo(() => buildXRayLayers(audit), [audit]);
-  const bgColor = theme === "light" ? "#F7F7F4" : "#111310";
+/** Camera framing, the scan-beam timeline, and selected-layer motion. */
+function Director({
+  layers,
+  refs,
+  ready,
+  replayTick,
+  selectedIndex,
+  onReveal,
+}: {
+  layers: StackLayer[];
+  refs: SceneRefs;
+  ready: boolean;
+  replayTick: number;
+  selectedIndex: number;
+  onReveal: (count: number) => void;
+}) {
+  const { camera, controls, size, invalidate } = useThree();
+  const reducedMotion = usePrefersReducedMotion();
+  const timeline = useRef<gsap.core.Timeline | null>(null);
+
+  // Fit the whole stack plus its labels in view.
+  useEffect(() => {
+    const ctrl = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (!ctrl || size.width === 0) return;
+    const fov = (camera as THREE.PerspectiveCamera).fov ?? 38;
+    const aspect = size.width / Math.max(size.height, 1);
+    const distance = 8.2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.min(1, aspect);
+    // On tall, narrow canvases (phones) shift the stack left so its labels fit.
+    const target = new THREE.Vector3(aspect < 0.8 ? 1.6 : -0.2, -0.2, 0);
+    camera.position.copy(target.clone().add(new THREE.Vector3(0.55, 0.42, 1).normalize().multiplyScalar(distance)));
+    ctrl.target.copy(target);
+    ctrl.update();
+    invalidate();
+  }, [camera, controls, size.width, size.height, invalidate]);
+
+  // The beam reads each layer top to bottom; each fills as the beam passes.
+  useEffect(() => {
+    if (!ready) return;
+    const fills = refs.fills.current;
+    const beam = refs.beam.current;
+    const beamMaterial = refs.beamMaterial.current;
+    timeline.current?.kill();
+
+    if (reducedMotion || !beam || !beamMaterial) {
+      layers.forEach((l) => fills[l.index]?.scale.set(fraction(shownPoints(l), l.max), 1, 1));
+      if (beam) beam.visible = false;
+      onReveal(layers.length);
+      invalidate();
+      return;
+    }
+
+    layers.forEach((l) => fills[l.index]?.scale.set(0.0001, 1, 1));
+    onReveal(0);
+    beam.visible = true;
+    beam.position.y = layers[0].y + 1.6;
+    beamMaterial.opacity = 0.14;
+
+    // Explicit start times: the beam moves continuously, and each layer starts filling
+    // the moment the beam reaches it (rather than the beam waiting for each fill).
+    const tl = gsap.timeline({ onUpdate: invalidate });
+    let t = 0;
+    layers.forEach((l, i) => {
+      const fill = fills[l.index];
+      const move = i === 0 ? 0.45 : 0.35;
+      tl.to(beam.position, { y: l.y + 0.3, duration: move, ease: "power1.inOut" }, t);
+      t += move;
+      tl.call(() => onReveal(i + 1), [], t);
+      if (fill) tl.to(fill.scale, { x: fraction(l.earned, l.max), duration: 0.5, ease: "power2.out" }, t);
+    });
+    tl.to(beam.position, { y: layers[layers.length - 1].y - 1.4, duration: 0.4, ease: "power1.in" }, t);
+    tl.to(beamMaterial, { opacity: 0, duration: 0.3 }, t);
+    tl.call(
+      () => {
+        beam.visible = false;
+        invalidate(); // demand rendering: draw one more frame so the beam actually disappears
+      },
+      [],
+      t + 0.4,
+    );
+    // Live re-checks that changed a score rise (or drop) to their new level afterwards.
+    const changed = layers.filter((l) => l.live !== null && l.live !== l.earned);
+    if (changed.length) {
+      tl.addLabel("live", "+=0.25");
+      changed.forEach((l) => {
+        const fill = fills[l.index];
+        if (fill) tl.to(fill.scale, { x: fraction(l.live!, l.max), duration: 0.9, ease: "power2.inOut" }, "live");
+      });
+    }
+    timeline.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [ready, replayTick, layers, reducedMotion]);
+
+  // Selected layer slides forward so it reads as "pulled out".
+  useEffect(() => {
+    layers.forEach((l) => {
+      const group = refs.groups.current[l.index];
+      if (!group) return;
+      const z = l.index === selectedIndex ? SELECT_Z : 0;
+      if (reducedMotion) {
+        group.position.z = z;
+        invalidate();
+      } else {
+        gsap.to(group.position, { z, duration: 0.45, ease: "power2.out", onUpdate: invalidate });
+      }
+    });
+  }, [selectedIndex, layers, reducedMotion, invalidate]);
+
+  return null;
+}
+
+function XRayGuide({ hasLive, onReplay }: { hasLive: boolean; onReplay: () => void }) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => setOpen(window.innerWidth >= 768), []);
+  return (
+    <section
+      className="pointer-events-auto absolute left-3 top-3 z-20 w-[min(300px,calc(100%-24px))] rounded-[12px] border border-line bg-surface/95 shadow-quiet backdrop-blur-md"
+      aria-labelledby="xray-guide-heading"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex flex-1 items-center gap-1.5 text-left"
+        >
+          <span id="xray-guide-heading" className="text-[13px] font-semibold text-ink">
+            How to read this
+          </span>
+          <ChevronDown className={`h-4 w-4 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={onReplay}
+          className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-canvas px-2 py-1 text-[12px] font-medium text-ink-2 hover:bg-subtle hover:text-ink"
+        >
+          <RotateCcw className="h-3 w-3" aria-hidden />
+          Replay scan
+        </button>
+      </div>
+      {open && (
+        <div className="space-y-1.5 border-t border-line px-4 pb-3 pt-2.5 text-[12px] leading-snug text-ink-2">
+          <p>
+            <strong className="text-ink">A crawler reads your site from the top layer down.</strong> Each layer is
+            one check.
+          </p>
+          <p>
+            <strong className="text-ink">Each layer fills with the points it earned:</strong>{" "}
+            <span className="font-medium text-success">green</span> = full marks,{" "}
+            <span className="font-medium text-warning">amber</span> = partly met,{" "}
+            <span className="font-medium text-error">red</span> = mostly missing.
+          </p>
+          {hasLive && (
+            <p>
+              <strong className="text-ink">Dark marker = score at scan time.</strong> The fill shows your latest
+              Verify result.
+            </p>
+          )}
+          <p>Select a layer to see what was found and how to fix it.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function buildLabels(
+  layers: StackLayer[],
+  palette: ScenePalette,
+  revealed: number,
+  selectedIndex: number,
+  readiness: number,
+): ProjectedLabel[] {
+  const labels: ProjectedLabel[] = layers.map((l) => {
+    const shown = shownPoints(l);
+    const lost = l.max - shown;
+    const score =
+      l.live !== null && l.live !== l.earned
+        ? `${l.earned} → ${l.live}/${l.max} verified`
+        : shown >= l.max
+          ? `${shown}/${l.max} · full marks`
+          : `${shown}/${l.max} · −${lost} pts`;
+    const selected = l.index === selectedIndex;
+    return {
+      id: `layer${l.index}`,
+      at: [STACK_X + SLAB.w / 2 + 0.35, l.y, selected ? SELECT_Z : 0],
+      anchor: "left",
+      className: `w-[150px] rounded-[8px] border px-2 py-1 sm:w-[200px] sm:px-2.5 sm:py-1.5shadow-quiet backdrop-blur-sm transition-opacity duration-300 ${
+        selected ? "border-accent bg-surface" : "border-line bg-surface/90"
+      } ${l.index < revealed ? "opacity-100" : "opacity-0"}`,
+      content: (
+        <div className="flex items-start gap-2">
+          <span
+            className="mt-1 h-2 w-2 shrink-0 rounded-full"
+            style={{ background: levelColor(palette, levelOf(shown, l.max)) }}
+          />
+          <div className="min-w-0">
+            <div className="truncate text-[11px] font-semibold text-ink">
+              <span className="font-mono font-normal text-muted">{l.code}</span> {l.label}
+            </div>
+            <div className="text-[11px] text-ink-2">{score}</div>
+          </div>
+        </div>
+      ),
+    };
+  });
+
+  const top = layers[0];
+  const bottom = layers[layers.length - 1];
+  if (top) {
+    labels.push({
+      id: "caption",
+      at: [STACK_X + SLAB.w / 2 + 0.35, top.y + 1.05, 0],
+      anchor: "left",
+      className: "whitespace-nowrap font-mono text-[10px] text-muted",
+      content: "How a crawler reads your site ↓",
+    });
+  }
+  if (bottom) {
+    const live = layers.reduce((s, l) => s + shownPoints(l), 0);
+    labels.push({
+      id: "total",
+      at: [STACK_X, bottom.y - 1.15, 0],
+      className: `whitespace-nowrap rounded-[6px] border border-line bg-surface/90 px-2 py-1 text-[12px] text-ink transition-opacity duration-300 ${
+        revealed >= layers.length ? "opacity-100" : "opacity-0"
+      }`,
+      content:
+        live !== readiness ? (
+          <>
+            Site readiness {readiness} → <strong className="text-success">{live}</strong> verified
+          </>
+        ) : (
+          <>
+            Site readiness <strong>{readiness}</strong>/100
+          </>
+        ),
+    });
+  }
+  return labels;
+}
+
+function StackScene({
+  layers,
+  palette,
+  refs,
+  ready,
+  replayTick,
+  labels,
+  labelRefs,
+  onReveal,
+}: {
+  layers: StackLayer[];
+  palette: ScenePalette;
+  refs: SceneRefs;
+  ready: boolean;
+  replayTick: number;
+  labels: ProjectedLabel[];
+  labelRefs: ReturnType<typeof useLabelRefs>;
+  onReveal: (count: number) => void;
+}) {
+  const selectedIndex = useAiseoStore((s) => s.selectedXRayLayer);
+  const setSelected = useAiseoStore((s) => s.setSelectedXRayLayer);
+  return (
+    <>
+      <ambientLight intensity={palette.theme === "light" ? 0.95 : 0.6} />
+      <directionalLight position={[10, 14, 12]} intensity={1.1} />
+      <directionalLight position={[-10, -6, -8]} intensity={0.35} color={palette.accent} />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={48} />
+      <Director
+        layers={layers}
+        refs={refs}
+        ready={ready}
+        replayTick={replayTick}
+        selectedIndex={selectedIndex}
+        onReveal={onReveal}
+      />
+      <LabelProjector labels={labels} refs={labelRefs} />
+      <group position={[STACK_X, 0, 0]}>
+        {layers.map((layer) => (
+          <Slab key={layer.index} layer={layer} palette={palette} refs={refs} onSelect={() => setSelected(layer.index)} />
+        ))}
+        <Beam palette={palette} refs={refs} />
+      </group>
+    </>
+  );
+}
+
+export function SiteXRayStack({ report }: { report: ScanReport }) {
+  const palette = useScenePalette();
+  const selectedIndex = useAiseoStore((s) => s.selectedXRayLayer);
+  const [verified, setVerified] = useState<Partial<Record<string, ScoreComponent>>>({});
+  const [ready, setReady] = useState(false);
+  const [revealed, setRevealed] = useState(0);
+  const [replayTick, setReplayTick] = useState(0);
+  const labelRefs = useLabelRefs();
+  const refs: SceneRefs = {
+    groups: useRef<(THREE.Group | null)[]>([]),
+    fills: useRef<(THREE.Group | null)[]>([]),
+    beam: useRef<THREE.Group | null>(null),
+    beamMaterial: useRef<THREE.MeshBasicMaterial | null>(null),
+  };
+
+  // Live Verify results from the action plan (none for the read-only demo report).
+  useEffect(() => {
+    let cancelled = false;
+    setReady(false);
+    setVerified({});
+    fetchActionPlan(report.id)
+      .then((plan) => {
+        if (cancelled || !plan.can_verify) return;
+        const live: Partial<Record<string, ScoreComponent>> = {};
+        for (const item of plan.items) if (item.verified) live[item.category] = item.verified;
+        setVerified(live);
+      })
+      .catch(() => {
+        // No plan data: show scan-time scores only.
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [report.id]);
+
+  const layers = useMemo(() => buildStack(report.technical_audit, verified), [report.technical_audit, verified]);
+  const labels = useMemo(
+    () => buildLabels(layers, palette, revealed, selectedIndex, report.technical_audit.readiness_score),
+    [layers, palette, revealed, selectedIndex, report.technical_audit.readiness_score],
+  );
+  const hasLive = layers.some((l) => l.live !== null && l.live !== l.earned);
 
   return (
-    <SceneShell
-      camera={{ position: [7.6, 3.4, 15.2], fov: 38 }}
-      frameloop="always"
-      backgroundColor={bgColor}
-      fallback={
-        <div className="flex h-full w-full items-center justify-center font-mono text-xs text-muted">
-          3D Site X-Ray unavailable on this device.
-        </div>
-      }
-    >
-      <ambientLight intensity={theme === "light" ? 0.95 : 0.65} />
-      <directionalLight position={[10, 14, 12]} intensity={1.15} color="#FFFFFF" />
-      <directionalLight
-        position={[-10, -6, -8]}
-        intensity={0.4}
-        color={theme === "light" ? "#687B69" : "#91A68D"}
-      />
-
-      <group position={[-1.9, -0.1, 0]}>
-        {layers.map((layer) => (
-          <LayerSlab
-            key={layer.index}
-            layer={layer}
-            selected={selectedXRayLayer === layer.index}
-            hovered={hoveredLayer === layer.index}
-            reducedMotion={reducedMotion}
-            theme={theme}
-            onSelect={() => setSelectedXRayLayer(layer.index)}
-            onHover={(isHover) => setHoveredLayer(isHover ? layer.index : null)}
-          />
-        ))}
-      </group>
-
-      <OrbitControls enableDamping dampingFactor={0.07} minDistance={7} maxDistance={22} />
-    </SceneShell>
+    <div className="relative h-full w-full">
+      <SceneShell
+        className="absolute inset-0"
+        camera={{ position: [10, 8, 18], fov: 38 }}
+        frameloop="demand"
+        backgroundColor={palette.bg}
+        fallback={
+          <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
+            3D isn&apos;t available in this browser. Switch to 2D to see the checklist.
+          </div>
+        }
+      >
+        <StackScene
+          layers={layers}
+          palette={palette}
+          refs={refs}
+          ready={ready}
+          replayTick={replayTick}
+          labels={labels}
+          labelRefs={labelRefs}
+          onReveal={setRevealed}
+        />
+      </SceneShell>
+      <LabelLayer labels={labels} refs={labelRefs} />
+      <XRayGuide hasLive={hasLive} onReplay={() => setReplayTick((t) => t + 1)} />
+    </div>
   );
 }

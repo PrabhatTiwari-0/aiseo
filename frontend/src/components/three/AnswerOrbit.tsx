@@ -1,12 +1,13 @@
 "use client";
 
 import { Line, OrbitControls } from "@react-three/drei";
-import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
+import { type ThreeEvent, useThree } from "@react-three/fiber";
 import gsap from "gsap";
-import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { OrbitGuide } from "@/components/hud/OrbitGuide";
+import { LabelLayer, LabelProjector, type LabelRefs, type ProjectedLabel, useLabelRefs } from "@/components/three/SceneLabels";
 import { SceneShell } from "@/components/three/SceneShell";
 import { usePrefersReducedMotion, useScenePalette, type ScenePalette } from "@/components/three/useScenePalette";
 import {
@@ -34,7 +35,7 @@ type Focus =
 
 type Emphasis = "normal" | "focus" | "dim" | "hidden";
 
-/** A DOM label pinned to a 3D point. All labels share one layer and one projector. */
+/** A label pinned to a 3D point; converted to a ProjectedLabel for the shared layer. */
 interface SceneLabel {
   id: string;
   at: Vec3;
@@ -295,7 +296,7 @@ function CameraDirector({ model, steps }: { model: OrbitModel; steps: TourStep[]
 }
 
 // ---------------------------------------------------------------------------------------
-// Labels: one DOM layer, positioned by a single projector inside the canvas
+// Label styles (rendering is shared: see SceneLabels.tsx)
 // ---------------------------------------------------------------------------------------
 
 const LABEL_CLASS: Record<SceneLabel["variant"], string> = {
@@ -311,56 +312,6 @@ const LABEL_CLASS: Record<SceneLabel["variant"], string> = {
   tooltip:
     "w-max max-w-[260px] rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[12px] leading-snug text-ink shadow-quiet-lg",
 };
-
-function LabelProjector({
-  labels,
-  refs,
-}: {
-  labels: SceneLabel[];
-  refs: MutableRefObject<Map<string, HTMLDivElement>>;
-}) {
-  const invalidate = useThree((s) => s.invalidate);
-  const v = useMemo(() => new THREE.Vector3(), []);
-  const viewDir = useMemo(() => new THREE.Vector3(), []);
-  // New/changed labels need a frame to get positioned.
-  useEffect(() => invalidate(), [labels, invalidate]);
-  useFrame(({ camera, size }) => {
-    const topDown = Math.abs(camera.getWorldDirection(viewDir).y) > 0.97;
-    for (const label of labels) {
-      const el = refs.current.get(label.id);
-      if (!el) continue;
-      v.set(label.at[0], label.at[1], label.at[2]).project(camera);
-      const visible = v.z < 1 && v.z > -1 && !(topDown && label.variant === "engine");
-      el.style.visibility = visible ? "visible" : "hidden";
-      if (visible) {
-        const x = ((v.x + 1) / 2) * size.width;
-        const y = ((1 - v.y) / 2) * size.height;
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-      }
-    }
-  });
-  return null;
-}
-
-function LabelLayer({ labels, refs }: { labels: SceneLabel[]; refs: MutableRefObject<Map<string, HTMLDivElement>> }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden>
-      {labels.map((label) => (
-        <div
-          key={label.id}
-          ref={(el) => {
-            if (el) refs.current.set(label.id, el);
-            else refs.current.delete(label.id);
-          }}
-          className={`absolute left-0 top-0 ${LABEL_CLASS[label.variant]} ${label.variant === "tooltip" ? "z-10" : ""}`}
-          style={{ visibility: "hidden" }}
-        >
-          {label.text}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------------------
 // Composition
@@ -451,6 +402,16 @@ function buildLabels(model: OrbitModel, active: Focus, hover: Focus, engineFilte
   return labels;
 }
 
+function toProjected(labels: SceneLabel[]): ProjectedLabel[] {
+  return labels.map((label) => ({
+    id: label.id,
+    at: label.at,
+    content: label.text,
+    className: `${LABEL_CLASS[label.variant]}${label.variant === "tooltip" ? " z-10" : ""}`,
+    hideWhenTopDown: label.variant === "engine",
+  }));
+}
+
 function OrbitScene({
   model,
   steps,
@@ -464,8 +425,8 @@ function OrbitScene({
   steps: TourStep[];
   active: Focus;
   engineFilter: string;
-  labels: SceneLabel[];
-  labelRefs: MutableRefObject<Map<string, HTMLDivElement>>;
+  labels: ProjectedLabel[];
+  labelRefs: LabelRefs;
   onFocus: (focus: Focus) => void;
 }) {
   const palette = useScenePalette();
@@ -514,7 +475,7 @@ export function AnswerOrbit({ report }: { report: ScanReport }) {
   const model = useMemo(() => buildOrbitModel(report), [report]);
   const steps = useMemo(() => buildTourSteps(model), [model]);
   const [hover, setHover] = useState<Focus>(null);
-  const labelRefs = useRef(new Map<string, HTMLDivElement>());
+  const labelRefs = useLabelRefs();
 
   // What's emphasised: hover first, then the tour step's subject, then the side-panel selection.
   const active: Focus = useMemo(() => {
@@ -526,7 +487,10 @@ export function AnswerOrbit({ report }: { report: ScanReport }) {
     return null;
   }, [hover, tourStep, steps, selectedNodeId]);
 
-  const labels = useMemo(() => buildLabels(model, active, hover, engineFilter), [model, active, hover, engineFilter]);
+  const labels = useMemo(
+    () => toProjected(buildLabels(model, active, hover, engineFilter)),
+    [model, active, hover, engineFilter],
+  );
 
   return (
     <div className="relative h-full w-full">
