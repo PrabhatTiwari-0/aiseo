@@ -25,7 +25,7 @@ export const DynamicScrollWorkflowScene = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[260px] w-full overflow-hidden rounded-[12px] border border-line bg-canvas shadow-quiet">
+      <div className="h-[300px] w-full overflow-hidden rounded-[12px] border border-line bg-canvas shadow-quiet">
         <ScrollWorkflowFallback />
       </div>
     ),

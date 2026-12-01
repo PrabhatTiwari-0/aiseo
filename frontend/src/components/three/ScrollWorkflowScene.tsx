@@ -1,22 +1,31 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { InstrumentStage } from "@/components/three/InstrumentStage";
 import { SceneShell } from "@/components/three/SceneShell";
-import { usePrefersReducedMotion, useScenePalette } from "@/components/three/useScenePalette";
-
-gsap.registerPlugin(ScrollTrigger);
+import { useScenePalette } from "@/components/three/useScenePalette";
 
 const STAGE_LABELS = [
-  { code: "01 // CRAWL", label: "HTML & Bot Access" },
-  { code: "02 // PROBE", label: "Grounded AI Consensus" },
-  { code: "03 // FIX", label: "Schema & /llms.txt" },
+  { code: "01", label: "Audit your site" },
+  { code: "02", label: "Ask the AI engines" },
+  { code: "03", label: "Ship the fixes" },
 ];
+
+/** Hands the canvas's invalidate() to the page so scroll updates can request a frame. */
+function InvalidateBridge({ invalidateRef }: { invalidateRef: MutableRefObject<(() => void) | null> }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidateRef.current = invalidate;
+    invalidate();
+    return () => {
+      invalidateRef.current = null;
+    };
+  }, [invalidate, invalidateRef]);
+  return null;
+}
 
 function WorkflowLayers({ progressRef }: { progressRef: MutableRefObject<number> }) {
   const palette = useScenePalette("light");
@@ -116,56 +125,40 @@ export function ScrollWorkflowFallback() {
   );
 }
 
+/**
+ * Scroll-driven pipeline scene. The page owns the ScrollTrigger (it knows where the
+ * steps are); this scene just renders the current progress, on demand.
+ */
 export function ScrollWorkflowScene({
-  triggerSelector = "#how-it-works",
+  activeStep,
+  progressRef,
+  invalidateRef,
 }: {
-  triggerSelector?: string;
+  activeStep: number;
+  progressRef: MutableRefObject<number>;
+  invalidateRef: MutableRefObject<(() => void) | null>;
 }) {
-  const progressRef = useRef(0);
-  const [activeStage, setActiveStage] = useState(0);
-  const reducedMotion = usePrefersReducedMotion();
   const palette = useScenePalette("light");
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (reducedMotion) return;
-
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        trigger: triggerSelector,
-        start: "top 75%",
-        end: "bottom 35%",
-        scrub: true,
-        onUpdate: (self) => {
-          progressRef.current = self.progress;
-          const idx = self.progress < 0.34 ? 0 : self.progress < 0.68 ? 1 : 2;
-          setActiveStage(idx);
-        },
-      });
-    }, containerRef);
-
-    return () => ctx.revert();
-  }, [triggerSelector, reducedMotion]);
-
-  const stage = STAGE_LABELS[activeStage] ?? STAGE_LABELS[0];
+  const stage = STAGE_LABELS[activeStep] ?? STAGE_LABELS[0];
 
   return (
-    <div
-      ref={containerRef}
-      className="relative h-[260px] w-full overflow-hidden rounded-[12px] border border-line bg-canvas shadow-quiet"
-    >
+    <div className="relative h-[300px] w-full overflow-hidden rounded-[12px] border border-line bg-canvas shadow-quiet">
       <SceneShell
         camera={{ position: [4.2, 2.4, 5.8], fov: 36 }}
-        frameloop={reducedMotion ? "demand" : "always"}
+        frameloop="demand"
         backgroundColor={palette.bg}
         fallback={<ScrollWorkflowFallback />}
       >
+        <InvalidateBridge invalidateRef={invalidateRef} />
         <WorkflowLayers progressRef={progressRef} />
       </SceneShell>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line/70 bg-surface/85 px-4 py-2 font-mono text-[11px] backdrop-blur-sm">
-        <span className="text-accent">{stage.code}</span>
-        <span className="text-ink">{stage.label}</span>
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-line/70 bg-surface/85 px-4 py-2 text-[12px] backdrop-blur-sm"
+        aria-live="polite"
+      >
+        <span className="font-mono text-accent">{stage.code}</span>
+        <span className="font-medium text-ink">{stage.label}</span>
       </div>
     </div>
   );
