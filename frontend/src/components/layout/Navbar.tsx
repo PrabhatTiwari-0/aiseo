@@ -11,7 +11,7 @@ const NAV_LINKS = [
   { href: "#problem", label: "Why GEO" },
   { href: "#how-it-works", label: "How it works" },
   { href: "#capabilities", label: "Capabilities" },
-  { href: "#demo", label: "Interactive Demo" },
+  { href: "#demo", label: "Try it" },
   { href: "#pricing", label: "Pricing" },
 ];
 

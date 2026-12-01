@@ -163,7 +163,7 @@ export function PricingSection() {
           <div>
             <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
             <span className="text-ink-2">
-              Use the PDF Gap Report &amp; Fix Studio to deliver fixed-scope 30-Day AI Readiness Sprints ($1,000–$2,500), then retain clients on monthly monitoring.
+              Use the PDF Gap Report &amp; Action Plan to deliver fixed-scope 30-Day AI Readiness Sprints ($1,000–$2,500), then retain clients on monthly monitoring.
             </span>
           </div>
           <ButtonLink href="/workspace" variant="outline" size="sm">

@@ -13,7 +13,7 @@ export function FinalCTA() {
               Inspect your site’s AI readiness and citation map in under a minute.
             </h2>
             <p className="mt-3 text-[15px] text-ink-2">
-              Explore the Kova CRM interactive sandbox or run a live scan on your own URL in the workspace.
+              Run an audit on your own URL: site checks, AI answers and a prioritised action plan in one place.
             </p>
           </div>
 

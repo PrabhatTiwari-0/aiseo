@@ -1,7 +1,6 @@
 import { ArrowRight } from "lucide-react";
 
 import { Container } from "@/components/layout/Container";
-import { ProductPreview } from "@/components/marketing/ProductPreview";
 import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
 import { ButtonLink } from "@/components/ui/Button";
 
@@ -32,17 +31,13 @@ export function Hero() {
             </div>
 
             <p className="mt-4 font-mono text-[12px] text-muted">
-              Deterministic site checks &amp; Demo Mode out of the box, or plug in your Gemini / Perplexity / OpenAI keys.
+              Site checks work with no setup. Add your Gemini, Perplexity or OpenAI keys for live AI answers.
             </p>
           </div>
 
           <div className="hidden md:block lg:col-span-5">
             <DynamicHeroOrbit />
           </div>
-        </div>
-
-        <div className="mt-14">
-          <ProductPreview />
         </div>
       </Container>
     </section>

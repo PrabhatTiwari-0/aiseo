@@ -10,7 +10,7 @@
  * Pure functions only, so the scene, the "How to read this" panel, the legend and the
  * guided tour all describe exactly the same numbers.
  */
-import type { EngineName, PromptProbeResult, ScanReport } from "@/types/aiseo";
+import type { EngineName, PromptProbeResult } from "@/types/aiseo";
 
 export type Vec3 = [number, number, number];
 
@@ -110,7 +110,17 @@ function circularMean(angles: number[]): number {
   return Math.atan2(y, x);
 }
 
-export function buildOrbitModel(report: ScanReport): OrbitModel {
+/** The only parts of a scan the orbit needs; a full ScanReport satisfies it. */
+export type OrbitProbe = Pick<
+  PromptProbeResult,
+  "prompt" | "engine" | "error" | "mentioned_brands" | "brand_rank" | "brand_mentioned" | "cited_sources"
+>;
+export interface OrbitSource {
+  brand_name: string;
+  visibility: { prompt_results: OrbitProbe[] };
+}
+
+export function buildOrbitModel(report: OrbitSource): OrbitModel {
   const probes = report.visibility.prompt_results;
   const brandName = report.brand_name;
 
@@ -132,7 +142,7 @@ export function buildOrbitModel(report: ScanReport): OrbitModel {
   const engineY = new Map(engines.map((e) => [e.engine, e.y]));
 
   const answers: OrbitAnswer[] = [];
-  probes.forEach((probe: PromptProbeResult, probeIndex) => {
+  probes.forEach((probe: OrbitProbe, probeIndex) => {
     if (probe.error) return;
     const question = questions.find((q) => q.prompt === probe.prompt)!;
     const e = engineIndex.get(probe.engine) ?? 0;

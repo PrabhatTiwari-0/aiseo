@@ -12,9 +12,13 @@ import { LabelLayer, LabelProjector, type ProjectedLabel, useLabelRefs } from "@
 import { HeroOrbitFallback } from "@/components/three/HeroOrbitFallback";
 import { SceneShell } from "@/components/three/SceneShell";
 import { usePrefersReducedMotion, useScenePalette } from "@/components/three/useScenePalette";
-import { buildOrbitModel, type OrbitAnswer, type OrbitDomain, type OrbitModel } from "@/lib/answerOrbit";
-import { fetchSandbox } from "@/lib/api";
-import type { ScanReport } from "@/types/aiseo";
+import {
+  buildOrbitModel,
+  type OrbitAnswer,
+  type OrbitDomain,
+  type OrbitModel,
+  type OrbitSource,
+} from "@/lib/answerOrbit";
 
 const noop = () => {};
 
@@ -96,28 +100,35 @@ function HeroScene({
   );
 }
 
-/** Homepage hero: the real demo scan as a slowly turning Answer Orbit. */
+// Illustrative, brand-free data: the hero explains how results are shown, it doesn't
+// present anyone's results. (Real results appear only in the workspace.)
+const src = (domain: string) => ({ title: domain, url: "", domain });
+const ILLUSTRATION: OrbitSource = {
+  brand_name: "Your brand",
+  visibility: {
+    prompt_results: [
+      { prompt: "Best tool for a small team?", engine: "gemini", mentioned_brands: ["Competitor A", "Competitor B", "Competitor C"], brand_mentioned: false, brand_rank: null, cited_sources: [src("Review site"), src("Forum thread")] },
+      { prompt: "Best tool for a small team?", engine: "openai", mentioned_brands: ["Competitor A", "Your brand", "Competitor B"], brand_mentioned: true, brand_rank: 2, cited_sources: [src("Review site"), src("Comparison blog")] },
+      { prompt: "Which option has transparent pricing?", engine: "gemini", mentioned_brands: ["Your brand", "Competitor A"], brand_mentioned: true, brand_rank: 1, cited_sources: [src("Your website")] },
+      { prompt: "Which option has transparent pricing?", engine: "openai", mentioned_brands: ["Competitor B", "Competitor A"], brand_mentioned: false, brand_rank: null, cited_sources: [src("Forum thread")] },
+      { prompt: "Your brand vs Competitor A?", engine: "gemini", mentioned_brands: ["Competitor A", "Your brand"], brand_mentioned: true, brand_rank: 2, cited_sources: [src("Comparison blog")] },
+      { prompt: "Your brand vs Competitor A?", engine: "openai", mentioned_brands: ["Your brand", "Competitor A"], brand_mentioned: true, brand_rank: 1, cited_sources: [src("Your website"), src("Review site")] },
+      { prompt: "Easiest setup for a remote team?", engine: "gemini", mentioned_brands: ["Competitor B", "Competitor C", "Competitor A"], brand_mentioned: false, brand_rank: null, cited_sources: [src("Forum thread"), src("Review site")] },
+      { prompt: "Easiest setup for a remote team?", engine: "openai", mentioned_brands: ["Competitor C", "Your brand"], brand_mentioned: true, brand_rank: 2, cited_sources: [src("Comparison blog")] },
+    ],
+  },
+};
+
+/** Homepage hero: an illustration of the Answer Orbit, explaining how AISEO shows AI visibility. */
 export function HeroOrbit() {
   const palette = useScenePalette("light");
   const reducedMotion = usePrefersReducedMotion();
-  const [report, setReport] = useState<ScanReport | null>(null);
-  const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<Focus>(null);
   const labelRefs = useLabelRefs();
+  const model = useMemo(() => buildOrbitModel(ILLUSTRATION), []);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchSandbox()
-      .then((data) => !cancelled && setReport(data.report))
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const model = useMemo(() => (report ? buildOrbitModel(report) : null), [report]);
   const labels = useMemo<ProjectedLabel[]>(() => {
-    const tip = model ? describeFocus(hover, model) : null;
+    const tip = describeFocus(hover, model);
     return tip
       ? [
           {
@@ -131,50 +142,31 @@ export function HeroOrbit() {
       : [];
   }, [hover, model]);
 
-  const ins = model?.insights;
-
   return (
     <div className="relative h-[340px] w-full overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet">
-      {failed || !model ? (
-        failed ? (
-          <HeroOrbitFallback />
-        ) : (
-          <div className="h-full w-full" aria-hidden />
-        )
-      ) : (
-        <>
-          <SceneShell
-            className="absolute inset-0"
-            camera={{ position: [0, 40, 56], fov: 40, near: 0.5, far: 400 }}
-            frameloop={reducedMotion ? "demand" : "always"}
-            backgroundColor={palette.bg}
-            fallback={<HeroOrbitFallback />}
-          >
-            <HeroScene model={model} hover={hover} onHover={setHover} labels={labels} labelRefs={labelRefs} />
-          </SceneShell>
-          <LabelLayer labels={labels} refs={labelRefs} />
-        </>
-      )}
+      <SceneShell
+        className="absolute inset-0"
+        camera={{ position: [0, 40, 56], fov: 40, near: 0.5, far: 400 }}
+        frameloop={reducedMotion ? "demand" : "always"}
+        backgroundColor={palette.bg}
+        fallback={<HeroOrbitFallback />}
+      >
+        <HeroScene model={model} hover={hover} onHover={setHover} labels={labels} labelRefs={labelRefs} />
+      </SceneShell>
+      <LabelLayer labels={labels} refs={labelRefs} />
 
       <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-20 border-t border-line/70 bg-surface/90 px-4 py-2 backdrop-blur-sm">
         <div className="flex items-center justify-between gap-3 text-[12px]">
           <span className="truncate text-ink">
-            {ins ? (
-              <>
-                <strong className="font-semibold">Demo:</strong> {ins.brandName} appears in {ins.mentioned} of{" "}
-                {ins.answers} AI answers
-              </>
-            ) : (
-              "Demo: how AI answers rank a brand"
-            )}
+            Every AI answer, mapped: <strong className="font-semibold">closer to the centre = ranked higher</strong>
           </span>
-          <Link href="/workspace" className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline">
-            Explore <ArrowRight className="h-3 w-3" aria-hidden />
+          <Link href="#demo" className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline">
+            Try it <ArrowRight className="h-3 w-3" aria-hidden />
           </Link>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-ink-2">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> {ins?.brandName ?? "Your brand"}
+            <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> Your brand
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-muted" aria-hidden /> Competitors
@@ -182,7 +174,7 @@ export function HeroOrbit() {
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full border-2 border-error" aria-hidden /> Not mentioned
           </span>
-          <span className="text-muted">Closer to centre = ranked higher · hover a dot</span>
+          <span className="text-muted">Illustration · hover a dot</span>
         </div>
       </div>
     </div>

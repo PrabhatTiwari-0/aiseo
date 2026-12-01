@@ -36,9 +36,9 @@ export function Footer() {
               Resources
             </h3>
             <ul className="space-y-2 text-[13px] text-ink-2">
-              <li><a href="#demo" className="hover:text-ink">Kova CRM Sandbox</a></li>
+              <li><Link href="/workspace?scan=kova-sandbox" className="hover:text-ink">Example report</Link></li>
               <li><a href="#faq" className="hover:text-ink">Technical FAQ</a></li>
-              <li><Link href="/workspace?tab=fixes" className="hover:text-ink">llms.txt &amp; JSON-LD Studio</Link></li>
+              <li><Link href="/workspace?tab=fixes" className="hover:text-ink">Action plan &amp; generated fixes</Link></li>
             </ul>
           </div>
 
@@ -56,7 +56,6 @@ export function Footer() {
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-[12px] text-muted">
           <span>AISEO — Built for transparent AI search diagnostics.</span>
-          <span className="font-mono">Illustrative sandbox data labeled clearly throughout.</span>
         </div>
       </Container>
     </footer>
