@@ -2,16 +2,16 @@
 
 import dynamic from "next/dynamic";
 
-import { HeroArtifactFallback } from "@/components/three/HeroArtifact";
-import { ScrollWorkflowFallback } from "@/components/three/ScrollWorkflowScene";
+import { HeroOrbitFallback } from "@/components/three/HeroOrbitFallback";
+import { ScrollWorkflowFallback } from "@/components/three/ScrollWorkflowFallback";
 
-export const DynamicHeroArtifact = dynamic(
-  () => import("@/components/three/HeroArtifact").then((m) => m.HeroArtifact),
+export const DynamicHeroOrbit = dynamic(
+  () => import("@/components/three/HeroOrbit").then((m) => m.HeroOrbit),
   {
     ssr: false,
     loading: () => (
-      <div className="h-[320px] w-full overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet">
-        <HeroArtifactFallback />
+      <div className="h-[340px] w-full overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet">
+        <HeroOrbitFallback />
       </div>
     ),
   },

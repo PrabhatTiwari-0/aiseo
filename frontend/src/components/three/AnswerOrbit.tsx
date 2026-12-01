@@ -28,7 +28,7 @@ import {
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { ScanReport } from "@/types/aiseo";
 
-type Focus =
+export type Focus =
   | { kind: "answer"; probeIndex: number; marker?: OrbitMarker }
   | { kind: "domain"; domain: string }
   | null;
@@ -54,7 +54,7 @@ const setCursor = (pointer: boolean) => {
 // Scene pieces
 // ---------------------------------------------------------------------------------------
 
-function EngineLevel({ model, y, dim, palette }: { model: OrbitModel; y: number; dim: boolean; palette: ScenePalette }) {
+export function EngineLevel({ model, y, dim, palette }: { model: OrbitModel; y: number; dim: boolean; palette: ScenePalette }) {
   const rings = useMemo(() => RANK_RADII.map((r) => circlePoints(r, y)), [y]);
   const absentRing = useMemo(() => circlePoints(ABSENT_RADIUS, y), [y]);
   const dividers = useMemo(
@@ -81,7 +81,7 @@ function EngineLevel({ model, y, dim, palette }: { model: OrbitModel; y: number;
   );
 }
 
-function AnswerSpoke({
+export function AnswerSpoke({
   answer,
   palette,
   emphasis,
@@ -154,7 +154,7 @@ function AnswerSpoke({
 
 const domainSize = (d: OrbitDomain) => 0.42 + Math.min(0.6, d.count * 0.16);
 
-function DomainNode({
+export function DomainNode({
   domain,
   model,
   palette,
@@ -317,7 +317,7 @@ const LABEL_CLASS: Record<SceneLabel["variant"], string> = {
 // Composition
 // ---------------------------------------------------------------------------------------
 
-function describeFocus(focus: Focus, model: OrbitModel): { text: string; at: Vec3 } | null {
+export function describeFocus(focus: Focus, model: OrbitModel): { text: string; at: Vec3 } | null {
   if (!focus) return null;
   const brand = model.insights.brandName;
   if (focus.kind === "domain") {
