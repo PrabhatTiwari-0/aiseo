@@ -1,4 +1,5 @@
 import { Container } from "@/components/layout/Container";
+import { GeoStory } from "@/components/marketing/GeoStory";
 
 const COMPARISON_ROWS = [
   {
@@ -27,17 +28,20 @@ export function ProblemSection() {
   return (
     <section id="problem" className="border-t border-line py-20 sm:py-24">
       <Container>
-        <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-4">
-            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[40px]">
-              Ranking on Google no longer guarantees being recommended.
-            </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
-              When an answer engine synthesizes a shortlist, missing structured entity data, blocked search bots, or absent third-party reviews quietly erase your brand from consideration.
-            </p>
-          </div>
+        <div className="max-w-3xl">
+          <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[40px]">
+            Ranking on Google no longer guarantees being recommended.
+          </h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
+            When an answer engine synthesizes a shortlist, missing structured entity data, blocked search bots, or absent third-party reviews quietly erase your brand from consideration.
+          </p>
+        </div>
 
-          <div className="overflow-hidden rounded-[12px] border border-line bg-surface lg:col-span-8">
+        <GeoStory />
+
+        <h3 className="mt-16 text-[20px] font-medium text-ink">What changed, in detail</h3>
+        <div className="mt-4">
+          <div className="overflow-hidden rounded-[12px] border border-line bg-surface">
             <div className="grid grid-cols-1 border-b border-line bg-subtle px-5 py-3 text-[11px] font-mono uppercase tracking-wider text-ink-2 sm:grid-cols-12">
               <div className="sm:col-span-3">Signal</div>
               <div className="hidden sm:col-span-4 sm:block">Traditional SEO</div>
