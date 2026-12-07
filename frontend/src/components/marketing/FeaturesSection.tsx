@@ -1,6 +1,7 @@
 import { FileCode2, Globe, LineChart, Network } from "lucide-react";
 
 import { Container } from "@/components/layout/Container";
+import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
 import { Badge } from "@/components/ui/Badge";
 
 const SITE_CHECKS = [
@@ -38,21 +39,21 @@ export function FeaturesSection() {
             </h3>
             <p className="text-[15px] leading-relaxed text-ink-2">
               AISEO asks Gemini, Perplexity and ChatGPT Search the questions your buyers ask, then shows every answer in
-              full with your brand and competitors highlighted. A 3D Answer Orbit and a question-by-brand grid show
-              where you win, where you&apos;re missing, and which sources each engine relied on.
+              full with your brand and competitors highlighted. The Answer Orbit maps them all at once: each line is
+              one answer, and the closer a brand sits to the centre, the higher it was ranked.
             </p>
+            <ul className="space-y-2 pt-1">
+              {ANSWER_SIGNALS.map((signal) => (
+                <li key={signal} className="flex items-start gap-2.5 text-[14px] text-ink">
+                  <Network className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />
+                  {signal}
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="space-y-2.5 lg:col-span-6">
-            {ANSWER_SIGNALS.map((signal) => (
-              <li
-                key={signal}
-                className="flex items-start gap-2.5 rounded-[10px] border border-line bg-canvas px-4 py-3 text-[14px] text-ink"
-              >
-                <Network className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />
-                {signal}
-              </li>
-            ))}
-          </ul>
+          <div className="lg:col-span-6">
+            <DynamicHeroOrbit />
+          </div>
         </div>
 
         {/* 2. Site audit */}

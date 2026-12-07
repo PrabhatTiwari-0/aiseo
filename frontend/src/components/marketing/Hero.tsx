@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 
 import { Container } from "@/components/layout/Container";
-import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
+import { XRayHero } from "@/components/marketing/XRayHero";
 import { ButtonLink } from "@/components/ui/Button";
 
 export function Hero() {
@@ -35,8 +35,8 @@ export function Hero() {
             </p>
           </div>
 
-          <div className="hidden md:block lg:col-span-5">
-            <DynamicHeroOrbit />
+          <div className="lg:col-span-5">
+            <XRayHero />
           </div>
         </div>
       </Container>

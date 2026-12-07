@@ -2,6 +2,9 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Optional separate build folder (e.g. NEXT_DIST_DIR=.next-preview) so a preview build
+  // never replaces the build a running `next start` is serving. Defaults to ".next".
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   outputFileTracingRoot: path.resolve(__dirname),
   transpilePackages: ["three"],
