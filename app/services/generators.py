@@ -410,10 +410,10 @@ def render_markdown_report(report: ScanReport) -> str:
     vis = report.visibility
 
     lines = [
-        f"# AISEO / GEO Audit & Visibility Report: {report.brand_name}",
+        f"# OpticGEO / GEO Audit & Visibility Report: {report.brand_name}",
         f"- **Website:** {report.url}",
         f"- **Scanned At:** {report.created_at}",
-        f"- **Overall AISEO Score:** {report.overall_score}/100",
+        f"- **Overall OpticGEO Score:** {report.overall_score}/100",
         f"- **Technical AI-Readiness:** {ta.readiness_score}/100",
         f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate, mode: `{vis.mode}`)",
         "",

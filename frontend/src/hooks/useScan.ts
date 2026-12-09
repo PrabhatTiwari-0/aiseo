@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 
-import { fetchHistory, streamScan } from "@/lib/api";
+import { fetchHistory, fetchMe, getStoredToken, PaymentRequiredError, streamScan } from "@/lib/api";
 import { useAiseoStore, type ScanStep } from "@/store/useAiseoStore";
 import type { ScanRequestPayload } from "@/types/aiseo";
 
@@ -25,6 +25,9 @@ export function useScan() {
   const finishScan = useAiseoStore((s) => s.finishScan);
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setHistory = useAiseoStore((s) => s.setHistory);
+  const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
+  const closeLiveScan = useAiseoStore((s) => s.closeLiveScan);
+  const setAuthSession = useAiseoStore((s) => s.setAuthSession);
 
   const runScan = useCallback(
     async (payload: ScanRequestPayload) => {
@@ -55,8 +58,10 @@ export function useScan() {
               finishScan(report);
               try {
                 setHistory(await fetchHistory());
+                const tok = getStoredToken();
+                if (tok) setAuthSession(tok, await fetchMe(tok));
               } catch {
-                // Non-fatal: history list just won't include this scan until next load.
+                // Non-fatal: history/profile refresh can fail silently.
               }
             },
           },
@@ -64,6 +69,15 @@ export function useScan() {
         );
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof PaymentRequiredError) {
+          closeLiveScan();
+          setUpgradeModal({
+            open: true,
+            requiredPlan: err.requiredPlan,
+            reason: err.message,
+          });
+          return;
+        }
         setScanError(err instanceof Error ? err.message : "Scan failed");
       } finally {
         if (activeController === controller) activeController = null;
@@ -71,12 +85,15 @@ export function useScan() {
     },
     [
       addLiveProbe,
+      closeLiveScan,
       finishScan,
+      setAuthSession,
       setHistory,
       setLiveAudit,
       setReportAndGraph,
       setScanError,
       setScanStage,
+      setUpgradeModal,
       startScanProgress,
     ],
   );

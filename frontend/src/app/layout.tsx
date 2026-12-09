@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
+import { BrandSplash } from "@/components/brand/BrandSplash";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -25,7 +26,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AISEO — Generative Engine Optimization & AI Search Visibility",
+  title: "OpticGEO — Generative Engine Optimization & AI Search Visibility",
   description:
     "Audit AI crawler readiness, measure brand share-of-voice across Gemini, Perplexity, and ChatGPT Search, and deploy schema and llms.txt fixes.",
 };
@@ -41,6 +42,7 @@ export default function RootLayout({
       className={`${instrumentSans.variable} ${newsreader.variable} ${ibmPlexMono.variable}`}
     >
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-accent/20">
+        <BrandSplash />
         {children}
       </body>
     </html>

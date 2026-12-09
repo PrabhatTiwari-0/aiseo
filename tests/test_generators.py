@@ -209,3 +209,21 @@ async def test_fixes_never_invent_price_profiles_or_faq() -> None:
     assert {"json_ld_product_or_app", "json_ld_organization", "json_ld_faq", "answer_first_rewrites"} <= set(
         fixes.notes
     )
+
+
+def test_default_prompts_never_use_this_category() -> None:
+    from app.models import AnswerFirstMetrics, LlmsTxtCheck, RenderCheck, SchemaCheck, TechnicalAuditResult
+    from app.services.visibility import build_default_prompts
+
+    audit = TechnicalAuditResult(
+        readiness_score=50,
+        crawler_statuses=[],
+        schema_check=SchemaCheck(),
+        llms_txt=LlmsTxtCheck(url="https://acme.dev/llms.txt", exists=False),
+        render_check=RenderCheck(final_url="https://acme.dev", status_code=200, ssr_extractable=True),
+        answer_first=AnswerFirstMetrics(),
+    )
+    prompts = build_default_prompts("Acme", "", [], audit)
+    assert len(prompts) >= 3
+    assert all("this category" not in p.lower() for p in prompts)
+

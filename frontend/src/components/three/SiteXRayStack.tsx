@@ -11,77 +11,12 @@ import { LabelLayer, LabelProjector, type ProjectedLabel, useLabelRefs } from "@
 import { SceneShell } from "@/components/three/SceneShell";
 import { usePrefersReducedMotion, useScenePalette, type ScenePalette } from "@/components/three/useScenePalette";
 import { fetchActionPlan } from "@/lib/api";
+import { LAYER_META } from "@/lib/layers";
+import { buildXRayLayers, type XRayLayerInfo } from "@/lib/xrayLayers";
 import { useAiseoStore } from "@/store/useAiseoStore";
-import type { ScanReport, ScoreComponent, Severity, TechnicalAuditResult } from "@/types/aiseo";
+import type { ScanReport, ScoreComponent, TechnicalAuditResult } from "@/types/aiseo";
 
-export interface XRayLayerInfo {
-  index: number;
-  category: TechnicalAuditResult["findings"][number]["category"];
-  code: string;
-  title: string;
-  subtitle: string;
-  severity: Severity;
-}
-
-export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
-  const findSeverity = (cat: XRayLayerInfo["category"]): Severity => {
-    const matches = audit.findings.filter((f) => f.category === cat);
-    if (matches.some((m) => m.severity === "critical")) return "critical";
-    if (matches.some((m) => m.severity === "warning")) return "warning";
-    return "pass";
-  };
-
-  const blockedCount = audit.crawler_statuses.filter((c) => c.status === "blocked").length;
-
-  return [
-    {
-      index: 0,
-      category: "crawlers",
-      code: "01 // GATEKEEPER",
-      title: "robots.txt AI Policies",
-      subtitle: blockedCount ? `${blockedCount} AI bot(s) blocked` : "All AI search bots permitted",
-      severity: findSeverity("crawlers"),
-    },
-    {
-      index: 1,
-      category: "rendering",
-      code: "02 // RENDERING",
-      title: "Raw SSR HTML vs JS Shell",
-      subtitle: audit.render_check.js_diff?.checked
-        ? `${audit.render_check.js_diff.hidden_pct}% hidden in JS`
-        : audit.render_check.ssr_extractable
-          ? `${audit.answer_first.word_count} SSR words extractable`
-          : "Low raw HTML / JS shell trap",
-      severity: findSeverity("rendering"),
-    },
-    {
-      index: 2,
-      category: "schema",
-      code: "03 // ENTITIES",
-      title: "JSON-LD Knowledge Graph",
-      subtitle: audit.schema_check.found_types.length
-        ? audit.schema_check.found_types.join(", ")
-        : "No structured schemas detected",
-      severity: findSeverity("schema"),
-    },
-    {
-      index: 3,
-      category: "llms_txt",
-      code: "04 // MANIFEST",
-      title: "/llms.txt Index",
-      subtitle: audit.llms_txt.exists ? `${audit.llms_txt.line_count} lines live` : "Missing /llms.txt",
-      severity: findSeverity("llms_txt"),
-    },
-    {
-      index: 4,
-      category: "content",
-      code: "05 // RAG BLOCKS",
-      title: "Answer-First Copy & Tables",
-      subtitle: `${Math.round(audit.answer_first.question_heading_ratio * 100)}% Q-headings · ${audit.answer_first.table_count} table(s)`,
-      severity: findSeverity("content"),
-    },
-  ];
-}
+export { buildXRayLayers, type XRayLayerInfo };
 
 
 // ---------------------------------------------------------------------------------------
@@ -125,7 +60,7 @@ function buildStack(audit: TechnicalAuditResult, verified: Partial<Record<string
       index: layer.index,
       code: String(layer.index + 1).padStart(2, "0"),
       category: layer.category,
-      label: comp?.label ?? layer.title,
+      label: LAYER_META[layer.category].name,
       summary: live?.summary ?? comp?.summary ?? layer.subtitle,
       earned: comp?.earned ?? 0,
       live: live ? live.earned : null,
@@ -429,7 +364,7 @@ function buildLabels(
       id: `layer${l.index}`,
       at: [STACK_X + SLAB.w / 2 + 0.35, l.y, selected ? SELECT_Z : 0],
       anchor: "left",
-      className: `w-[150px] rounded-[8px] border px-2 py-1 sm:w-[200px] sm:px-2.5 sm:py-1.5shadow-quiet backdrop-blur-sm transition-opacity duration-300 ${
+      className: `min-w-[180px] max-w-[240px] rounded-card border px-2.5 py-1.5 shadow-quiet backdrop-blur-sm transition-opacity duration-300 ${
         selected ? "border-accent bg-surface" : "border-line bg-surface/90"
       } ${l.index < revealed ? "opacity-100" : "opacity-0"}`,
       content: (
@@ -439,10 +374,10 @@ function buildLabels(
             style={{ background: levelColor(palette, levelOf(shown, l.max)) }}
           />
           <div className="min-w-0">
-            <div className="truncate text-[11px] font-semibold text-ink">
+            <div className="text-caption font-semibold leading-snug text-ink">
               <span className="font-mono font-normal text-muted">{l.code}</span> {l.label}
             </div>
-            <div className="text-[11px] text-ink-2">{score}</div>
+            <div className="text-caption text-ink-2">{score}</div>
           </div>
         </div>
       ),
@@ -578,7 +513,7 @@ export function SiteXRayStack({ report }: { report: ScanReport }) {
     <div className="relative h-full w-full">
       <SceneShell
         className="absolute inset-0"
-        camera={{ position: [10, 8, 18], fov: 38 }}
+        camera={{ position: [9.5, 6.2, 20.5], fov: 38 }}
         frameloop="demand"
         backgroundColor={palette.bg}
         fallback={

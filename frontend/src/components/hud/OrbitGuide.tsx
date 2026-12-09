@@ -136,7 +136,7 @@ export function OrbitGuide({ model, steps }: { model: OrbitModel; steps: TourSte
               ref={nextRef}
               type="button"
               onClick={() => (last ? endTour() : setTourStep(tourStep + 1))}
-              className="rounded-[6px] bg-accent px-3 py-1 text-[12px] font-medium text-accent-fg hover:bg-accent-hover"
+              className="rounded-control border border-line bg-canvas px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-neutral-subtle"
             >
               {last ? "Done" : "Next"}
             </button>

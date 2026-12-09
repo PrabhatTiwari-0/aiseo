@@ -1,7 +1,7 @@
 "use client";
 
 import { Line, OrbitControls } from "@react-three/drei";
-import { type ThreeEvent, useThree } from "@react-three/fiber";
+import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -224,6 +224,7 @@ function CameraDirector({ model, steps }: { model: OrbitModel; steps: TourStep[]
   const tourStep = useAiseoStore((s) => s.orbitTourStep);
   const cameraPreset = useAiseoStore((s) => s.cameraPreset);
   const cameraPresetTick = useAiseoStore((s) => s.cameraPresetTick);
+  const pullBackRevealTick = useAiseoStore((s) => s.pullBackRevealTick);
   const tween = useRef<gsap.core.Tween | null>(null);
 
   // Distance at which the whole orbit (plus its outer labels) fits the canvas.
@@ -286,6 +287,55 @@ function CameraDirector({ model, steps }: { model: OrbitModel; steps: TourStep[]
   useEffect(() => {
     if (cameraPresetTick > 0) move(cameraPreset === "top" ? "top" : "iso");
   }, [cameraPresetTick]);
+
+  // Scan-complete pull-back reveal: start close on the core, then dolly out to full orbit (skippable).
+  useEffect(() => {
+    if (pullBackRevealTick === 0 || !controls || size.width === 0) return;
+    if (reducedMotion) {
+      move("iso", true);
+      return;
+    }
+    const ctrl = controls as unknown as { target: THREE.Vector3; update: () => void };
+    const goal = frame("iso");
+    const closePos = goal.position.clone().multiplyScalar(0.32);
+    camera.position.copy(closePos);
+    ctrl.target.set(0, 0, 0);
+    ctrl.update();
+    invalidate();
+
+    tween.current?.kill();
+    const p = { px: closePos.x, py: closePos.y, pz: closePos.z, tx: 0, ty: 0, tz: 0 };
+    const tw = gsap.to(p, {
+      px: goal.position.x,
+      py: goal.position.y,
+      pz: goal.position.z,
+      tx: goal.target.x,
+      ty: goal.target.y,
+      tz: goal.target.z,
+      duration: 1.4,
+      delay: 0.35,
+      ease: "power3.out",
+      immediateRender: false,
+      onUpdate: () => {
+        camera.position.set(p.px, p.py, p.pz);
+        ctrl.target.set(p.tx, p.ty, p.tz);
+        ctrl.update();
+        invalidate();
+      },
+    });
+    tween.current = tw;
+
+    const skip = () => {
+      tw.progress(1);
+    };
+    window.addEventListener("pointerdown", skip, { once: true });
+    window.addEventListener("keydown", skip, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", skip);
+      window.removeEventListener("keydown", skip);
+      tw.kill();
+    };
+  }, [pullBackRevealTick]);
 
   useEffect(() => {
     if (tourStep !== null && steps[tourStep]) move(steps[tourStep].view);
@@ -412,6 +462,38 @@ function toProjected(labels: SceneLabel[]): ProjectedLabel[] {
   }));
 }
 
+function OrbitPointCloud({ radius, color }: { radius: number; color: string }) {
+  const pointsRef = useRef<THREE.Points | null>(null);
+  const positions = useMemo(() => {
+    const count = 260;
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + (i % 7) * 0.13;
+      const r = radius * (0.65 + ((i * 37) % 100) / 140);
+      const y = (((i * 53) % 100) / 100 - 0.5) * 14;
+      arr[i * 3] = Math.cos(angle) * r;
+      arr[i * 3 + 1] = y;
+      arr[i * 3 + 2] = Math.sin(angle) * r;
+    }
+    return arr;
+  }, [radius]);
+
+  useFrame((_, delta) => {
+    if (pointsRef.current) {
+      pointsRef.current.rotation.y += delta * 0.04;
+    }
+  });
+
+  return (
+    <points ref={pointsRef}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <pointsMaterial color={color} size={0.35} transparent opacity={0.45} sizeAttenuation />
+    </points>
+  );
+}
+
 function OrbitScene({
   model,
   steps,
@@ -451,6 +533,7 @@ function OrbitScene({
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={12} maxDistance={160} />
       <CameraDirector model={model} steps={steps} />
       <LabelProjector labels={labels} refs={labelRefs} />
+      <OrbitPointCloud radius={model.radius} color={palette.accent} />
 
       {model.engines.map((e) => (
         <EngineLevel key={e.engine} model={model} y={e.y} dim={engineFilter !== "all" && engineFilter !== e.engine} palette={palette} />

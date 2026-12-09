@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 OutreachStatus = Literal["discovered", "pitched", "featured", "ignored"]
+# 'answers' = cited by real AI answers; 'manual' = added by the user (or kept from simulated data).
+OutreachSource = Literal["answers", "manual"]
 
 
 class OutreachTarget(BaseModel):
@@ -22,6 +24,7 @@ class OutreachTarget(BaseModel):
     citation_count: int = 1
     last_scan_id: str = ""
     updated_at: str
+    source: OutreachSource = "answers"
 
 
 class OutreachCreateRequest(BaseModel):
@@ -49,6 +52,6 @@ class BrandTrendPoint(BaseModel):
     url: str
     overall_score: int
     readiness_score: int
-    visibility_score: int
+    visibility_score: int | None = None
     mention_rate_pct: float
     mode: str

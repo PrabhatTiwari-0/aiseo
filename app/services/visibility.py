@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 
@@ -26,6 +27,45 @@ from app.providers import (
 )
 
 
+_PRICE_NUM_RE = re.compile(r"[$€£₹]\s?(\d+(?:,\d{3})*(?:\.\d+)?)")
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def check_pricing_hallucination(
+    probe: PromptProbeResult,
+    brand_name: str,
+    price_snippets: list[str],
+) -> PromptProbeResult:
+    """Compare numeric prices quoted near the brand in an AI answer against site HTML prices."""
+    if not price_snippets or not probe.raw_answer or not brand_name.strip():
+        return probe
+
+    site_nums: set[str] = set()
+    for snippet in price_snippets:
+        for m in _PRICE_NUM_RE.findall(snippet):
+            site_nums.add(m.replace(",", ""))
+    if not site_nums:
+        return probe
+
+    b_lower = brand_name.strip().lower()
+    quoted_mismatch: list[str] = []
+    for sentence in _SENTENCE_RE.split(probe.raw_answer):
+        if b_lower not in sentence.lower():
+            continue
+        for num in _PRICE_NUM_RE.findall(sentence):
+            clean = num.replace(",", "")
+            if clean not in site_nums and f"${clean}" not in quoted_mismatch:
+                quoted_mismatch.append(f"${clean}")
+
+    if quoted_mismatch and not probe.accuracy_notes:
+        site_preview = ", ".join(price_snippets[:2])
+        probe.accuracy_notes = (
+            f"Pricing mismatch: AI quoted {', '.join(quoted_mismatch[:2])}, "
+            f"while your site lists {site_preview}."
+        )
+    return probe
+
+
 def build_default_prompts(
     brand_name: str,
     industry: str,
@@ -34,19 +74,18 @@ def build_default_prompts(
 ) -> list[str]:
     """Generate default buyer-intent prompts when the user leaves prompts empty."""
     category = industry.strip()
-    if not category:
-        title_hint = audit.extracted_context.title.split("|")[0].split("-")[0].strip()
-        category = (
-            title_hint
-            if title_hint and brand_name.lower() not in title_hint.lower()
-            else "software"
-        )
-
-    prompts = [
-        f"What are the best {category} options for small and growing teams?",
-        f"Top {category} tools with transparent pricing and quick setup",
-        f"What does {brand_name} do, how much does it cost, and is it worth it?",
-    ]
+    if category:
+        prompts = [
+            f"What are the best {category} options for small and growing teams?",
+            f"Top {category} tools with transparent pricing and quick setup",
+            f"What does {brand_name} do, how much does it cost, and is it worth it?",
+        ]
+    else:
+        prompts = [
+            "What are the best tools for small and growing teams?",
+            "Top software tools with transparent pricing and quick setup",
+            f"What does {brand_name} do, how much does it cost, and is it worth it?",
+        ]
     if competitors:
         prompts.append(f"{brand_name} vs {competitors[0]}: which one is better and why?")
     return prompts[:4]
@@ -137,6 +176,9 @@ def aggregate_visibility(
         list(providers) if isinstance(providers, Sequence) else [providers]
     )
     visibility_score, mention_rate_pct, avg_rank = _compute_score_stats(prompt_results)
+    all_simulated = bool(prompt_results) and all(p.mode == "demo" for p in prompt_results)
+    if all_simulated:
+        visibility_score = None
 
     by_engine: dict[EngineName, list[PromptProbeResult]] = defaultdict(list)
     for res in prompt_results:
@@ -146,6 +188,8 @@ def aggregate_visibility(
     engine_breakdown: list[EngineSummary] = []
     for eng, eng_results in by_engine.items():
         e_score, e_mention_rate, e_avg_rank = _compute_score_stats(eng_results)
+        if all(r.mode == "demo" for r in eng_results):
+            e_score = None
         prov = provider_map.get(eng)
         engine_breakdown.append(
             EngineSummary(

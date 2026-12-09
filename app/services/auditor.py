@@ -7,8 +7,10 @@ Checks robots.txt AI crawler policies, SSR/raw HTML extractability,
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
+import socket
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -724,6 +726,41 @@ def score_technical_readiness(
     return max(0, min(100, score)), findings
 
 
+def validate_public_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes and private, loopback, or link-local SSRF targets."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("URL must use http or https with a valid hostname.")
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        raise ValueError("Target URL must be a public internet host.")
+
+    # Direct IP literal check
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError("Target URL must resolve to a public internet address.")
+        return
+    except ValueError as exc:
+        if "public internet" in str(exc):
+            raise
+
+    # DNS resolution check (if DNS is reachable)
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return
+    for info in infos:
+        addr = info[4][0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError("Target URL must resolve to a public internet address.")
+
+
 async def audit_website(
     url: str,
     timeout_seconds: float = 12.0,
@@ -731,6 +768,7 @@ async def audit_website(
     js_diff_timeout_seconds: float = 15.0,
 ) -> TechnicalAuditResult:
     """Fetch homepage, robots.txt, and llms.txt concurrently and produce a TechnicalAuditResult."""
+    validate_public_url(url)
     parsed = urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     robots_url = f"{origin}/robots.txt"

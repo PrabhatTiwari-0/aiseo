@@ -13,27 +13,21 @@ gsap.registerPlugin(ScrollTrigger);
 const STEPS = [
   {
     step: "01",
-    title: "Audit Technical AI-Readiness",
-    userDoes: "Enter your domain, brand name, and competitors.",
-    systemDoes:
-      "Inspects robots.txt for OAI-SearchBot/PerplexityBot/ClaudeBot, validates JSON-LD & /llms.txt, and optionally runs a headless Chrome JS-vs-HTML diff.",
-    result: "A 0–100 Readiness Score with exact crawler and rendering blockers.",
+    title: "Check if AI can read you",
+    summary: "Checks AI bots, JavaScript rendering, structured data, and /llms.txt.",
+    badge: "0–100",
   },
   {
     step: "02",
-    title: "Probe Grounded AI Engines",
-    userDoes: "Supply 3–10 buyer-intent prompts or use auto-generated category questions.",
-    systemDoes:
-      "Queries Gemini Search Grounding, Perplexity Sonar, and OpenAI Web Search concurrently (with 24h prompt caching to control API spend).",
-    result: "Share-of-voice rankings, hallucination alerts, and every cited third-party URL.",
+    title: "Ask AI what your buyers ask",
+    summary: "See who gets recommended, at what position, and which sites AI cites.",
+    badge: "3 engines",
   },
   {
     step: "03",
-    title: "Deploy Fixes & Seed Citations",
-    userDoes: "Work through the Action Plan and pitch targets in the Outreach CRM.",
-    systemDoes:
-      "Produces /llms.txt, Organization/SoftwareApplication/FAQPage JSON-LD, Answer-First H2 rewrites, and a branded PDF Gap Report.",
-    result: "Concrete on-site and off-site changes you can ship in days, not quarters.",
+    title: "Fix it and get cited",
+    summary: "Ship copy-paste fixes, verify live, and pitch the sites AI trusts.",
+    badge: "1 click",
   },
 ];
 
@@ -88,10 +82,10 @@ export function WorkflowSection() {
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-10 lg:grid-cols-12">
-          {/* Scene: above the list on tablets, held beside it on desktop */}
-          <div className="hidden md:block lg:order-2 lg:col-span-5">
-            <div className="lg:sticky lg:top-28">
+        <div className="mt-10 grid items-start gap-10 lg:grid-cols-12">
+          {/* Scene: sticky isometric flyover on desktop */}
+          <div className="hidden md:block lg:order-2 lg:col-span-6">
+            <div className="lg:sticky lg:top-24">
               <DynamicScrollWorkflowScene
                 activeStep={active}
                 progressRef={progressRef}
@@ -110,7 +104,7 @@ export function WorkflowSection() {
             </div>
           </div>
 
-          <ol ref={listRef} className="divide-y divide-line border-y border-line lg:order-1 lg:col-span-7">
+          <ol ref={listRef} className="divide-y divide-line border-y border-line lg:order-1 lg:col-span-6">
             {STEPS.map((item, i) => {
               const isActive = reducedMotion || i === active;
               return (
@@ -120,29 +114,20 @@ export function WorkflowSection() {
                     stepRefs.current[i] = el;
                   }}
                   aria-current={!reducedMotion && i === active ? "step" : undefined}
-                  className={`py-8 transition-opacity duration-300 lg:py-14 ${
-                    isActive ? "opacity-100" : "lg:opacity-40"
+                  className={`py-8 transition-opacity duration-300 lg:py-12 ${
+                    isActive ? "opacity-100" : "lg:opacity-35"
                   }`}
                 >
-                  <div className="flex items-baseline gap-4">
-                    <span className="font-mono text-[13px] font-semibold text-accent">{item.step}</span>
-                    <h3 className="text-[20px] font-medium text-ink">{item.title}</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-baseline gap-3">
+                      <span className="font-mono text-[13px] font-semibold text-accent">{item.step}</span>
+                      <h3 className="text-[20px] font-medium text-ink">{item.title}</h3>
+                    </div>
+                    <span className="rounded-[6px] border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-2">
+                      {item.badge}
+                    </span>
                   </div>
-
-                  <div className="mt-5 grid gap-5 sm:grid-cols-3">
-                    <div className="min-w-0">
-                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">Input</div>
-                      <p className="mt-1.5 break-words text-[14px] leading-relaxed text-ink-2">{item.userDoes}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">Engine</div>
-                      <p className="mt-1.5 break-words text-[14px] leading-relaxed text-ink-2">{item.systemDoes}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">Output</div>
-                      <p className="mt-1.5 break-words text-[14px] leading-relaxed text-ink">{item.result}</p>
-                    </div>
-                  </div>
+                  <p className="mt-3 text-[14px] leading-relaxed text-ink-2">{item.summary}</p>
                 </li>
               );
             })}

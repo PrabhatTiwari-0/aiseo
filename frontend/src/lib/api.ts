@@ -1,19 +1,260 @@
 import type {
   ActionCategory,
   ActionPlan,
+  AuthResponse,
+  BillingPlan,
   BrandTrendPoint,
   EngineName,
   GraphPayload,
   HealthStatus,
   OutreachStatus,
   OutreachTarget,
+  PlanTier,
   PromptProbeResult,
+  QuickAuditResponse,
   ScanReport,
   ScanRequestPayload,
   ScanSummary,
   TechnicalAuditResult,
+  UserProfile,
   VerifyResponse,
 } from "@/types/aiseo";
+
+export const AUTH_TOKEN_KEY = "aiseo_auth_token";
+
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getStoredToken();
+  return {
+    ...(extra ?? {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+export class PaymentRequiredError extends Error {
+  requiredPlan: PlanTier;
+
+  constructor(message: string, requiredPlan: PlanTier) {
+    super(message);
+    this.name = "PaymentRequiredError";
+    this.requiredPlan = requiredPlan;
+  }
+}
+
+export class QuickAuditRateLimitError extends Error {
+  retryAfter: number;
+
+  constructor(message: string, retryAfter: number) {
+    super(message);
+    this.name = "QuickAuditRateLimitError";
+    this.retryAfter = retryAfter;
+  }
+}
+
+export async function quickAudit(url: string): Promise<QuickAuditResponse> {
+  const res = await fetch("/api/audit/quick", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (res.status === 429) {
+    const err = await res.json().catch(() => null);
+    const detail = err?.detail;
+    const msg =
+      (typeof detail === "object" ? detail?.message : detail) ||
+      "You've used today's free checks. Sign up to keep going.";
+    const retryAfter = typeof detail === "object" ? Number(detail?.retry_after ?? 60) : 60;
+    throw new QuickAuditRateLimitError(msg, retryAfter);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Couldn't reach that site. Check the URL." }));
+    throw new Error(typeof err.detail === "string" ? err.detail : "Couldn't reach that site. Check the URL.");
+  }
+  return res.json();
+}
+
+export async function registerUser(payload: {
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<AuthResponse> {
+  const res = await fetch("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Registration failed" }));
+    throw new Error(err.detail || "Registration failed");
+  }
+  return res.json();
+}
+
+export async function loginUser(payload: {
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Invalid credentials" }));
+    throw new Error(err.detail || "Invalid credentials");
+  }
+  return res.json();
+}
+
+export async function fetchMe(token?: string): Promise<UserProfile> {
+  const headers = token ? { Authorization: `Bearer ${token}` } : authHeaders();
+  const res = await fetch("/api/auth/me", { headers });
+  if (!res.ok) throw new Error("Not authenticated");
+  return res.json();
+}
+
+export async function forgotPassword(
+  email: string,
+): Promise<{ ok: boolean; message: string; reset_token?: string | null }> {
+  const res = await fetch("/api/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(err.detail || "Could not start password reset");
+  }
+  return res.json();
+}
+
+export async function resetPassword(
+  token: string,
+  new_password: string,
+): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch("/api/auth/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, new_password }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Reset failed" }));
+    throw new Error(err.detail || "Invalid or expired reset token");
+  }
+  return res.json();
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<AuthResponse> {
+  const res = await fetch("/api/auth/change-password", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Could not change password" }));
+    throw new Error(err.detail || "Could not change password");
+  }
+  return res.json();
+}
+
+export async function fetchBillingPlans(): Promise<BillingPlan[]> {
+  const res = await fetch("/api/billing/plans");
+  if (!res.ok) throw new Error("Failed to load billing plans");
+  const data = await res.json();
+  return data.plans ?? [];
+}
+
+export async function startStripeCheckout(
+  plan_tier: PlanTier,
+  annual = false,
+): Promise<string | null> {
+  const res = await fetch("/api/billing/checkout", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ plan_tier, annual }),
+  });
+  if (res.status === 501) return null;
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Checkout failed" }));
+    throw new Error(err.detail || "Checkout failed");
+  }
+  const data = await res.json();
+  return data.checkout_url ?? null;
+}
+
+export async function upgradePlan(plan_tier: PlanTier, annual = false): Promise<UserProfile> {
+  const res = await fetch("/api/billing/upgrade", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ plan_tier, annual }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Upgrade failed" }));
+    throw new Error(err.detail || "Upgrade failed");
+  }
+  return res.json();
+}
+
+export interface ScanSchedule {
+  id: string;
+  user_id: string;
+  url: string;
+  brand_name: string;
+  cadence: "daily" | "weekly";
+  next_run_at: string;
+  created_at: string;
+}
+
+export async function fetchSchedules(): Promise<ScanSchedule[]> {
+  const res = await fetch("/api/schedules", { headers: authHeaders() });
+  if (!res.ok) return [];
+  return res.json();
+}
+
+export async function createSchedule(payload: {
+  url: string;
+  brand_name: string;
+  cadence: "daily" | "weekly";
+}): Promise<ScanSchedule> {
+  const res = await fetch("/api/schedules", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Failed to save schedule");
+  return res.json();
+}
+
+export async function deleteSchedule(scheduleId: string): Promise<void> {
+  const res = await fetch(`/api/schedules/${encodeURIComponent(scheduleId)}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to remove schedule");
+}
+
+export async function suggestPrompts(payload: {
+  url: string;
+  brand_name: string;
+  industry?: string;
+  competitors?: string[];
+}): Promise<string[]> {
+  const res = await fetch("/api/prompts/suggest", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Could not suggest prompts from that URL");
+  const data = await res.json();
+  return data.prompts ?? [];
+}
 
 export async function fetchHealth(): Promise<HealthStatus> {
   const res = await fetch("/api/health");
@@ -31,7 +272,7 @@ export async function fetchSandbox(): Promise<{ report: ScanReport; graph: Graph
 }
 
 export async function fetchHistory(): Promise<ScanSummary[]> {
-  const res = await fetch("/api/scans");
+  const res = await fetch("/api/scans", { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load scan history");
   return res.json();
 }
@@ -40,8 +281,8 @@ export async function fetchScanWithGraph(
   scanId: string,
 ): Promise<{ report: ScanReport; graph: GraphPayload }> {
   const [reportRes, graphRes] = await Promise.all([
-    fetch(`/api/scans/${encodeURIComponent(scanId)}`),
-    fetch(`/api/scans/${encodeURIComponent(scanId)}/graph`),
+    fetch(`/api/scans/${encodeURIComponent(scanId)}`, { headers: authHeaders() }),
+    fetch(`/api/scans/${encodeURIComponent(scanId)}/graph`, { headers: authHeaders() }),
   ]);
   if (!reportRes.ok || !graphRes.ok) {
     throw new Error("Failed to load saved scan report");
@@ -51,14 +292,16 @@ export async function fetchScanWithGraph(
 }
 
 export async function fetchBrandTrends(brandName: string): Promise<BrandTrendPoint[]> {
-  const res = await fetch(`/api/brands/${encodeURIComponent(brandName)}/trends`);
+  const res = await fetch(`/api/brands/${encodeURIComponent(brandName)}/trends`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error("Failed to load brand trends");
   return res.json();
 }
 
 export async function fetchOutreach(brandName?: string): Promise<OutreachTarget[]> {
   const query = brandName ? `?brand_name=${encodeURIComponent(brandName)}` : "";
-  const res = await fetch(`/api/outreach${query}`);
+  const res = await fetch(`/api/outreach${query}`, { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load outreach targets");
   return res.json();
 }
@@ -72,7 +315,7 @@ export async function createOutreach(payload: {
 }): Promise<OutreachTarget> {
   const res = await fetch("/api/outreach", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error("Failed to create outreach target");
@@ -85,11 +328,19 @@ export async function updateOutreach(
 ): Promise<OutreachTarget> {
   const res = await fetch(`/api/outreach/${encodeURIComponent(targetId)}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error("Failed to update outreach target");
   return res.json();
+}
+
+export async function deleteOutreach(targetId: string): Promise<void> {
+  const res = await fetch(`/api/outreach/${encodeURIComponent(targetId)}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to delete outreach target");
 }
 
 async function errorDetail(res: Response, fallback: string): Promise<string> {
@@ -102,7 +353,9 @@ async function errorDetail(res: Response, fallback: string): Promise<string> {
 }
 
 export async function fetchActionPlan(scanId: string): Promise<ActionPlan> {
-  const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/actions`);
+  const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/actions`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(await errorDetail(res, "Failed to load action plan"));
   return res.json();
 }
@@ -116,7 +369,7 @@ export async function setActionDone(
     `/api/scans/${encodeURIComponent(scanId)}/actions/${encodeURIComponent(category)}`,
     {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ done }),
     },
   );
@@ -131,7 +384,7 @@ export async function verifyActions(
 ): Promise<VerifyResponse> {
   const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/actions/verify`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ categories: categories ?? null }),
   });
   if (!res.ok) throw new Error(await errorDetail(res, "Verification failed"));
@@ -144,7 +397,7 @@ export async function probeFollowupPrompt(
 ): Promise<{ report: ScanReport; graph: GraphPayload }> {
   const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/probe`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
       prompt: payload.prompt,
       engine: payload.engine ?? "gemini",
@@ -153,6 +406,24 @@ export async function probeFollowupPrompt(
   });
   if (!res.ok) throw new Error("Failed to probe prompt");
   return res.json();
+}
+
+export async function downloadScanReport(scanId: string, format: "pdf" | "md"): Promise<void> {
+  const res = await fetch(`/api/scans/${encodeURIComponent(scanId)}/report.${format}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(await errorDetail(res, `Failed to export ${format.toUpperCase()} report`));
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = `aiseo-${scanId}.${format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
 }
 
 export interface PlannedProbe {
@@ -192,10 +463,21 @@ export async function streamScan(
 ): Promise<void> {
   const res = await fetch("/api/scan/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
     signal,
   });
+
+  if (res.status === 402) {
+    const err = await res.json().catch(() => null);
+    const detail = err?.detail;
+    const msg =
+      (typeof detail === "object" ? detail?.message : detail) ||
+      "Upgrade your plan to run this scan.";
+    const reqPlan: PlanTier =
+      (typeof detail === "object" ? detail?.required_plan : err?.required_plan) || "growth";
+    throw new PaymentRequiredError(msg, reqPlan);
+  }
 
   if (!res.ok || !res.body) {
     const errText = await res.text().catch(() => "Stream connection failed");

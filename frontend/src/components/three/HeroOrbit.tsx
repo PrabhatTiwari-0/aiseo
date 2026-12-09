@@ -160,7 +160,7 @@ export function HeroOrbit() {
           <span className="truncate text-ink">
             Every AI answer, mapped: <strong className="font-semibold">closer to the centre = ranked higher</strong>
           </span>
-          <Link href="#demo" className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline">
+          <Link href="#top" className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline">
             Try it <ArrowRight className="h-3 w-3" aria-hidden />
           </Link>
         </div>

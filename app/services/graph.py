@@ -352,7 +352,7 @@ def build_kova_sandbox_report() -> ScanReport:
             EngineSummary(engine="perplexity", mode="demo", model_used="demo-perplexity", visibility_score=0, mention_rate_pct=0.0, avg_rank=None, prompt_count=1),
             EngineSummary(engine="openai", mode="demo", model_used="demo-openai", visibility_score=100, mention_rate_pct=100.0, avg_rank=1.0, prompt_count=1),
         ],
-        visibility_score=44,
+        visibility_score=None,
         mention_rate_pct=50.0,
         avg_rank=1.5,
         competitor_shares=[

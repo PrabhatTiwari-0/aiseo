@@ -27,7 +27,12 @@ from app.services.auditor import audit_website
 from app.services.generators import build_generated_fixes
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
 from app.services.scoring import compute_overall_score
-from app.services.visibility import aggregate_visibility, build_default_prompts, select_providers
+from app.services.visibility import (
+    aggregate_visibility,
+    build_default_prompts,
+    check_pricing_hallucination,
+    select_providers,
+)
 
 SANDBOX_SCAN_ID = "kova-sandbox"
 
@@ -78,7 +83,7 @@ class ScanService:
             competitors=competitors,
             audit=audit,
         )
-        probe = results[0]
+        probe = check_pricing_hallucination(results[0], brand_name, audit.extracted_context.price_snippets)
         if use_cache and provider.mode != "demo" and not probe.error:
             self.repository.set_cached_probe(
                 engine=provider.engine,

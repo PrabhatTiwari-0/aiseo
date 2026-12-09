@@ -49,7 +49,7 @@ export function CopyCodeBlock({
         </button>
       </div>
       <NotesList notes={notes} />
-      <pre className="max-h-72 overflow-auto bg-canvas p-4 font-mono text-xs leading-relaxed text-ink">
+      <pre className="max-h-72 overflow-auto bg-canvas p-4 pr-6 font-mono text-xs leading-relaxed text-ink">
         {code}
       </pre>
     </div>

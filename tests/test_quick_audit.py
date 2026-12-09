@@ -1,0 +1,131 @@
+"""Tests for POST /api/audit/quick (shape, 15m cache, SSRF guard, IP rate limits)."""
+
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from fastapi.testclient import TestClient
+
+from app.api import routes
+from app.core.config import Settings
+from app.main import create_app
+from app.models import CrawlerRuleStatus, LlmsTxtCheck, TechnicalAuditResult
+from app.repositories import SQLiteScanRepository
+from app.services.auditor import analyze_html_document
+
+
+def _mock_quick_audit() -> TechnicalAuditResult:
+    html = """
+    <html>
+      <head><title>Acme Cloud</title></head>
+      <body>
+        <h1>Acme Cloud</h1>
+        <p>Starter plan is $29/mo.</p>
+      </body>
+    </html>
+    """
+    render, schema, af, ctx = analyze_html_document(html, "https://acme.example.com/")
+    return TechnicalAuditResult(
+        readiness_score=62,
+        render_check=render,
+        crawler_statuses=[
+            CrawlerRuleStatus(
+                bot_name="GPTBot",
+                owner="OpenAI",
+                status="blocked",
+                matched_rule="Disallow: /",
+            ),
+            CrawlerRuleStatus(
+                bot_name="OAI-SearchBot",
+                owner="OpenAI Search",
+                status="allowed",
+                matched_rule="Allow: /",
+            ),
+        ],
+        llms_txt=LlmsTxtCheck(exists=False, url="https://acme.example.com/llms.txt"),
+        schema_check=schema,
+        answer_first=af,
+        findings=[],
+        extracted_context=ctx,
+    )
+
+
+def test_quick_audit_success_cache_ssrf_and_rate_limit(tmp_path: Path) -> None:
+    routes._QUICK_AUDIT_CACHE.clear()
+    routes._QUICK_AUDIT_WINDOW_HITS.clear()
+    routes._QUICK_AUDIT_DAILY_HITS.clear()
+
+    db_file = tmp_path / "quick.db"
+    test_settings = Settings(gemini_api_key="", database_path=str(db_file))
+    mock_auditor = AsyncMock(return_value=_mock_quick_audit())
+
+    with (
+        patch("app.api.dependencies.get_settings", return_value=test_settings),
+        patch("app.main.get_settings", return_value=test_settings),
+        patch("app.api.routes.validate_public_url", side_effect=lambda u: None if "127.0.0.1" not in u else (_ for _ in ()).throw(ValueError("Private IP blocked"))),
+        patch("app.api.routes.audit_website", new=mock_auditor),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(app)
+
+        # 1. SSRF rejection
+        bad = client.post("/api/audit/quick", json={"url": "http://127.0.0.1/admin"})
+        assert bad.status_code == 400
+
+        # 2. Success shape
+        res1 = client.post("/api/audit/quick", json={"url": "acme.example.com"})
+        assert res1.status_code == 200
+        body = res1.json()
+        assert body["readiness_score"] == 62
+        assert body["has_llms_txt"] is False
+        assert body["price_visible_in_html"] is True
+        assert body["title"] == "Acme Cloud"
+        assert body["h1"] == "Acme Cloud"
+        assert len(body["score_breakdown"]) == 5
+        assert all("code" in issue and issue["code"] for issue in body["top_issues"])
+        assert any(b["name"] == "GPTBot" and b["allowed"] is False for b in body["bots"])
+
+        # Does NOT save to DB
+        assert client.get("/api/scans").json() == []
+
+        # 3. Cached on repeat call (same origin)
+        res2 = client.post("/api/audit/quick", json={"url": "https://acme.example.com/pricing"})
+        assert res2.status_code == 200
+        assert mock_auditor.await_count == 1
+
+        # 4. Rate limit: 5 allowed per 10m, 6th returns 429 with retry_after
+        for _ in range(3):
+            assert client.post("/api/audit/quick", json={"url": "https://acme.example.com"}).status_code == 200
+        limited = client.post("/api/audit/quick", json={"url": "https://acme.example.com"})
+        assert limited.status_code == 429
+        assert "retry_after" in limited.json()["detail"]
+
+        # 5. Auto prompt discovery
+        sug = client.post(
+            "/api/prompts/suggest",
+            json={"url": "https://acme.example.com", "brand_name": "Acme Cloud"},
+        )
+        assert sug.status_code == 200
+        assert len(sug.json()["prompts"]) >= 3
+
+
+def test_pricing_hallucination_detection() -> None:
+    from app.models import PromptProbeResult
+    from app.services.visibility import check_pricing_hallucination
+
+    probe = PromptProbeResult(
+        prompt="How much does Acme Cloud cost?",
+        raw_answer="Acme Cloud starts at $99/mo for small teams.",
+        brand_mentioned=True,
+    )
+    checked = check_pricing_hallucination(probe, "Acme Cloud", ["Starter plan is $29/mo."])
+    assert "Pricing mismatch" in checked.accuracy_notes
+    assert "$99" in checked.accuracy_notes
+
+    accurate = PromptProbeResult(
+        prompt="How much does Acme Cloud cost?",
+        raw_answer="Acme Cloud starts at $29/mo for small teams.",
+        brand_mentioned=True,
+    )
+    checked_ok = check_pricing_hallucination(accurate, "Acme Cloud", ["Starter plan is $29/mo."])
+    assert checked_ok.accuracy_notes == ""

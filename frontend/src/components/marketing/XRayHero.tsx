@@ -4,26 +4,27 @@ import gsap from "gsap";
 import { ScanSearch } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { useCountUp } from "@/hooks/useCountUp";
 import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
+import type { QuickAuditResponse } from "@/types/aiseo";
 
 /**
  * "X-ray" hero: a normal-looking website, with the AI crawler's view of the same page
  * underneath. A lens that follows the cursor (or tours the findings by itself) reveals it.
- * Illustrative only: a generic site, not anyone's scan.
  */
 
-type Tone = "bad" | "warn" | "good";
-interface Region {
+export type Tone = "bad" | "warn" | "good";
+export interface XRayRegion {
   id: string;
   rows: string; // CSS grid-row
   human: ReactNode;
   crawler: { tone: Tone; label: string; code: string };
 }
 
-const TONE: Record<Tone, string> = { bad: "#E37B7B", warn: "#E0A75E", good: "#6FBF8E" };
+const TONE: Record<Tone, string> = { bad: "#EF4444", warn: "#F59E0B", good: "#10B981" };
 const TONE_MARK: Record<Tone, string> = { bad: "✕", warn: "!", good: "✓" };
 
-const REGIONS: Region[] = [
+const DEFAULT_REGIONS: XRayRegion[] = [
   {
     id: "nav",
     rows: "1",
@@ -106,12 +107,150 @@ const REGIONS: Region[] = [
   },
 ];
 
-// Rows must add up to the page area below the 34px browser bar (340 - 34 = 306px).
-const GRID = "grid h-full grid-rows-[34px_100px_80px_62px_30px]";
+// Rows must add up to the page area below the 38px browser bar (340 - 38 = 302px).
+const GRID = "grid h-full grid-rows-[34px_96px_76px_62px_34px]";
 const LENS_RADIUS = 104;
+const LOADING_STATUSES = ["Reading robots.txt…", "Checking raw HTML…", "Inspecting JSON-LD…"];
 
-export function XRayHero() {
+export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] {
+  const blocked = audit.bots.filter((b) => !b.allowed);
+  const botTone: Tone = blocked.length > 0 ? "bad" : "good";
+  const botLabel =
+    blocked.length > 0
+      ? `${blocked.length} AI bot(s) blocked (${blocked.slice(0, 2).map((b) => b.name).join(", ")})`
+      : `All ${audit.bots.length} audited AI bots allowed`;
+  const botCode =
+    blocked.length > 0
+      ? `User-agent: ${blocked[0].name} · Disallow: /`
+      : "User-agent: * · Allow: /";
+
+  const hasContent = Boolean(audit.title || audit.h1);
+  const contentTone: Tone = hasContent && audit.price_visible_in_html ? "good" : hasContent ? "warn" : "bad";
+  const contentLabel = !hasContent
+    ? "Minimal raw HTML found"
+    : audit.price_visible_in_html
+      ? "Headline & pricing readable in HTML"
+      : "No pricing visible in raw HTML";
+
+  const schemaTone: Tone = audit.jsonld_types.length > 0 ? "good" : "warn";
+  const schemaLabel =
+    audit.jsonld_types.length > 0
+      ? `JSON-LD: ${audit.jsonld_types.slice(0, 3).join(", ")}`
+      : "No JSON-LD structured data";
+
+  const llmsTone: Tone = audit.has_llms_txt ? "good" : "bad";
+  const llmsLabel = audit.has_llms_txt ? "/llms.txt present" : "No /llms.txt guide for AI";
+
+  let hostname = audit.final_url;
+  try {
+    hostname = new URL(audit.final_url).hostname.replace(/^www\./, "");
+  } catch {
+    // keep raw string
+  }
+
+  return [
+    {
+      id: "nav",
+      rows: "1",
+      human: (
+        <div className="flex h-full items-center justify-between gap-3 px-4">
+          <span className="truncate text-[13px] font-semibold text-ink">{hostname}</span>
+          <span className={`shrink-0 font-mono text-[13px] font-semibold ${blocked.length > 0 ? "text-error" : "text-success"}`}>
+            {blocked.length > 0 ? `✕ ${blocked.length} blocked` : "✓ Bots allowed"}
+          </span>
+        </div>
+      ),
+      crawler: { tone: botTone, label: botLabel, code: botCode },
+    },
+    {
+      id: "headline",
+      rows: "2",
+      human: (
+        <div className="flex h-full min-w-0 flex-col justify-center px-4">
+          <div className="truncate font-display text-[19px] leading-tight text-ink">
+            {audit.h1 || audit.title || hostname}
+          </div>
+          <div className="mt-0.5 truncate text-[12px] text-ink-2">
+            {audit.title && audit.h1 && audit.title !== audit.h1 ? audit.title : "Live HTML extraction"}
+          </div>
+        </div>
+      ),
+      crawler: {
+        tone: contentTone,
+        label: contentLabel,
+        code: audit.h1 ? `<h1>${audit.h1.slice(0, 32)}</h1>` : "<h1> missing",
+      },
+    },
+    {
+      id: "pricing",
+      rows: "3",
+      human: (
+        <div className="flex h-full min-w-0 items-center justify-between gap-3 px-4">
+          <span className="truncate text-[13px] text-ink-2">Pricing in raw HTML</span>
+          <span className={`shrink-0 font-mono text-[13px] font-semibold ${audit.price_visible_in_html ? "text-success" : "text-error"}`}>
+            {audit.price_visible_in_html ? "✓ Visible" : "✕ Hidden"}
+          </span>
+        </div>
+      ),
+      crawler: {
+        tone: audit.price_visible_in_html ? "good" : "warn",
+        label: audit.price_visible_in_html ? "Pricing visible without JS" : "Pricing hidden or absent in HTML",
+        code: audit.price_visible_in_html ? "SSR text extractable" : "No price signal in HTML",
+      },
+    },
+    {
+      id: "schema",
+      rows: "4",
+      human: (
+        <div className="flex h-full min-w-0 items-center justify-between gap-3 px-4">
+          <span className="shrink-0 text-[13px] text-ink-2">Structured entities</span>
+          <span className={`min-w-0 truncate font-mono text-[13px] font-semibold ${audit.jsonld_types.length ? "text-success" : "text-error"}`}>
+            {audit.jsonld_types.length ? `✓ ${audit.jsonld_types.slice(0, 2).join(", ")}` : "✕ None"}
+          </span>
+        </div>
+      ),
+      crawler: {
+        tone: schemaTone,
+        label: schemaLabel,
+        code: audit.jsonld_types.length ? "@type: " + audit.jsonld_types[0] : '<script type="application/ld+json"> missing',
+      },
+    },
+    {
+      id: "llms",
+      rows: "5",
+      human: (
+        <div className="flex h-full items-center justify-between gap-3 border-t border-line px-4">
+          <span className="text-[13px] text-ink-2">/llms.txt</span>
+          <span className={`shrink-0 font-mono text-[13px] font-semibold ${audit.has_llms_txt ? "text-success" : "text-error"}`}>
+            {audit.has_llms_txt ? "✓ Present" : "✕ Missing"}
+          </span>
+        </div>
+      ),
+      crawler: {
+        tone: llmsTone,
+        label: llmsLabel,
+        code: audit.has_llms_txt ? "GET /llms.txt → 200" : "GET /llms.txt → 404",
+      },
+    },
+  ];
+}
+
+export function XRayHero({
+  regions,
+  source = "illustration",
+  domainLabel = "yourbrand.com",
+  readinessScore,
+  loading = false,
+}: {
+  regions?: XRayRegion[];
+  source?: "illustration" | "live";
+  domainLabel?: string;
+  readinessScore?: number;
+  loading?: boolean;
+} = {}) {
+  const activeRegions = regions ?? DEFAULT_REGIONS;
   const reducedMotion = usePrefersReducedMotion();
+  const animatedScore = useCountUp(readinessScore ?? 0, 600);
   const cardRef = useRef<HTMLDivElement | null>(null);
   // Lens coordinates are relative to the page area below the browser chrome (where the mask applies).
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -120,6 +259,13 @@ export function XRayHero() {
   const tour = useRef<gsap.core.Timeline | null>(null);
   const resumeTimer = useRef<number | null>(null);
   const [fullView, setFullView] = useState(false);
+  const [statusIdx, setStatusIdx] = useState(0);
+
+  useEffect(() => {
+    if (!loading) return;
+    const id = window.setInterval(() => setStatusIdx((i) => (i + 1) % LOADING_STATUSES.length), 1200);
+    return () => window.clearInterval(id);
+  }, [loading]);
 
   // Write the lens position into CSS variables (no React re-render per frame).
   const paint = () => {
@@ -137,35 +283,34 @@ export function XRayHero() {
     return { x: r.left - card.left + r.width / 2, y: r.top - card.top + r.height / 2 };
   };
 
-  // Self-guided tour: the lens visits each finding so the effect is discoverable.
+  // Self-guided tour: visits each finding (once when showing a live audit, looping for illustration).
   const startTour = () => {
-    if (reducedMotion) return;
+    if (reducedMotion || loading) return;
     tour.current?.kill();
-    const tl = gsap.timeline({ repeat: -1, onUpdate: paint });
-    tl.to(lens.current, { r: LENS_RADIUS * 0.85, duration: 0.5, ease: "power2.out" }, 0);
-    REGIONS.forEach((_, i) => {
+    const tl = gsap.timeline({ repeat: source === "live" ? 0 : -1, onUpdate: paint });
+    tl.to(lens.current, { r: LENS_RADIUS * 0.85, duration: 0.45, ease: "power2.out" }, 0);
+    activeRegions.forEach((_, i) => {
       const c = regionCentre(i);
-      tl.to(lens.current, { x: c.x, y: c.y, duration: 1.1, ease: "power2.inOut" });
-      tl.to({}, { duration: 1.2 }); // hold so the finding can be read
+      tl.to(lens.current, { x: c.x, y: c.y, duration: 0.9, ease: "power2.inOut" });
+      tl.to({}, { duration: 1.0 });
     });
     tour.current = tl;
   };
 
   useEffect(() => {
     const first = regionCentre(0);
-    lens.current = { x: first.x, y: first.y, r: 0 };
+    lens.current = { x: first.x, y: first.y, r: reducedMotion && source === "live" ? LENS_RADIUS : 0 };
     paint();
-    const id = window.setTimeout(startTour, 600);
+    const id = window.setTimeout(startTour, 300);
     return () => {
       window.clearTimeout(id);
       if (resumeTimer.current) window.clearTimeout(resumeTimer.current);
       tour.current?.kill();
       gsap.killTweensOf(lens.current);
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, source, domainLabel, loading]);
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse") return; // touch keeps the tour
     const card = contentRef.current?.getBoundingClientRect();
     if (!card) return;
     if (resumeTimer.current) window.clearTimeout(resumeTimer.current);
@@ -182,8 +327,7 @@ export function XRayHero() {
     gsap.to(lens.current, { x, y, r: LENS_RADIUS, duration: 0.25, ease: "power3.out", overwrite: true, onUpdate: paint });
   };
 
-  const onPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse") return;
+  const onPointerLeave = () => {
     if (reducedMotion) {
       lens.current.r = 0;
       paint();
@@ -212,30 +356,41 @@ export function XRayHero() {
         ref={cardRef}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
-        className="relative h-[340px] w-full cursor-crosshair select-none overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet-lg"
+        className="relative h-[340px] w-full touch-none cursor-crosshair select-none overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet-lg"
         aria-hidden
       >
         {/* Browser chrome */}
-        <div className="flex h-[34px] items-center gap-2 border-b border-line bg-subtle px-3">
-          <span className="flex gap-1">
-            <span className="h-2.5 w-2.5 rounded-full bg-line" />
-            <span className="h-2.5 w-2.5 rounded-full bg-line" />
-            <span className="h-2.5 w-2.5 rounded-full bg-line" />
-          </span>
-          <span className="ml-2 rounded-[6px] bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-2">
-            yourbrand.com
-          </span>
+        <div className="flex h-[38px] items-center justify-between gap-2 border-b border-line bg-subtle px-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex shrink-0 gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-line" />
+              <span className="h-2.5 w-2.5 rounded-full bg-line" />
+              <span className="h-2.5 w-2.5 rounded-full bg-line" />
+            </span>
+            <span className="ml-1 truncate rounded-[6px] bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-2">
+              {domainLabel}
+            </span>
+          </div>
+          {typeof readinessScore === "number" && (
+            <div className="flex shrink-0 items-baseline gap-0.5 font-mono leading-none">
+              <span className="text-[22px] font-bold tabular-nums text-accent">
+                {reducedMotion ? readinessScore : animatedScore}
+              </span>
+              <span className="text-[11px] text-muted">/100</span>
+            </div>
+          )}
         </div>
 
-        <div ref={contentRef} className="absolute inset-x-0 bottom-0 top-[34px]">
+        <div ref={contentRef} className="absolute inset-x-0 bottom-0 top-[38px]">
           {/* What people see */}
           <div className={GRID} data-xray="page">
-            {REGIONS.map((region, i) => (
+            {activeRegions.map((region, i) => (
               <div
                 key={region.id}
                 ref={(el) => {
                   regionRefs.current[i] = el;
                 }}
+                className="min-w-0 overflow-hidden"
                 style={{ gridRow: region.rows }}
               >
                 {region.human}
@@ -246,10 +401,10 @@ export function XRayHero() {
           {/* What AI crawlers see, revealed through the lens */}
           <div
             data-xray="crawler"
-            className={`absolute inset-0 ${GRID} bg-[#121511] font-mono`}
+            className={`absolute inset-0 ${GRID} bg-[#0A0C0A] font-mono`}
             style={{ WebkitMaskImage: crawlerMask, maskImage: crawlerMask }}
           >
-            {REGIONS.map((region) => {
+            {activeRegions.map((region) => {
               const color = TONE[region.crawler.tone];
               return (
                 <div
@@ -271,6 +426,15 @@ export function XRayHero() {
               );
             })}
           </div>
+          {/* Loading scan-beam sweep */}
+          {loading && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0A0C0A]/80 backdrop-blur-[1px]">
+              <div className="h-0.5 w-3/4 animate-pulse rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
+              <span className="mt-3 font-mono text-[12px] text-accent">
+                {LOADING_STATUSES[statusIdx]}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Lens rim */}
@@ -303,7 +467,7 @@ export function XRayHero() {
 
       {/* The same findings as text, for screen readers */}
       <ul className="sr-only">
-        {REGIONS.map((r) => (
+        {activeRegions.map((r) => (
           <li key={r.id}>{r.crawler.label}</li>
         ))}
       </ul>

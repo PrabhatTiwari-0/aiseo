@@ -43,7 +43,7 @@ class EngineSummary(BaseModel):
     engine: EngineName
     mode: ProviderMode
     model_used: str
-    visibility_score: int = Field(ge=0, le=100)
+    visibility_score: int | None = Field(default=None, ge=0, le=100)
     mention_rate_pct: float
     avg_rank: float | None = None
     prompt_count: int = 0
@@ -72,7 +72,7 @@ class VisibilityResult(BaseModel):
     model_used: str
     engines_used: list[EngineName] = Field(default_factory=list)
     engine_breakdown: list[EngineSummary] = Field(default_factory=list)
-    visibility_score: int = Field(ge=0, le=100)
+    visibility_score: int | None = Field(default=None, ge=0, le=100)
     mention_rate_pct: float
     avg_rank: float | None = None
     competitor_shares: list[CompetitorShare] = Field(default_factory=list)

@@ -1,242 +1,287 @@
 "use client";
 
 import {
-  Box,
+  Check,
+  ChevronDown,
   Command,
-  Compass,
   Download,
-  FileCode2,
   FileText,
-  Layers,
   Moon,
-  Network,
-  PanelLeft,
   Plus,
-  Send,
+  Share2,
   Sun,
-  Table2,
-  TrendingUp,
 } from "lucide-react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 
-import { EXAMPLE_SCAN_ID } from "@/lib/api";
+import { StatusPill } from "@/components/hud/ui/StatusPill";
+import { pushToast } from "@/components/hud/ui/Toast";
+import {
+  authHeaders,
+  downloadScanReport,
+  EXAMPLE_SCAN_ID,
+  fetchSandbox,
+  fetchScanWithGraph,
+} from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 
-const NAV_ITEMS: Array<{ id: ActiveWorkspace; label: string; icon: typeof Network }> = [
-  { id: "overview", label: "Overview", icon: Compass },
-  { id: "constellation", label: "AI Answers", icon: Network },
-  { id: "xray", label: "Site Audit", icon: Layers },
-  { id: "fixes", label: "Action Plan", icon: FileCode2 },
-  { id: "outreach", label: "Outreach", icon: Send },
-  { id: "trends", label: "Trends", icon: TrendingUp },
-];
+const TAB_TITLES: Record<ActiveWorkspace, string> = {
+  overview: "Overview",
+  constellation: "AI answers",
+  xray: "Site audit",
+  fixes: "Action plan",
+  outreach: "Outreach",
+  trends: "Trends",
+};
+
+function shortDate(iso: string) {
+  try {
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(iso));
+  } catch {
+    return iso.slice(5, 10);
+  }
+}
 
 export function TopBar() {
   const theme = useAiseoStore((s) => s.theme);
   const setTheme = useAiseoStore((s) => s.setTheme);
-  const health = useAiseoStore((s) => s.health);
   const report = useAiseoStore((s) => s.report);
+  const history = useAiseoStore((s) => s.history);
   const activeWorkspace = useAiseoStore((s) => s.activeWorkspace);
-  const renderDimension = useAiseoStore((s) => s.renderDimension);
-  const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
-  const setRenderDimension = useAiseoStore((s) => s.setRenderDimension);
+  const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setCommandOpen = useAiseoStore((s) => s.setCommandOpen);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
-  const setMobileSidebarOpen = useAiseoStore((s) => s.setMobileSidebarOpen);
   const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
   const isScanning = useAiseoStore((s) => s.isScanning);
   const scanTarget = useAiseoStore((s) => s.scanTarget);
-  const scanError = useAiseoStore((s) => s.scanError);
-  const closeLiveScan = useAiseoStore((s) => s.closeLiveScan);
 
-  // While the live scan view is open it covers the tabs' content, so the bar describes the
-  // scan instead of the previously loaded report.
-  const showingLiveScan = liveScanOpen && Boolean(scanTarget);
-  const has3DView =
-    !showingLiveScan && (activeWorkspace === "constellation" || activeWorkspace === "xray");
+  const [dateMenuOpen, setDateMenuOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [sharedCopied, setSharedCopied] = useState(false);
 
-  const openTab = (id: ActiveWorkspace) => {
-    if (showingLiveScan) {
-      if (isScanning) return;
-      closeLiveScan();
+  const domain = useMemo(() => {
+    if (!report?.url) return report?.brand_name ?? "Workspace";
+    try {
+      return new URL(report.url).hostname.replace(/^www\./i, "");
+    } catch {
+      return report.brand_name;
     }
-    setActiveWorkspace(id);
+  }, [report]);
+
+  const brandScans = useMemo(() => {
+    if (!report) return [];
+    return history.filter((h) => h.brand_name.toLowerCase() === report.brand_name.toLowerCase());
+  }, [history, report]);
+
+  const handleShareScorecard = async () => {
+    if (!report || report.id === EXAMPLE_SCAN_ID) return;
+    const res = await fetch(`/api/scans/${encodeURIComponent(report.id)}/share`, {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      pushToast("Could not create scorecard link", { tone: "error" });
+      return;
+    }
+    const url = `${window.location.origin}/r/${encodeURIComponent(report.id)}`;
+    await navigator.clipboard.writeText(url);
+    setSharedCopied(true);
+    pushToast("Scorecard link copied", { tone: "success" });
+    setTimeout(() => setSharedCopied(false), 1800);
   };
-  const hasLiveKey = Boolean(
-    health?.gemini_configured || health?.perplexity_configured || health?.openai_configured,
-  );
+
+  const handleExport = async (format: "pdf" | "md") => {
+    if (!report) return;
+    setExportOpen(false);
+    try {
+      await downloadScanReport(report.id, format);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Export failed", { tone: "error" });
+    }
+  };
+
+  const selectScan = async (id: string) => {
+    const data = id === EXAMPLE_SCAN_ID ? await fetchSandbox() : await fetchScanWithGraph(id);
+    setReportAndGraph(data.report, data.graph);
+    setDateMenuOpen(false);
+  };
+
+  const showingLiveScan = liveScanOpen && Boolean(scanTarget);
+  const pageLabel = showingLiveScan ? "Live scan" : TAB_TITLES[activeWorkspace];
+  const latestScanId = brandScans[0]?.id;
+  const hasPagePrimary = showingLiveScan || activeWorkspace === "fixes";
 
   return (
-    <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur-md sm:px-4">
-      <div className="flex items-center gap-2.5">
-        {has3DView && (
-          <button
-            type="button"
-            onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open workspace sidebar"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-line bg-canvas text-ink-2 hover:text-ink lg:hidden"
-          >
-            <PanelLeft className="h-4 w-4" />
-          </button>
-        )}
-
-        <Link href="/" className="flex items-center gap-2 focus-visible:outline-none">
-          <div className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-canvas font-mono text-xs font-semibold text-accent">
-            A
-          </div>
-          <span className="text-[14px] font-semibold tracking-tight text-ink">AISEO</span>
-        </Link>
-
-        <span className="hidden text-line sm:inline">/</span>
-
-        {showingLiveScan && scanTarget ? (
-          <div className="hidden items-center gap-2 text-xs sm:flex" role="status">
-            <span className="max-w-[14rem] truncate font-medium text-ink">{scanTarget.brandName}</span>
-            {isScanning ? (
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-accent">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
-                SCANNING
-              </span>
-            ) : scanError ? (
-              <span className="rounded-[6px] border border-error/30 bg-error/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-error">
-                FAILED
-              </span>
-            ) : (
-              <span className="rounded-[6px] border border-success/30 bg-success/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-success">
-                COMPLETE
-              </span>
-            )}
-          </div>
-        ) : report ? (
-          <div className="hidden items-center gap-2 text-xs xl:flex">
-            <span className="font-medium text-ink">{report.brand_name}</span>
-            {report.id === EXAMPLE_SCAN_ID ? (
-              <span
-                className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2"
-                title="Sample data for a fictional brand"
-              >
-                EXAMPLE REPORT
-              </span>
-            ) : report.visibility.mode === "demo" ? (
-              <span
-                className="rounded-[6px] border border-warning/40 bg-warning/10 px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-warning"
-                title="AI answers in this report came from the demo engine, not real AI search"
-              >
-                SIMULATED
-              </span>
-            ) : (
-              <span className="rounded-[6px] border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-ink-2">
-                GROUNDED
-              </span>
-            )}
-          </div>
-        ) : null}
-
-        <nav
-          className="flex items-center gap-0.5 rounded-[8px] border border-line bg-subtle p-0.5"
-          aria-label="Workspace tabs"
-        >
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = !showingLiveScan && activeWorkspace === id;
-            const locked = showingLiveScan && isScanning;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => openTab(id)}
-                disabled={locked}
-                aria-current={active ? "page" : undefined}
-                aria-label={label}
-                title={locked ? "Available when the scan finishes" : label}
-                className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
-                  active
-                    ? "bg-surface text-ink shadow-quiet"
-                    : "text-ink-2 hover:text-ink disabled:hover:text-ink-2"
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 ${active ? "text-accent" : ""}`} />
-                <span className="hidden md:inline">{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <div className="hidden items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2 py-1 text-[11px] text-ink-2 2xl:flex">
-          <span className={`h-1.5 w-1.5 rounded-full ${hasLiveKey ? "bg-success" : "bg-warning"}`} />
-          <span className="font-mono text-[11px]">{hasLiveKey ? "API READY" : "DEMO / BYOK"}</span>
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface/95 px-4 backdrop-blur-md">
+      {/* Left: breadcrumb, scan date selector, simulated/example badge */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-1.5 text-body-sm">
+          <span className="truncate font-medium text-ink">
+            {showingLiveScan && scanTarget ? scanTarget.brandName : domain}
+          </span>
+          <span className="text-line">/</span>
+          <span className="truncate text-ink-2">{pageLabel}</span>
         </div>
 
+        {!showingLiveScan && report && (
+          <div className="relative hidden sm:block">
+            <button
+              type="button"
+              onClick={() => setDateMenuOpen((v) => !v)}
+              className="inline-flex h-8 items-center gap-1 rounded-control border border-line bg-canvas px-2.5 text-body-sm text-ink-2 hover:text-ink"
+            >
+              <span className="tabular-nums">
+                {shortDate(report.created_at)}
+                {latestScanId === report.id ? " · latest" : ""}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
+            </button>
+            {dateMenuOpen && brandScans.length > 0 && (
+              <div
+                onMouseLeave={() => setDateMenuOpen(false)}
+                className="absolute left-0 top-9 z-40 w-52 rounded-btn border border-line bg-surface p-1 shadow-quiet-lg"
+              >
+                {brandScans.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => void selectScan(s.id)}
+                    className={`flex min-h-[32px] w-full items-center justify-between rounded-control px-2.5 py-1 text-left text-body-sm hover:bg-neutral-subtle ${
+                      s.id === report.id ? "bg-neutral-subtle font-medium text-ink" : "text-ink-2"
+                    }`}
+                  >
+                    <span>
+                      {shortDate(s.created_at)}
+                      {idx === 0 ? " · latest" : ""}
+                    </span>
+                    <span className="font-mono text-caption tabular-nums text-muted">
+                      {s.overall_score}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!showingLiveScan && report && report.id === EXAMPLE_SCAN_ID && (
+          <div className="hidden items-center gap-2 lg:flex">
+            <StatusPill
+              tone="simulated"
+              title="Sample data for a fictional brand, to show what a finished audit looks like."
+            >
+              Example report
+            </StatusPill>
+            <button
+              type="button"
+              onClick={() => setScanModalOpen(true)}
+              className="inline-flex min-h-[32px] items-center px-1.5 text-body-sm font-medium text-accent-ink hover:underline"
+            >
+              Run your own
+            </button>
+          </div>
+        )}
+
+        {!showingLiveScan && report && report.id !== EXAMPLE_SCAN_ID && report.visibility.mode === "demo" && (
+          <div className="hidden lg:flex">
+            <StatusPill
+              tone="simulated"
+              title="AI answers in this scan came from the demo engine because no API key was configured."
+            >
+              Simulated
+            </StatusPill>
+          </div>
+        )}
+      </div>
+
+      {/* Right: theme, Command+K, Export menu, primary New scan CTA */}
+      <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-line bg-canvas text-ink-2 transition-colors hover:text-ink"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-canvas text-ink-2 transition-colors hover:text-ink"
           aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
           title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
         >
-          {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          {theme === "light" ? <Moon className="h-3.5 w-3.5" aria-hidden /> : <Sun className="h-3.5 w-3.5" aria-hidden />}
         </button>
-
-        {has3DView && (
-          <button
-            type="button"
-            onClick={() => setRenderDimension(renderDimension === "3d" ? "2d" : "3d")}
-            className="flex h-8 items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
-            title="Toggle 3D WebGL / 2D Accessible View"
-          >
-            {renderDimension === "3d" ? (
-              <>
-                <Table2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">2D</span>
-              </>
-            ) : (
-              <>
-                <Box className="h-3.5 w-3.5 text-accent" />
-                <span className="hidden sm:inline">3D</span>
-              </>
-            )}
-          </button>
-        )}
 
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
-          className="hidden h-8 items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2.5 text-xs text-ink-2 transition-colors hover:text-ink sm:flex"
+          className="hidden h-8 items-center gap-1.5 rounded-control border border-line bg-canvas px-2.5 text-body-sm text-ink-2 transition-colors hover:text-ink sm:inline-flex"
           aria-label="Open command bar"
         >
-          <Command className="h-3.5 w-3.5" />
-          <span className="font-mono text-[11px]">⌘K</span>
+          <Command className="h-3.5 w-3.5" aria-hidden />
+          <span className="font-mono text-caption">⌘K</span>
         </button>
 
         {report && !isScanning && (
-          <>
-            <a
-              href={`/api/scans/${encodeURIComponent(report.id)}/report.pdf`}
-              download
-              className="hidden h-8 items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink sm:flex"
+          <div className="relative hidden sm:block">
+            <button
+              type="button"
+              onClick={() => setExportOpen((v) => !v)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-canvas px-2.5 text-body-sm font-medium text-ink-2 transition-colors hover:text-ink"
             >
-              <FileText className="h-3.5 w-3.5 text-accent" />
-              <span>PDF</span>
-            </a>
-            <a
-              href={`/api/scans/${encodeURIComponent(report.id)}/report.md`}
-              download
-              className="hidden h-8 items-center gap-1.5 rounded-[6px] border border-line bg-canvas px-2.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink lg:flex"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>.md</span>
-            </a>
-          </>
+              <Download className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
+              <span>{sharedCopied ? "Copied" : "Export"}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
+            </button>
+            {exportOpen && (
+              <div
+                onMouseLeave={() => setExportOpen(false)}
+                className="absolute right-0 top-9 z-40 w-44 rounded-btn border border-line bg-surface p-1 shadow-quiet-lg"
+              >
+                <button
+                  type="button"
+                  onClick={() => void handleExport("pdf")}
+                  className="flex min-h-[32px] w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-body-sm text-ink hover:bg-neutral-subtle"
+                >
+                  <FileText className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
+                  <span>Download PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("md")}
+                  className="flex min-h-[32px] w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-body-sm text-ink hover:bg-neutral-subtle"
+                >
+                  <Download className="h-3.5 w-3.5 text-muted" aria-hidden />
+                  <span>Download .md</span>
+                </button>
+                {report.id !== EXAMPLE_SCAN_ID && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleShareScorecard();
+                      setExportOpen(false);
+                    }}
+                    className="flex min-h-[32px] w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-body-sm text-ink hover:bg-neutral-subtle"
+                  >
+                    {sharedCopied ? (
+                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
+                    )}
+                    <span>{sharedCopied ? "Link copied" : "Share link"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         <button
           type="button"
           onClick={() => setScanModalOpen(true)}
-          className="flex h-8 items-center gap-1.5 rounded-[8px] bg-accent px-3 text-xs font-medium text-accent-fg shadow-quiet transition-colors duration-150 hover:bg-accent-hover"
+          aria-label="New scan"
+          title="New scan"
+          className={`inline-flex h-8 items-center gap-1.5 rounded-btn px-3 text-body-sm font-medium transition-colors ${
+            hasPagePrimary
+              ? "border border-line bg-canvas text-ink hover:bg-neutral-subtle"
+              : "bg-accent-solid text-white hover:bg-accent-hover dark:text-accent-fg"
+          }`}
         >
-          <Plus className="h-3.5 w-3.5" />
-          <span>New Scan</span>
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          <span className="hidden sm:inline">New scan</span>
         </button>
       </div>
     </header>

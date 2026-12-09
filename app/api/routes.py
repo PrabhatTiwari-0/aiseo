@@ -2,34 +2,78 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import time
+import uuid
+from datetime import UTC, datetime
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.responses import PlainTextResponse, StreamingResponse
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
-from app.api.dependencies import get_app_settings, get_scan_repository, get_scan_service
+from pydantic import BaseModel, Field
+
+from app.api.dependencies import (
+    get_app_settings,
+    get_optional_user,
+    get_scan_repository,
+    get_scan_service,
+    require_current_user,
+)
+from app.core.auth import (
+    create_access_token,
+    create_reset_token,
+    decode_reset_token_unverified_sub,
+    hash_password,
+    verify_password,
+    verify_reset_token_fingerprint,
+)
 from app.core.config import Settings
+from app.core.entitlements import (
+    PLAN_LIMITS,
+    EntitlementError,
+    get_entitlements,
+    validate_scan_request,
+)
 from app.models import (
     ActionCategory,
     ActionDoneUpdate,
     ActionPlan,
+    AuthResponse,
     BrandTrendPoint,
+    ChangePasswordRequest,
     FollowupProbeRequest,
+    ForgotPasswordRequest,
     GraphPayload,
+    LoginRequest,
     OutreachCreateRequest,
     OutreachTarget,
     OutreachUpdateRequest,
+    PlanUpgradeRequest,
+    QuickAuditBot,
+    QuickAuditIssue,
+    QuickAuditRequest,
+    QuickAuditResponse,
+    RegisterRequest,
+    ResetPasswordRequest,
     ScanReport,
     ScanRequest,
     ScanSummary,
+    UserProfile,
     VerifyRequest,
     VerifyResponse,
 )
 from app.repositories import ScanRepository
+from app.services.auditor import audit_website, validate_public_url
 from app.services.generators import render_markdown_report
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
+from app.services.mailer import send_password_reset_email
 from app.services.pdf_exporter import render_pdf_report
 from app.services.scan_service import SandboxReadOnlyError, ScanService
+from app.services.visibility import build_default_prompts
 
 router = APIRouter(prefix="/api", tags=["aiseo"])
 
@@ -56,14 +100,446 @@ async def get_demo_sandbox() -> dict[str, object]:
     return {"report": report.model_dump(), "graph": graph.model_dump()}
 
 
+def _to_user_profile(row: dict[str, str], repo: ScanRepository) -> UserProfile:
+    tier = row.get("plan_tier", "free")
+    ent = get_entitlements(tier)
+    used = repo.get_monthly_usage(row["id"]) if hasattr(repo, "get_monthly_usage") else 0
+    return UserProfile(
+        id=row["id"],
+        email=row["email"],
+        name=row["name"],
+        plan_tier=ent.tier,
+        scans_used_this_month=used,
+        monthly_scan_quota=ent.monthly_scan_quota,
+        created_at=row["created_at"],
+    )
+
+
+_ANON_IP_USAGE: dict[tuple[str, str], int] = {}
+_QUICK_AUDIT_CACHE: dict[str, tuple[float, QuickAuditResponse]] = {}
+_QUICK_AUDIT_WINDOW_HITS: dict[str, list[float]] = {}
+_QUICK_AUDIT_DAILY_HITS: dict[tuple[str, str], int] = {}
+_QUICK_CACHE_TTL_SEC = 15 * 60
+
+
+def _normalize_quick_url(raw_url: str) -> tuple[str, str]:
+    cleaned = raw_url.strip()
+    if not cleaned or " " in cleaned:
+        raise HTTPException(status_code=400, detail="not_a_url")
+    if "://" not in cleaned:
+        cleaned = f"https://{cleaned}"
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or "").strip()
+    if not host or ("." not in host and host != "localhost"):
+        raise HTTPException(status_code=400, detail="not_a_url")
+    origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+    return cleaned, origin
+
+
+def _check_quick_audit_rate_limit(ip: str, now_ts: float) -> None:
+    cutoff_10m = now_ts - 600
+    hits = [t for t in _QUICK_AUDIT_WINDOW_HITS.get(ip, []) if t > cutoff_10m]
+    if len(hits) >= 5:
+        retry_after = max(1, int(hits[0] + 600 - now_ts))
+        raise HTTPException(
+            status_code=429,
+            detail={"message": "Rate limit exceeded (5 checks per 10 minutes).", "retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
+    day_key = (ip, datetime.fromtimestamp(now_ts, UTC).strftime("%Y-%m-%d"))
+    daily_used = _QUICK_AUDIT_DAILY_HITS.get(day_key, 0)
+    if daily_used >= 30:
+        raise HTTPException(
+            status_code=429,
+            detail={"message": "Daily limit reached (30 free checks per day).", "retry_after": 3600},
+            headers={"Retry-After": "3600"},
+        )
+    hits.append(now_ts)
+    _QUICK_AUDIT_WINDOW_HITS[ip] = hits
+    _QUICK_AUDIT_DAILY_HITS[day_key] = daily_used + 1
+
+
+@router.post("/audit/quick", response_model=QuickAuditResponse)
+async def quick_audit(
+    payload: QuickAuditRequest,
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> QuickAuditResponse:
+    """Run a fast, deterministic readiness-only audit (no AI calls, not saved to DB)."""
+    normalized_url, origin = _normalize_quick_url(payload.url)
+    try:
+        validate_public_url(normalized_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    now_ts = time.time()
+    ip = request.client.host if request.client else "unknown"
+    _check_quick_audit_rate_limit(ip, now_ts)
+
+    cached = _QUICK_AUDIT_CACHE.get(origin)
+    if cached and (now_ts - cached[0]) < _QUICK_CACHE_TTL_SEC:
+        return cached[1]
+
+    audit = await audit_website(normalized_url, timeout_seconds=min(settings.http_timeout_seconds, 8.0), check_js_diff=False)
+    if audit.render_check.fetch_error:
+        raise HTTPException(status_code=502, detail=audit.render_check.fetch_error)
+
+    loss_by_cat = {c.category: max(0, c.max_points - c.earned) for c in audit.score_breakdown}
+    issues: list[QuickAuditIssue] = []
+    for f in sorted(
+        (x for x in audit.findings if x.severity in {"critical", "warning"}),
+        key=lambda x: (0 if x.severity == "critical" else 1, -loss_by_cat.get(x.category, 0)),
+    ):
+        issues.append(
+            QuickAuditIssue(
+                code=f.category,
+                label=f.title,
+                severity="bad" if f.severity == "critical" else "warn",
+                points_lost=loss_by_cat.get(f.category, 0),
+            )
+        )
+        if len(issues) >= 3:
+            break
+
+    h1 = audit.extracted_context.headings[0] if audit.extracted_context.headings else ""
+    resp = QuickAuditResponse(
+        url=normalized_url,
+        final_url=audit.render_check.final_url,
+        readiness_score=audit.readiness_score,
+        score_breakdown=audit.score_breakdown,
+        bots=[QuickAuditBot(name=b.bot_name, allowed=(b.status != "blocked")) for b in audit.crawler_statuses],
+        has_llms_txt=audit.llms_txt.exists,
+        jsonld_types=audit.schema_check.found_types,
+        price_visible_in_html=audit.answer_first.has_pricing_signals,
+        title=audit.extracted_context.title,
+        h1=h1,
+        top_issues=issues,
+    )
+    _QUICK_AUDIT_CACHE[origin] = (now_ts, resp)
+    return resp
+
+
+def _check_anon_ip_rate_limit(request: Request, settings: Settings) -> None:
+    if not settings.enforce_entitlements:
+        return
+    ip = request.client.host if request.client else "unknown"
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    key = (ip, day)
+    used = _ANON_IP_USAGE.get(key, 0)
+    if used >= settings.anon_daily_scan_limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Daily anonymous scan limit reached. Sign in to continue.",
+        )
+    _ANON_IP_USAGE[key] = used + 1
+
+
+def _enforce_scan_entitlements(
+    payload: ScanRequest,
+    user: dict[str, str] | None,
+    settings: Settings,
+    repo: ScanRepository,
+    request: Request | None = None,
+) -> None:
+    if user is None and not settings.enforce_entitlements:
+        return
+    if user is None and request is not None:
+        _check_anon_ip_rate_limit(request, settings)
+    tier = user.get("plan_tier", "free") if user else "free"
+    used_scans = repo.get_monthly_usage(user["id"]) if (user and hasattr(repo, "get_monthly_usage")) else 0
+    used_probes = repo.get_monthly_probes(user["id"]) if (user and hasattr(repo, "get_monthly_probes")) else 0
+    has_byok = bool(
+        (payload.gemini_api_key and payload.gemini_api_key.strip())
+        or (payload.perplexity_api_key and payload.perplexity_api_key.strip())
+        or (payload.openai_api_key and payload.openai_api_key.strip())
+    )
+    prompt_count = len(payload.prompts) if payload.prompts else 3
+    validate_scan_request(
+        tier=tier,
+        engines=list(payload.engines),
+        prompt_count=prompt_count,
+        run_js_diff=payload.check_js_diff,
+        scans_used_this_month=used_scans,
+        probes_used_this_month=used_probes,
+        has_byok=has_byok,
+    )
+
+
+@router.post("/auth/register", response_model=AuthResponse, status_code=201)
+async def register_user(
+    payload: RegisterRequest,
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> AuthResponse:
+    """Register a new user account on the free tier."""
+    if not hasattr(repo, "get_user_by_email") or not hasattr(repo, "create_user"):
+        raise HTTPException(status_code=501, detail="User persistence not supported by active repository.")
+    if repo.get_user_by_email(payload.email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    row = repo.create_user(
+        user_id=user_id,
+        email=payload.email,
+        name=payload.name or payload.email.split("@", 1)[0],
+        password_hash=hash_password(payload.password),
+    )
+    token = create_access_token(
+        row["id"],
+        row["email"],
+        row["plan_tier"],
+        settings.auth_secret,
+        token_version=int(row.get("token_version", 1) or 1),
+    )
+    return AuthResponse(access_token=token, user=_to_user_profile(row, repo))
+
+
+@router.post("/auth/login", response_model=AuthResponse)
+async def login_user(
+    payload: LoginRequest,
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> AuthResponse:
+    """Authenticate an existing user and return a bearer token."""
+    if not hasattr(repo, "get_user_by_email"):
+        raise HTTPException(status_code=501, detail="User persistence not supported by active repository.")
+    row = repo.get_user_by_email(payload.email)
+    if not row or not verify_password(payload.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    token = create_access_token(
+        row["id"],
+        row["email"],
+        row["plan_tier"],
+        settings.auth_secret,
+        token_version=int(row.get("token_version", 1) or 1),
+    )
+    return AuthResponse(access_token=token, user=_to_user_profile(row, repo))
+
+
+@router.get("/auth/me", response_model=UserProfile)
+async def get_me(
+    user: dict[str, str] = Depends(require_current_user),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> UserProfile:
+    """Return the currently authenticated user's profile and quota usage."""
+    return _to_user_profile(user, repo)
+
+
+@router.post("/auth/forgot-password")
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> dict[str, object]:
+    """Issue a short-lived password reset token without leaking whether the email exists."""
+    token: str | None = None
+    if hasattr(repo, "get_user_by_email"):
+        row = repo.get_user_by_email(payload.email)
+        if row:
+            issued = create_reset_token(row["id"], row["password_hash"], settings.auth_secret)
+            reset_link = f"{settings.app_base_url.rstrip('/')}/forgot-password?token={issued}"
+            await send_password_reset_email(row["email"], reset_link, settings)
+            if settings.environment == "dev":
+                token = issued
+    return {
+        "ok": True,
+        "message": "If an account exists for that email, reset instructions are ready.",
+        "reset_token": token,
+    }
+
+
+@router.post("/auth/change-password", response_model=AuthResponse)
+async def change_password(
+    payload: ChangePasswordRequest,
+    user: dict[str, str] = Depends(require_current_user),
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> AuthResponse:
+    """Change password for the authenticated user, revoke old tokens, and return a fresh session."""
+    if not hasattr(repo, "update_user_password"):
+        raise HTTPException(status_code=501, detail="Password updates not supported by active repository.")
+    if not verify_password(payload.current_password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Current password is incorrect.")
+    updated = repo.update_user_password(user["id"], hash_password(payload.new_password))
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found.")
+    token = create_access_token(
+        updated["id"],
+        updated["email"],
+        updated["plan_tier"],
+        settings.auth_secret,
+        token_version=int(updated.get("token_version", 1) or 1),
+    )
+    return AuthResponse(access_token=token, user=_to_user_profile(updated, repo))
+
+
+@router.post("/auth/reset-password")
+async def reset_password(
+    payload: ResetPasswordRequest,
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> dict[str, object]:
+    """Reset a user's password using a valid single-use reset token."""
+    if not hasattr(repo, "get_user_by_id") or not hasattr(repo, "update_user_password"):
+        raise HTTPException(status_code=501, detail="Password updates not supported by active repository.")
+    claims = decode_reset_token_unverified_sub(payload.token, settings.auth_secret)
+    if not claims:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
+    user = repo.get_user_by_id(str(claims["sub"]))
+    if not user or not verify_reset_token_fingerprint(claims, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Reset token has already been used or expired.")
+    repo.update_user_password(user["id"], hash_password(payload.new_password))
+    return {"ok": True, "message": "Password updated. Sign in with your new password."}
+
+
+@router.get("/billing/plans")
+async def list_billing_plans() -> dict[str, object]:
+    """Return available subscription tiers and their feature limits."""
+    return {
+        "plans": [
+            {
+                "tier": ent.tier,
+                "monthly_price_usd": ent.monthly_price_usd,
+                "annual_price_usd": ent.annual_price_usd,
+                "max_brands": ent.max_brands,
+                "max_prompts_per_scan": ent.max_prompts_per_scan,
+                "monthly_scan_quota": ent.monthly_scan_quota,
+                "monthly_probe_quota": ent.monthly_probe_quota,
+                "allowed_engines": list(ent.allowed_engines),
+                "allow_js_diff": ent.allow_js_diff,
+                "allow_pdf_export": ent.allow_pdf_export,
+                "allow_outreach": ent.allow_outreach,
+                "allow_byok": ent.allow_byok,
+            }
+            for ent in PLAN_LIMITS.values()
+        ]
+    }
+
+
+@router.post("/billing/upgrade", response_model=UserProfile)
+async def upgrade_plan(
+    payload: PlanUpgradeRequest,
+    user: dict[str, str] = Depends(require_current_user),
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> UserProfile:
+    """Upgrade or switch the authenticated user's subscription tier (dev environment only)."""
+    if settings.environment != "dev":
+        raise HTTPException(
+            status_code=403,
+            detail="Direct tier upgrades are disabled in production; use Stripe Checkout.",
+        )
+    if not hasattr(repo, "update_user_plan"):
+        raise HTTPException(status_code=501, detail="Plan updates not supported by active repository.")
+    updated = repo.update_user_plan(user["id"], payload.plan_tier)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found.")
+    return _to_user_profile(updated, repo)
+
+
+@router.post("/billing/checkout")
+async def create_stripe_checkout(
+    payload: PlanUpgradeRequest,
+    request: Request,
+    user: dict[str, str] = Depends(require_current_user),
+    settings: Settings = Depends(get_app_settings),
+) -> dict[str, str]:
+    """Create a Stripe Checkout Session for a paid tier when Stripe is configured."""
+    if not settings.stripe_secret_key.strip():
+        raise HTTPException(
+            status_code=501,
+            detail="Stripe is not configured; use /api/billing/upgrade in local/dev mode.",
+        )
+    ent = get_entitlements(payload.plan_tier)
+    unit_amount = (ent.annual_price_usd * 12 if payload.annual else ent.monthly_price_usd) * 100
+    if unit_amount <= 0:
+        raise HTTPException(status_code=400, detail="Free tier does not require checkout.")
+
+    origin = str(request.base_url).rstrip("/")
+    form = {
+        "mode": "subscription",
+        "success_url": f"{origin}/workspace?checkout=success",
+        "cancel_url": f"{origin}/workspace?checkout=cancelled",
+        "customer_email": user["email"],
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": str(unit_amount),
+        "line_items[0][price_data][recurring][interval]": "year" if payload.annual else "month",
+        "line_items[0][price_data][product_data][name]": f"OpticGEO {ent.tier.title()}",
+        "line_items[0][quantity]": "1",
+        "metadata[user_id]": user["id"],
+        "metadata[plan_tier]": ent.tier,
+    }
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            "https://api.stripe.com/v1/checkout/sessions",
+            data=form,
+            auth=(settings.stripe_secret_key.strip(), ""),
+        )
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Stripe checkout creation failed.")
+    return {"checkout_url": resp.json()["url"]}
+
+
+@router.post("/billing/webhook")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> dict[str, bool]:
+    """Verify Stripe webhook signature and apply subscription tier updates."""
+    secret = settings.stripe_webhook_secret.strip()
+    if not secret:
+        raise HTTPException(status_code=501, detail="Stripe webhook secret not configured.")
+    body = await request.body()
+    if not stripe_signature:
+        raise HTTPException(status_code=400, detail="Missing Stripe-Signature header.")
+
+    parts = dict(item.split("=", 1) for item in stripe_signature.split(",") if "=" in item)
+    timestamp = parts.get("t", "")
+    sig_v1 = parts.get("v1", "")
+    signed_payload = f"{timestamp}.".encode("utf-8") + body
+    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    if not sig_v1 or not hmac.compare_digest(expected, sig_v1):
+        raise HTTPException(status_code=400, detail="Invalid Stripe signature.")
+
+    event = json.loads(body.decode("utf-8"))
+    if event.get("type") == "checkout.session.completed":
+        meta = event.get("data", {}).get("object", {}).get("metadata", {})
+        uid = meta.get("user_id")
+        tier = meta.get("plan_tier")
+        if uid and tier in PLAN_LIMITS and hasattr(repo, "update_user_plan"):
+            repo.update_user_plan(str(uid), str(tier))
+    return {"received": True}
+
+
 @router.post("/scan", response_model=ScanReport)
 async def run_scan(
     payload: ScanRequest,
+    request: Request,
     service: ScanService = Depends(get_scan_service),
-) -> ScanReport:
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> ScanReport | JSONResponse:
     """Run technical audit, multi-engine visibility probe, and GEO fix generation."""
     try:
-        return await service.execute_scan(payload)
+        _enforce_scan_entitlements(payload, user, settings, repo, request=request)
+        report = await service.execute_scan(payload)
+        if user:
+            if hasattr(repo, "assign_scan_owner"):
+                repo.assign_scan_owner(report.id, user["id"])
+            if hasattr(repo, "assign_outreach_owner"):
+                repo.assign_outreach_owner(report.id, user["id"])
+            if hasattr(repo, "increment_usage"):
+                repo.increment_usage(user["id"], probes=len(report.visibility.prompt_results))
+        return report
+    except EntitlementError as exc:
+        return JSONResponse(
+            status_code=402,
+            content={"detail": exc.reason, "required_plan": exc.required_plan},
+        )
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -73,13 +549,43 @@ async def run_scan(
 @router.post("/scan/stream")
 async def stream_scan(
     payload: ScanRequest,
+    request: Request,
     service: ScanService = Depends(get_scan_service),
+    settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> StreamingResponse:
     """Stream scan progress events over Server-Sent Events (SSE)."""
+    try:
+        _enforce_scan_entitlements(payload, user, settings, repo, request=request)
+    except EntitlementError as exc:
+        raise HTTPException(
+            status_code=402,
+            detail={"message": exc.reason, "required_plan": exc.required_plan},
+        ) from exc
 
     async def event_generator():
         try:
             async for event_name, data in service.stream_scan(payload):
+                if event_name == "scan_complete" and user:
+                    report_dict = data.get("report") if isinstance(data, dict) else None
+                    report_id = report_dict.get("id") if isinstance(report_dict, dict) else None
+                    if report_id and hasattr(repo, "assign_scan_owner"):
+                        repo.assign_scan_owner(str(report_id), user["id"])
+                    if report_id and hasattr(repo, "assign_outreach_owner"):
+                        repo.assign_outreach_owner(str(report_id), user["id"])
+                    if hasattr(repo, "increment_usage"):
+                        prompt_results = (
+                            report_dict.get("visibility", {}).get("prompt_results", [])
+                            if isinstance(report_dict, dict)
+                            else []
+                        )
+                        probes_count = (
+                            len(prompt_results)
+                            if isinstance(prompt_results, list)
+                            else (len(payload.prompts) or 3)
+                        )
+                        repo.increment_usage(user["id"], probes=probes_count)
                 yield f"event: {event_name}\ndata: {json.dumps(data)}\n\n"
         except Exception as exc:  # noqa: BLE001 — emit structured SSE error event to client
             yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
@@ -91,21 +597,56 @@ async def stream_scan(
     )
 
 
+def _require_accessible_scan(
+    scan_id: str,
+    repo: ScanRepository,
+    user: dict[str, str] | None,
+    settings: Settings,
+    *,
+    allow_sandbox: bool = True,
+    require_owner_for_delete: bool = False,
+) -> None:
+    """Enforce scan ownership across all /scans/{scan_id}/* routes, returning 404 on unauthorized access."""
+    if scan_id == "kova-sandbox":
+        if not allow_sandbox:
+            raise HTTPException(status_code=404, detail="Scan report not found.")
+        return
+    owner = repo.get_scan_owner(scan_id) if hasattr(repo, "get_scan_owner") else ""
+    if owner:
+        if not user or user["id"] != owner:
+            raise HTTPException(status_code=404, detail="Scan report not found.")
+        return
+    if require_owner_for_delete and settings.environment != "dev":
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+
+
 @router.get("/scans", response_model=list[ScanSummary])
 async def list_scans(
     limit: int = 20,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[ScanSummary]:
-    """List recent saved AISEO scans."""
-    return repo.list_recent(limit=max(1, min(limit, 100)))
+    """List recent saved AISEO scans (scoped to user; unowned dev-only when signed out)."""
+    clamped = max(1, min(limit, 100))
+    if user and hasattr(repo, "list_recent_for_user"):
+        return repo.list_recent_for_user(user["id"], limit=clamped)
+    if settings.environment == "dev":
+        if hasattr(repo, "list_recent_for_user"):
+            return repo.list_recent_for_user("", limit=clamped)
+        return repo.list_recent(limit=clamped)
+    return []
 
 
 @router.get("/scans/{scan_id}", response_model=ScanReport)
 async def get_scan(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> ScanReport:
     """Retrieve a full saved scan report by ID."""
+    _require_accessible_scan(scan_id, repo, user, settings, allow_sandbox=False)
     report = repo.get(scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
@@ -116,8 +657,11 @@ async def get_scan(
 async def get_scan_graph(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> GraphPayload:
     """Return 3D citation constellation nodes and links for a saved scan."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     if scan_id == "kova-sandbox":
         return build_citation_graph(build_kova_sandbox_report())
     report = repo.get(scan_id)
@@ -131,12 +675,18 @@ async def probe_followup_prompt(
     scan_id: str,
     payload: FollowupProbeRequest,
     service: ScanService = Depends(get_scan_service),
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> dict[str, object]:
     """Probe one additional buyer prompt against an existing scan or the sandbox."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     result = await service.probe_followup(scan_id, payload)
     if result is None:
         raise HTTPException(status_code=404, detail="Scan report not found.")
     report, graph = result
+    if user and hasattr(repo, "assign_outreach_owner"):
+        repo.assign_outreach_owner(scan_id, user["id"])
     return {"report": report.model_dump(), "graph": graph.model_dump()}
 
 
@@ -144,8 +694,12 @@ async def probe_followup_prompt(
 async def get_action_plan(
     scan_id: str,
     service: ScanService = Depends(get_scan_service),
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> ActionPlan:
     """Prioritized fixes for a scan with saved progress and live re-check results."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     plan = service.get_action_plan(scan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail="Scan report not found.")
@@ -158,8 +712,12 @@ async def mark_action_done(
     category: ActionCategory,
     payload: ActionDoneUpdate,
     service: ScanService = Depends(get_scan_service),
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> ActionPlan:
     """Mark one action as done (self-reported) or not done."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     try:
         plan = service.set_action_done(scan_id, category, payload.done)
     except SandboxReadOnlyError as exc:
@@ -174,8 +732,12 @@ async def verify_actions(
     scan_id: str,
     payload: VerifyRequest,
     service: ScanService = Depends(get_scan_service),
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> VerifyResponse:
     """Re-run the free site checks against the live site for some or all actions."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     try:
         result = await service.verify_actions(scan_id, payload.categories)
     except SandboxReadOnlyError as exc:
@@ -185,12 +747,55 @@ async def verify_actions(
     return result
 
 
+@router.get("/scans/{scan_id}/public")
+async def get_public_scorecard(
+    scan_id: str,
+    repo: ScanRepository = Depends(get_scan_repository),
+) -> dict[str, object]:
+    """Return compact scorecard data for an explicitly shared scan."""
+    if not hasattr(repo, "is_scan_public") or not repo.is_scan_public(scan_id):
+        raise HTTPException(status_code=404, detail="Scorecard not found or not public.")
+    report = repo.get(scan_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    engines: dict[str, bool] = {}
+    for p in report.visibility.prompt_results:
+        engines[p.engine] = engines.get(p.engine, False) or p.brand_mentioned
+    return {
+        "scan_id": report.id,
+        "brand_name": report.brand_name,
+        "url": report.url,
+        "overall_score": report.overall_score,
+        "readiness_score": report.technical_audit.readiness_score,
+        "visibility_score": report.visibility.visibility_score,
+        "engines": engines,
+        "created_at": report.created_at,
+    }
+
+
+@router.post("/scans/{scan_id}/share")
+async def share_scan(
+    scan_id: str,
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> dict[str, object]:
+    """Opt-in to make a scan's summary scorecard publicly shareable."""
+    _require_accessible_scan(scan_id, repo, user, settings, allow_sandbox=False)
+    if not hasattr(repo, "set_scan_public") or not repo.set_scan_public(scan_id, True):
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    return {"scan_id": scan_id, "is_public": True}
+
+
 @router.delete("/scans/{scan_id}", status_code=204)
 async def delete_scan(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> Response:
-    """Delete a saved scan report."""
+    """Delete a saved scan report (owner required; unowned scans only in dev)."""
+    _require_accessible_scan(scan_id, repo, user, settings, allow_sandbox=False, require_owner_for_delete=True)
     if not repo.delete(scan_id):
         raise HTTPException(status_code=404, detail="Scan report not found.")
     return Response(status_code=204)
@@ -200,8 +805,11 @@ async def delete_scan(
 async def download_markdown_report(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> PlainTextResponse:
     """Export a saved scan as a downloadable Markdown client gap report."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     report = build_kova_sandbox_report() if scan_id == "kova-sandbox" else repo.get(scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
@@ -218,8 +826,11 @@ async def download_markdown_report(
 async def download_pdf_report(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> Response:
     """Export a saved scan as a branded client-ready PDF Gap Report."""
+    _require_accessible_scan(scan_id, repo, user, settings)
     report = build_kova_sandbox_report() if scan_id == "kova-sandbox" else repo.get(scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
@@ -233,9 +844,17 @@ async def download_pdf_report(
 
 
 @router.get("/brands", response_model=list[str])
-async def list_tracked_brands(repo: ScanRepository = Depends(get_scan_repository)) -> list[str]:
+async def list_tracked_brands(
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> list[str]:
     """List distinct brand names with saved scan history."""
-    return repo.list_tracked_brands()
+    if user:
+        return repo.list_tracked_brands(user_id=user["id"])  # type: ignore[call-arg]
+    if settings.environment == "dev":
+        return repo.list_tracked_brands(user_id="")  # type: ignore[call-arg]
+    return []
 
 
 @router.get("/brands/{brand_name}/trends", response_model=list[BrandTrendPoint])
@@ -243,27 +862,44 @@ async def get_brand_trends(
     brand_name: str,
     limit: int = 30,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[BrandTrendPoint]:
     """Return chronological readiness and visibility score trends for a brand."""
-    return repo.list_brand_trends(brand_name=brand_name, limit=max(1, min(limit, 100)))
+    clamped = max(1, min(limit, 100))
+    if user:
+        return repo.list_brand_trends(brand_name=brand_name, limit=clamped, user_id=user["id"])  # type: ignore[call-arg]
+    if settings.environment == "dev":
+        return repo.list_brand_trends(brand_name=brand_name, limit=clamped, user_id="")  # type: ignore[call-arg]
+    return []
 
 
 @router.get("/outreach", response_model=list[OutreachTarget])
 async def list_outreach_targets(
     brand_name: str | None = None,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[OutreachTarget]:
-    """List third-party citation outreach targets (optionally filtered by brand)."""
-    return repo.list_outreach(brand_name=brand_name)
+    """List third-party citation outreach targets (scoped to user)."""
+    if user:
+        return repo.list_outreach(brand_name=brand_name, user_id=user["id"])  # type: ignore[call-arg]
+    if settings.environment == "dev":
+        return repo.list_outreach(brand_name=brand_name, user_id="")  # type: ignore[call-arg]
+    return []
 
 
 @router.post("/outreach", response_model=OutreachTarget, status_code=201)
 async def create_outreach_target(
     payload: OutreachCreateRequest,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> OutreachTarget:
     """Create or upsert a citation outreach target."""
-    return repo.create_outreach(payload)
+    if not user and settings.environment != "dev":
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return repo.create_outreach(payload, user_id=user["id"] if user else "")  # type: ignore[call-arg]
 
 
 @router.patch("/outreach/{target_id}", response_model=OutreachTarget)
@@ -271,9 +907,116 @@ async def update_outreach_target(
     target_id: str,
     payload: OutreachUpdateRequest,
     repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
 ) -> OutreachTarget:
     """Update an outreach target's pipeline status or notes."""
-    updated = repo.update_outreach(target_id, payload)
+    if not user and settings.environment != "dev":
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    uid = user["id"] if user else ""
+    updated = repo.update_outreach(target_id, payload, user_id=uid)  # type: ignore[call-arg]
     if not updated:
         raise HTTPException(status_code=404, detail="Outreach target not found.")
     return updated
+
+
+@router.delete("/outreach/{target_id}", status_code=204)
+async def delete_outreach_target(
+    target_id: str,
+    repo: ScanRepository = Depends(get_scan_repository),
+    settings: Settings = Depends(get_app_settings),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    """Delete an outreach target."""
+    if not user and settings.environment != "dev":
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    uid = user["id"] if user else ""
+    if not hasattr(repo, "delete_outreach") or not repo.delete_outreach(target_id, user_id=uid):  # type: ignore[call-arg]
+        raise HTTPException(status_code=404, detail="Outreach target not found.")
+    return Response(status_code=204)
+
+
+class PromptSuggestRequest(BaseModel):
+    """Payload for auto-discovering buyer prompts from a live site."""
+
+    url: str = Field(..., min_length=3)
+    brand_name: str = Field(..., min_length=1, max_length=120)
+    industry: str = Field(default="", max_length=120)
+    competitors: list[str] = Field(default_factory=list, max_length=8)
+
+
+@router.post("/prompts/suggest")
+async def suggest_prompts(
+    payload: PromptSuggestRequest,
+    settings: Settings = Depends(get_app_settings),
+) -> dict[str, list[str]]:
+    """Suggest buyer-intent prompts from the target site's HTML content."""
+    normalized_url, _ = _normalize_quick_url(payload.url)
+    try:
+        validate_public_url(normalized_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    audit = await audit_website(
+        normalized_url,
+        timeout_seconds=min(settings.http_timeout_seconds, 8.0),
+        check_js_diff=False,
+    )
+    prompts = build_default_prompts(
+        brand_name=payload.brand_name,
+        industry=payload.industry,
+        competitors=payload.competitors,
+        audit=audit,
+    )
+    return {"prompts": prompts}
+
+
+class ScheduleCreateRequest(BaseModel):
+    """Payload to schedule recurring daily or weekly scans."""
+
+    url: str = Field(..., min_length=3)
+    brand_name: str = Field(..., min_length=1, max_length=120)
+    cadence: str = Field(default="weekly", pattern="^(daily|weekly)$")
+
+
+@router.get("/schedules")
+async def list_schedules(
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> list[dict[str, str]]:
+    """List scheduled recurring scans."""
+    if not hasattr(repo, "list_schedules"):
+        return []
+    return repo.list_schedules(user["id"] if user else "")  # type: ignore[no-any-return]
+
+
+@router.post("/schedules", status_code=201)
+async def create_schedule(
+    payload: ScheduleCreateRequest,
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> dict[str, str]:
+    """Create a recurring daily or weekly scan schedule."""
+    if not hasattr(repo, "create_schedule"):
+        raise HTTPException(status_code=501, detail="Schedules not supported by active repository.")
+    sid = f"sch_{uuid.uuid4().hex[:10]}"
+    return repo.create_schedule(
+        schedule_id=sid,
+        user_id=user["id"] if user else "",
+        url=payload.url,
+        brand_name=payload.brand_name,
+        cadence=payload.cadence,
+    )  # type: ignore[no-any-return]
+
+
+@router.delete("/schedules/{schedule_id}", status_code=204)
+async def delete_schedule(
+    schedule_id: str,
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] | None = Depends(get_optional_user),
+) -> Response:
+    """Delete a scheduled recurring scan."""
+    if not hasattr(repo, "delete_schedule"):
+        raise HTTPException(status_code=501, detail="Schedules not supported by active repository.")
+    if not repo.delete_schedule(schedule_id, user["id"] if user else ""):
+        raise HTTPException(status_code=404, detail="Schedule not found.")
+    return Response(status_code=204)

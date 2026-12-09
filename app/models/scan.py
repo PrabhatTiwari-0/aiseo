@@ -87,5 +87,5 @@ class ScanSummary(BaseModel):
     brand_name: str
     overall_score: int
     readiness_score: int
-    visibility_score: int
+    visibility_score: int | None = None
     mode: str

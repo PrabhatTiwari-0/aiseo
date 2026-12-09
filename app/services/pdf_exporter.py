@@ -31,7 +31,7 @@ class _AISEOPdf(FPDF):
         self.set_y(-13)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(120, 125, 138)
-        self.cell(0, 8, f"AISEO GEO Visibility & Readiness Audit  |  Page {self.page_no()}", align="C")
+        self.cell(0, 8, f"OpticGEO Visibility & Readiness Audit  |  Page {self.page_no()}", align="C")
 
 
 def render_pdf_report(report: ScanReport) -> bytes:
@@ -47,7 +47,7 @@ def render_pdf_report(report: ScanReport) -> bytes:
     pdf.set_xy(14, 10)
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_text_color(244, 244, 245)
-    pdf.cell(0, 8, _latin(f"AISEO / GEO Gap Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, _latin(f"OpticGEO / GEO Gap Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(14)
     pdf.set_font("Helvetica", "", 10)
@@ -64,7 +64,7 @@ def render_pdf_report(report: ScanReport) -> bytes:
     ta = report.technical_audit
     vis = report.visibility
     kpis = [
-        ("Overall AISEO", f"{report.overall_score}/100"),
+        ("Overall OpticGEO", f"{report.overall_score}/100"),
         ("Tech Readiness", f"{ta.readiness_score}/100"),
         ("AI Visibility", f"{vis.visibility_score}/100"),
         ("Mention Rate", f"{vis.mention_rate_pct}%"),

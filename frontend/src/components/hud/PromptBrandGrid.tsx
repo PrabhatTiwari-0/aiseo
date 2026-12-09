@@ -1,16 +1,16 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { useState } from "react";
 
-import { ENGINE_LABELS } from "@/components/hud/AnswerCard";
+import { EmptyState, EngineLogo, engineDisplayName } from "@/components/hud/ui";
+import { visibilityState } from "@/lib/layers";
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { PromptProbeResult, ScanReport } from "@/types/aiseo";
 
 const MAX_BRAND_COLUMNS = 5;
-
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Rank of `brand` in this answer (1-based), or null if not mentioned. */
 function rankIn(probe: PromptProbeResult, brand: string, isTarget: boolean): number | null {
   if (isTarget) {
     if (!probe.brand_mentioned) return null;
@@ -20,154 +20,169 @@ function rankIn(probe: PromptProbeResult, brand: string, isTarget: boolean): num
   return idx >= 0 ? idx + 1 : null;
 }
 
-function heatLevel(rank: number) {
-  return rank === 1 ? 1 : rank === 2 ? 2 : 3;
-}
-
-function HeatSwatch({ level, label }: { level: 1 | 2 | 3; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className="h-3 w-3 rounded-[3px]"
-        style={{ background: `var(--heat-${level})` }}
-        aria-hidden
-      />
-      {label}
-    </span>
-  );
+function excerptFor(rawAnswer: string, brand: string): string {
+  const cleaned = rawAnswer.replace(/^\s*\[(?:GEMINI|PERPLEXITY|OPENAI)?\s*DEMO\]\s*/i, "");
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const hit = sentences.find((s) => s.toLowerCase().includes(brand.trim().toLowerCase()));
+  return (hit ?? sentences[0] ?? "").slice(0, 140);
 }
 
 export function PromptBrandGrid({ report }: { report: ScanReport }) {
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setRenderDimension = useAiseoStore((s) => s.setRenderDimension);
+  const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
+  const [hoveredCell, setHoveredCell] = useState<{
+    key: string;
+    brand: string;
+    rank: number;
+    excerpt: string;
+  } | null>(null);
 
+  const measured = visibilityState(report) === "measured";
   const probes = report.visibility.prompt_results;
-  const multiEngine = new Set(probes.map((p) => p.engine)).size > 1;
 
-  // Columns: the target brand first, then competitors by share of voice.
+  if (!measured) {
+    return (
+      <section aria-labelledby="grid-heading" className="space-y-3">
+        <h2 id="grid-heading" className="text-title-sm text-ink">
+          Who AI recommends
+        </h2>
+        <EmptyState
+          title="Visibility not measured"
+          body="Connect Gemini, Perplexity, or OpenAI to compare rankings across buyer questions."
+          ctaLabel="Connect engine"
+          onCta={() => setScanModalOpen(true, true)}
+          showEngines
+        />
+      </section>
+    );
+  }
+
+  if (probes.length === 0) return null;
+
+  const multiEngine = new Set(probes.map((p) => p.engine)).size > 1;
   const competitors = [...report.visibility.competitor_shares]
     .filter((s) => !s.is_target_brand && !same(s.name, report.brand_name))
     .sort((a, b) => b.mentions - a.mentions)
     .map((s) => s.name);
+
   const columns = [
     { name: report.brand_name, isTarget: true },
     ...competitors.slice(0, MAX_BRAND_COLUMNS - 1).map((name) => ({ name, isTarget: false })),
   ];
-  const hiddenBrands = Math.max(0, competitors.length - (MAX_BRAND_COLUMNS - 1));
 
   const openAnswers = () => {
     setRenderDimension("2d");
     setActiveWorkspace("constellation");
   };
 
-  if (probes.length === 0) return null;
-
   return (
     <section
-      className="rounded-[12px] border border-line bg-surface p-5"
+      className="rounded-card border border-line bg-surface p-5"
       aria-labelledby="grid-heading"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="grid-heading" className="text-[15px] font-semibold text-ink">
-            Who AI recommends, question by question
-          </h2>
-          <p className="mt-0.5 text-[12px] text-ink-2">
-            The rank each brand got in each answer. Stronger shading means ranked higher.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="grid-heading" className="text-title-sm text-ink">
+          Who AI recommends
+        </h2>
         <button
           type="button"
           onClick={openAnswers}
-          className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
+          className="inline-flex min-h-[32px] items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
         >
-          Read the full answers
+          <span>Read full answers</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2" aria-hidden>
-        <HeatSwatch level={1} label="Ranked #1" />
-        <HeatSwatch level={2} label="#2" />
-        <HeatSwatch level={3} label="#3 or lower" />
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-muted">—</span> not mentioned
-        </span>
-      </div>
+      {hoveredCell && (
+        <div className="mt-3 rounded-btn bg-subtle px-3 py-2 text-body-sm text-ink-2">
+          <strong className="text-ink">
+            {hoveredCell.brand} (#{hoveredCell.rank}):
+          </strong>{" "}
+          {hoveredCell.excerpt}
+        </div>
+      )}
 
-      {/* `relative` keeps the absolutely positioned sr-only labels inside the scroll area. */}
       <div className="relative mt-3 overflow-x-auto">
-        <table className="w-full min-w-[560px] border-separate border-spacing-[2px] text-[13px]">
+        <table className="w-full min-w-[540px] border-separate border-spacing-[2px]">
           <caption className="sr-only">
-            Rank of each brand in each AI answer. A dash means the brand was not mentioned.
+            Brand ranking per AI answer. A dash means not mentioned.
           </caption>
           <thead>
             <tr>
-              <th scope="col" className="px-2 pb-1.5 text-left text-[12px] font-medium text-ink-2">
-                Buyer question
+              <th scope="col" className="px-2 pb-2 text-left text-caption text-muted">
+                Question
               </th>
               {columns.map((col) => (
                 <th
                   key={col.name}
                   scope="col"
-                  className={`w-[88px] px-1 pb-1.5 text-center text-[12px] ${
-                    col.isTarget ? "font-semibold text-ink" : "font-medium text-ink-2"
+                  className={`w-[96px] px-1 pb-2 text-center text-caption ${
+                    col.isTarget ? "text-accent-ink" : "text-muted"
                   }`}
                 >
-                  <span className="line-clamp-2">{col.name}</span>
-                  {col.isTarget && <span className="block text-[11px] font-normal text-muted">you</span>}
+                  <span className="block truncate">{col.name}</span>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {probes.map((probe, rowIdx) => (
-              <tr key={`${probe.engine}-${rowIdx}`}>
+              <tr key={`${probe.engine}-${rowIdx}`} className="h-[44px]">
                 <th
                   scope="row"
-                  className="max-w-[320px] rounded-[6px] bg-canvas px-2 py-2 text-left align-middle font-normal"
+                  className="max-w-[320px] rounded-control bg-canvas px-3 py-2 text-left align-middle font-normal"
                 >
-                  {multiEngine && (
-                    <span className="block text-[11px] text-muted">{ENGINE_LABELS[probe.engine]}</span>
-                  )}
-                  <span className="line-clamp-2 text-ink">{probe.prompt}</span>
+                  <div className="flex items-center gap-2">
+                    {multiEngine && (
+                      <span title={engineDisplayName(probe.engine)}>
+                        <EngineLogo engine={probe.engine} size={14} />
+                      </span>
+                    )}
+                    <span className="truncate text-body-sm font-medium text-ink">
+                      {probe.prompt}
+                    </span>
+                  </div>
                 </th>
                 {columns.map((col) => {
-                  if (probe.error) {
-                    return (
-                      <td key={col.name} className="text-center text-[12px] text-muted">
-                        failed
-                      </td>
-                    );
-                  }
-                  const rank = rankIn(probe, col.name, col.isTarget);
-                  const label = rank
-                    ? `${col.name} ranked #${rank} for "${probe.prompt}"`
-                    : `${col.name} not mentioned for "${probe.prompt}"`;
+                  const rank = probe.error ? null : rankIn(probe, col.name, col.isTarget);
                   if (!rank) {
                     return (
-                      <td
-                        key={col.name}
-                        title={label}
-                        className="rounded-[6px] text-center text-muted"
-                      >
-                        <span aria-hidden>—</span>
-                        <span className="sr-only">not mentioned</span>
+                      <td key={col.name} className="rounded-control text-center text-body-sm text-muted">
+                        —
                       </td>
                     );
                   }
-                  const level = heatLevel(rank);
+                  const level = rank === 1 ? 1 : rank === 2 ? 2 : 3;
+                  const cellStyle = col.isTarget
+                    ? {
+                        background: `var(--heat-${level})`,
+                        color: `var(--heat-${level}-ink)`,
+                      }
+                    : undefined;
+                  const compClass = !col.isTarget
+                    ? rank === 1
+                      ? "bg-competitor text-white"
+                      : rank === 2
+                        ? "bg-competitor/60 text-ink"
+                        : "bg-competitor/30 text-ink"
+                    : "";
+
                   return (
                     <td
                       key={col.name}
-                      title={label}
-                      className={`rounded-[6px] text-center font-semibold tabular-nums ${
-                        col.isTarget ? "ring-1 ring-inset ring-ink/25" : ""
-                      }`}
-                      style={{
-                        background: `var(--heat-${level})`,
-                        color: `var(--heat-${level}-ink)`,
-                      }}
+                      onMouseEnter={() =>
+                        setHoveredCell({
+                          key: `${rowIdx}-${col.name}`,
+                          brand: col.name,
+                          rank,
+                          excerpt: excerptFor(probe.raw_answer, col.name),
+                        })
+                      }
+                      onMouseLeave={() => setHoveredCell(null)}
+                      style={cellStyle}
+                      className={`rounded-control text-center font-mono text-body-sm font-semibold tabular-nums ${compClass}`}
                     >
                       #{rank}
                     </td>
@@ -177,14 +192,11 @@ export function PromptBrandGrid({ report }: { report: ScanReport }) {
             ))}
           </tbody>
         </table>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-surface to-transparent sm:hidden"
+        />
       </div>
-
-      {hiddenBrands > 0 && (
-        <p className="mt-2 text-[12px] text-muted">
-          {hiddenBrands} more brand{hiddenBrands === 1 ? "" : "s"} mentioned less often — see Share
-          of voice.
-        </p>
-      )}
     </section>
   );
 }

@@ -1,143 +1,318 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { useState } from "react";
+import { Check, Minus } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
 import { Container } from "@/components/layout/Container";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
+import { fetchBillingPlans } from "@/lib/api";
+import type { BillingPlan, PlanTier } from "@/types/aiseo";
 
-const PLANS = [
+const DEFAULT_PLANS: BillingPlan[] = [
   {
-    name: "Free Scanner",
-    monthly: 0,
-    annual: 0,
-    audience: "Lead-gen & instant diagnostics",
-    cta: "Run Free Audit",
-    href: "#demo",
-    featured: false,
-    features: [
-      "Deterministic robots.txt & SSR HTML audit",
-      "JSON-LD & /llms.txt inspection",
-      "Up to 3 buyer-intent prompt probes",
-      "Exportable Markdown summary",
-    ],
+    tier: "free",
+    monthly_price_usd: 0,
+    annual_price_usd: 0,
+    max_brands: 1,
+    max_prompts_per_scan: 3,
+    monthly_scan_quota: 5,
+    monthly_probe_quota: 15,
+    allowed_engines: ["gemini"],
+    allow_js_diff: false,
+    allow_pdf_export: false,
+    allow_outreach: false,
+    allow_byok: false,
   },
   {
-    name: "Starter",
-    monthly: 49,
-    annual: 39,
-    audience: "Single-brand founders & indie SaaS",
-    cta: "Open Workspace",
-    href: "/workspace",
-    featured: false,
-    features: [
-      "1 brand workspace, 15 weekly prompts",
-      "Gemini Search Grounding + 1 additional engine",
-      "Generated /llms.txt, JSON-LD & Q&A rewrites",
-      "30-day score & citation history",
-    ],
+    tier: "starter",
+    monthly_price_usd: 49,
+    annual_price_usd: 39,
+    max_brands: 1,
+    max_prompts_per_scan: 15,
+    monthly_scan_quota: 60,
+    monthly_probe_quota: 150,
+    allowed_engines: ["gemini", "perplexity"],
+    allow_js_diff: false,
+    allow_pdf_export: false,
+    allow_outreach: true,
+    allow_byok: false,
   },
   {
-    name: "Growth",
-    monthly: 149,
-    annual: 119,
-    audience: "Marketing teams competing across engines",
-    cta: "Start in Workspace",
-    href: "/workspace",
-    featured: true,
-    features: [
-      "3 brand workspaces, 50 daily prompts",
-      "All 3 engines: Gemini, Perplexity & OpenAI",
-      "Headless Chrome JS-vs-HTML diffing",
-      "Citation Outreach CRM & PDF Gap Reports",
-    ],
+    tier: "growth",
+    monthly_price_usd: 149,
+    annual_price_usd: 119,
+    max_brands: 3,
+    max_prompts_per_scan: 50,
+    monthly_scan_quota: 300,
+    monthly_probe_quota: 500,
+    allowed_engines: ["gemini", "perplexity", "openai"],
+    allow_js_diff: true,
+    allow_pdf_export: true,
+    allow_outreach: true,
+    allow_byok: true,
   },
   {
-    name: "Agency",
-    monthly: 299,
-    annual: 239,
-    audience: "GEO & SEO agencies running client sprints",
-    cta: "Explore Agency Mode",
-    href: "/workspace",
-    featured: false,
-    features: [
-      "10+ client workspaces & brand trend lines",
-      "White-label executive PDF gap decks",
-      "24h prompt response cache to protect margins",
-      "Full API & SSE streaming access",
-    ],
+    tier: "agency",
+    monthly_price_usd: 299,
+    annual_price_usd: 239,
+    max_brands: 25,
+    max_prompts_per_scan: 100,
+    monthly_scan_quota: 2000,
+    monthly_probe_quota: 1500,
+    allowed_engines: ["gemini", "perplexity", "openai"],
+    allow_js_diff: true,
+    allow_pdf_export: true,
+    allow_outreach: true,
+    allow_byok: true,
   },
 ];
 
-export function PricingSection() {
+const PLAN_COPY: Record<
+  PlanTier,
+  { name: string; audience: string; cta: string; href: string; featured: boolean }
+> = {
+  free: {
+    name: "Free",
+    audience: "Instant site diagnostics",
+    cta: "Start free",
+    href: "/signup",
+    featured: false,
+  },
+  starter: {
+    name: "Starter",
+    audience: "Solo founders & SaaS",
+    cta: "Start Starter",
+    href: "/signup?plan=starter",
+    featured: false,
+  },
+  growth: {
+    name: "Growth",
+    audience: "Growing marketing teams",
+    cta: "Start Growth",
+    href: "/signup?plan=growth",
+    featured: true,
+  },
+  agency: {
+    name: "Agency",
+    audience: "Client GEO agencies",
+    cta: "Explore Agency",
+    href: "/signup?plan=agency",
+    featured: false,
+  },
+};
+
+function formatEngines(engines: BillingPlan["allowed_engines"]): string {
+  if (engines.length >= 3) return "All 3 AI engines";
+  if (engines.length === 2) return "2 engines (Gemini + Perplexity)";
+  return "1 engine (Gemini)";
+}
+
+function buildPlanFeatures(plan: BillingPlan): string[] {
+  const brandLabel = plan.max_brands === 1 ? "1 site / brand" : `${plan.max_brands} brands`;
+  const list = [
+    `${brandLabel} · ${plan.monthly_scan_quota.toLocaleString()} scans/mo`,
+    `${plan.monthly_probe_quota.toLocaleString()} AI checks/mo${plan.allow_byok ? " + BYOK" : ""}`,
+    formatEngines(plan.allowed_engines),
+  ];
+  if (plan.allow_pdf_export) {
+    list.push("Outreach board & PDF report");
+  } else if (plan.allow_outreach) {
+    list.push("Citation outreach board");
+  } else {
+    list.push("Copy-paste /llms.txt & JSON-LD fixes");
+  }
+  return list;
+}
+
+function CellValue({ val }: { val: string | boolean }) {
+  if (val === true) {
+    return <Check className="mx-auto h-4 w-4 text-success" aria-label="Included" />;
+  }
+  if (val === false) {
+    return <Minus className="mx-auto h-4 w-4 text-muted/60" aria-label="Not included" />;
+  }
+  return <span className="font-mono text-[12px] text-ink-2">{val}</span>;
+}
+
+export function PricingSection({
+  compact = false,
+  headingAs = "h2",
+}: {
+  compact?: boolean;
+  headingAs?: "h1" | "h2";
+}) {
+  const Heading = headingAs;
   const [annual, setAnnual] = useState(true);
+  const [showMatrix, setShowMatrix] = useState(!compact);
+  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
+
+  useEffect(() => {
+    let active = true;
+    fetchBillingPlans()
+      .then((plans) => {
+        if (active && plans.length === 4) {
+          setBillingPlans(plans);
+        }
+      })
+      .catch(() => {
+        // Keep exact default entitlements copy if API is unreachable during static preview.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const cards = useMemo(
+    () =>
+      billingPlans.map((plan) => {
+        const copy = PLAN_COPY[plan.tier];
+        return {
+          plan,
+          ...copy,
+          features: buildPlanFeatures(plan),
+        };
+      }),
+    [billingPlans],
+  );
+
+  const comparisonRows = useMemo<
+    Array<{
+      feature: string;
+      values: [string | boolean, string | boolean, string | boolean, string | boolean];
+    }>
+  >(() => {
+    const byTier = new Map(billingPlans.map((p) => [p.tier, p]));
+    const order: PlanTier[] = ["free", "starter", "growth", "agency"];
+    const tuple = <T,>(getter: (p: BillingPlan) => T): [T, T, T, T] =>
+      order.map((t) => getter(byTier.get(t) ?? DEFAULT_PLANS[order.indexOf(t)])) as [T, T, T, T];
+
+    return [
+      {
+        feature: "Site AI-Readiness Audit & Copy-Paste Fixes",
+        values: [true, true, true, true],
+      },
+      {
+        feature: "Workspaces / Brands",
+        values: tuple((p) => (p.max_brands === 1 ? "1 brand" : `${p.max_brands} brands`)),
+      },
+      {
+        feature: "Monthly Scans",
+        values: tuple((p) => `${p.monthly_scan_quota.toLocaleString()}/mo`),
+      },
+      {
+        feature: "Monthly AI Visibility Checks",
+        values: tuple((p) => `${p.monthly_probe_quota.toLocaleString()}/mo${p.allow_byok ? " + BYOK" : ""}`),
+      },
+      {
+        feature: "Questions per Scan",
+        values: tuple((p) => `Up to ${p.max_prompts_per_scan}`),
+      },
+      {
+        feature: "AI Search Engines",
+        values: tuple((p) =>
+          p.allowed_engines.length >= 3
+            ? p.allow_byok
+              ? "All 3 + BYOK"
+              : "All 3 engines"
+            : `${p.allowed_engines.length} engine${p.allowed_engines.length > 1 ? "s" : ""}`,
+        ),
+      },
+      {
+        feature: "Live Browser vs Raw HTML Diff",
+        values: tuple((p) => p.allow_js_diff),
+      },
+      {
+        feature: "Citation Outreach Board",
+        values: tuple((p) => p.allow_outreach),
+      },
+      {
+        feature: "Executive PDF Gap Reports",
+        values: tuple((p) => p.allow_pdf_export),
+      },
+    ];
+  }, [billingPlans]);
 
   return (
-    <section id="pricing" className="border-t border-line py-20 sm:py-24">
+    <section id="pricing" className="border-t border-line py-14 sm:py-16">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-xl">
-            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
-              Built around grounded search unit economics.
-            </h2>
-            <p className="mt-3 text-[15px] text-ink-2">
-              Deterministic technical audits cost zero API credits. Subscription tiers scale cleanly with tracked grounded prompts and brand workspaces.
-            </p>
+            <Heading className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
+              The site audit is free forever. Pay to track AI answers.
+            </Heading>
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface p-1 text-[13px]">
-            <button
-              type="button"
-              onClick={() => setAnnual(false)}
-              className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
-                !annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnnual(true)}
-              className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
-                annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              Annual <span className="font-mono text-[11px] text-accent">-20%</span>
-            </button>
+          <div className="flex flex-col items-start gap-1.5 sm:items-end">
+            <div className="inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface p-1 text-[13px]">
+              <button
+                type="button"
+                onClick={() => setAnnual(false)}
+                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                  !annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnnual(true)}
+                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                  annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
+                }`}
+              >
+                Annual <span className="font-mono text-[11px] text-accent">-20%</span>
+              </button>
+            </div>
+            <span className="font-mono text-[11px] text-muted">
+              {annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
+            </span>
           </div>
         </div>
 
-        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {PLANS.map((plan) => {
-            const price = annual ? plan.annual : plan.monthly;
+        <div className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
+          {cards.map((card) => {
+            const price = annual ? card.plan.annual_price_usd : card.plan.monthly_price_usd;
+
             return (
               <div
-                key={plan.name}
-                className={`flex flex-col justify-between rounded-[12px] border p-6 ${
-                  plan.featured
-                    ? "border-accent bg-surface shadow-quiet-lg"
+                key={card.plan.tier}
+                className={`flex w-[85vw] shrink-0 snap-center flex-col justify-between rounded-[12px] border p-6 md:w-auto ${
+                  card.featured
+                    ? "order-first border-accent bg-surface shadow-quiet-lg ring-1 ring-accent/25 md:order-none"
                     : "border-line bg-surface"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[17px] font-semibold text-ink">{plan.name}</h3>
-                    {plan.featured && (
-                      <Badge tone="accent" mono>Recommended</Badge>
+                    <h3 className="text-[17px] font-semibold text-ink">{card.name}</h3>
+                    {card.featured && (
+                      <Badge tone="accent" mono>
+                        Most Popular
+                      </Badge>
                     )}
                   </div>
-                  <p className="mt-1.5 text-[13px] text-ink-2">{plan.audience}</p>
+                  <p className="mt-1.5 text-[13px] text-ink-2">{card.audience}</p>
 
-                  <div className="mt-5 flex items-baseline gap-1">
-                    <span className="font-mono text-[32px] font-semibold tabular-nums text-ink">
-                      ${price}
-                    </span>
-                    <span className="text-[13px] text-muted">/month</span>
+                  <div className="mt-5">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-mono text-[34px] font-semibold tabular-nums text-ink">
+                        ${price}
+                      </span>
+                      <span className="text-[13px] text-muted">/month</span>
+                    </div>
+                    <div className="mt-0.5 text-[12px] text-muted">
+                      {price === 0
+                        ? "Free forever"
+                        : annual
+                          ? `Billed $${(price * 12).toLocaleString()} yearly`
+                          : "Billed monthly"}
+                    </div>
                   </div>
 
-                  <ul className="mt-6 space-y-2.5 border-t border-line pt-5 text-[13px] text-ink-2">
-                    {plan.features.map((feat) => (
+                  <ul className="mt-5 space-y-2.5 border-t border-line pt-5 text-[13px] text-ink-2">
+                    {card.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
                         <span>{feat}</span>
@@ -147,29 +322,87 @@ export function PricingSection() {
                 </div>
 
                 <ButtonLink
-                  href={plan.href}
-                  variant={plan.featured ? "primary" : "secondary"}
+                  href={card.href}
+                  variant={card.featured ? "primary" : "secondary"}
                   size="md"
                   className="mt-6 w-full"
                 >
-                  {plan.cta}
+                  {card.cta}
                 </ButtonLink>
               </div>
             );
           })}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-line bg-subtle px-5 py-4 text-[13px]">
-          <div>
-            <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
-            <span className="text-ink-2">
-              Use the PDF Gap Report &amp; Action Plan to deliver fixed-scope 30-Day AI Readiness Sprints ($1,000–$2,500), then retain clients on monthly monitoring.
-            </span>
+        {!compact && (
+          <p className="mt-4 text-center text-[13px] text-ink-2">
+            <strong className="font-medium text-ink">What&apos;s an AI check?</strong>{" "}
+            1 question × 1 engine × 1 run = 1 check. Unconfigured engines stay in free simulated preview until you connect them.
+          </p>
+        )}
+
+        {compact ? (
+          <div className="mt-7 flex justify-center">
+            <Link
+              href="/pricing"
+              className="rounded-[8px] border border-line bg-surface px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:border-accent/40 hover:bg-subtle"
+            >
+              Compare plans &amp; billing FAQ →
+            </Link>
           </div>
-          <ButtonLink href="/workspace" variant="outline" size="sm">
-            Try Agency Tools
-          </ButtonLink>
-        </div>
+        ) : (
+          <>
+            <div className="mt-8 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowMatrix((v) => !v)}
+                className="rounded-[8px] border border-line bg-surface px-4 py-2 font-mono text-[12px] text-ink-2 transition-colors hover:border-accent/40 hover:text-ink"
+              >
+                {showMatrix ? "Hide capability comparison" : "Compare all capabilities"}
+              </button>
+            </div>
+
+            {showMatrix && (
+              <div className="mt-5 overflow-x-auto rounded-[12px] border border-line bg-surface">
+                <table className="w-full min-w-[640px] text-left text-[13px]">
+                  <thead className="border-b border-line bg-subtle/50 text-ink">
+                    <tr>
+                      <th className="px-5 py-3 font-medium">Capability</th>
+                      <th className="px-4 py-3 text-center font-medium">Free</th>
+                      <th className="px-4 py-3 text-center font-medium">Starter</th>
+                      <th className="px-4 py-3 text-center font-semibold text-accent">Growth</th>
+                      <th className="px-4 py-3 text-center font-medium">Agency</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {comparisonRows.map((row) => (
+                      <tr key={row.feature} className="hover:bg-subtle/30">
+                        <td className="px-5 py-3 text-ink">{row.feature}</td>
+                        {row.values.map((val, idx) => (
+                          <td key={`${row.feature}-${idx}`} className="px-4 py-3 text-center">
+                            <CellValue val={val} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-line bg-subtle px-5 py-4 text-[13px]">
+              <div>
+                <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
+                <span className="text-ink-2">
+                  Use the PDF Gap Report, Outreach Board &amp; Action Plan fixes to deliver fixed-scope AI Readiness Sprints across up to 25 client brands.
+                </span>
+              </div>
+              <ButtonLink href="/workspace?plan=agency" variant="outline" size="sm">
+                Try Agency Tools
+              </ButtonLink>
+            </div>
+          </>
+        )}
       </Container>
     </section>
   );

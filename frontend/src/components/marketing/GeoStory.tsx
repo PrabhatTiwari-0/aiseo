@@ -15,33 +15,33 @@ gsap.registerPlugin(ScrollTrigger);
  * still frame under its step. Illustrative only: generic names, no real data.
  */
 
-const QUESTION = "What's the best invoicing tool for freelancers under $15 a month?";
+const QUESTION = "What's the best invoicing tool for freelancers under $15/mo?";
 
 const STEPS = [
   {
-    kicker: "01 · A buyer asks AI",
-    title: "Your buyer skips the search results.",
-    body: `Instead of comparing ten tabs, they ask one question: “${QUESTION}”`,
+    kicker: "01 · Buyer asks AI",
+    title: "Your buyer skips search results.",
+    body: `They ask one specific question: “${QUESTION}”`,
   },
   {
-    kicker: "02 · The answer is a shortlist",
-    title: "Three names. Yours isn't one of them.",
-    body: "If you're not on the shortlist, you're never considered, and nothing in Google Search Console tells you it happened.",
+    kicker: "02 · Answer is a shortlist",
+    title: "Three names. Yours isn't there.",
+    body: "You miss the shortlist, and Search Console never shows it.",
   },
   {
-    kicker: "03 · It never saw you",
-    title: "The AI couldn't read what makes you a fit.",
-    body: "AI crawlers read raw HTML, skip much of your JavaScript, and lean on review sites and forums. A blocked bot or hidden pricing is enough to leave you out.",
+    kicker: "03 · Never saw you",
+    title: "AI couldn't read your fit.",
+    body: "Fetchers skip heavy JavaScript, blocked bots, and hidden pricing.",
   },
   {
-    kicker: "04 · AISEO shows why, and what to fix",
-    title: "Every gap becomes a fix, ordered by impact.",
-    body: "AISEO checks your site the way AI crawlers do, asks the engines your buyers' questions, and turns what's missing into an action plan with the code to ship.",
+    kicker: "04 · Actionable fixes",
+    title: "Every gap ordered by impact.",
+    body: "Audit crawlers, probe engines, and ship ready-made fixes.",
   },
   {
-    kicker: "05 · You make the shortlist",
+    kicker: "05 · Make the shortlist",
     title: "Ship, verify, re-scan.",
-    body: "Deploy the fixes, verify them on your live site, then re-scan to see where AI ranks you now.",
+    body: "Deploy fixes, verify live, and track your rank.",
   },
 ];
 
@@ -158,7 +158,7 @@ function SceneFix() {
     ["Publish an /llms.txt file", "+15"],
   ];
   return (
-    <FrameShell title="AISEO action plan">
+    <FrameShell title="OpticGEO action plan">
       {items.map(([label, pts]) => (
         <div data-anim key={label} className="flex items-center gap-2.5 rounded-[8px] border border-line bg-canvas px-3 py-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-success text-accent-fg">
@@ -285,13 +285,13 @@ export function GeoStory() {
                 stepRefs.current[i] = el;
               }}
               aria-current={!reducedMotion && i === active ? "step" : undefined}
-              className={`py-8 transition-opacity duration-300 ${
-                reducedMotion ? "" : "lg:flex lg:min-h-[62vh] lg:flex-col lg:justify-center"
+              className={`py-6 transition-opacity duration-300 ${
+                reducedMotion ? "" : "lg:flex lg:min-h-[38vh] lg:flex-col lg:justify-center"
               } ${isActive ? "opacity-100" : "lg:opacity-40"}`}
             >
               <div className="font-mono text-[12px] uppercase tracking-wider text-accent">{step.kicker}</div>
               <h3 className="mt-2 text-[24px] font-medium leading-tight text-ink">{step.title}</h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{step.body}</p>
+              <p className="mt-2 hidden text-[15px] leading-relaxed text-ink-2 lg:block">{step.body}</p>
               {/* Still frame under each step on phones (and everywhere with reduced motion). */}
               <div className={`mt-5 h-[310px] ${reducedMotion ? "" : "lg:hidden"}`} aria-hidden>
                 <Scene />

@@ -4,42 +4,63 @@ import { Accordion, type AccordionItem } from "@/components/ui/Accordion";
 const FAQ_ITEMS: AccordionItem[] = [
   {
     id: "llms-txt",
-    question: "Does publishing /llms.txt alone make AI models recommend my brand?",
+    question: "Is /llms.txt alone enough?",
     answer:
-      "No. /llms.txt is a helpful Markdown manifest (scored at 15% of AISEO's Technical Readiness), especially for docs and AI agents, but major answer engines still rely heavily on server-rendered HTML, JSON-LD entity clarity, and third-party citations like G2, Reddit, and industry listicles. AISEO addresses all four pillars together.",
+      "No. /llms.txt is 15% of Readiness. AI engines also rely on server-rendered HTML, JSON-LD, and third-party citations like G2 and Reddit.",
   },
   {
     id: "grounded-search",
-    question: "Why does AISEO probe models with live search grounding enabled?",
+    question: "Why probe with live search grounding?",
     answer:
-      "Querying a raw LLM without web search only tests stale pre-training weights. Modern buyer discovery happens in search-backed answer engines (Gemini with Google Search, Perplexity Sonar, ChatGPT Search). AISEO enables grounding/web search tools so you see live brand rankings and exact cited URLs.",
+      "Buyer engines search the live web. OpticGEO enables grounding across Gemini, Perplexity, and OpenAI Search to capture current rankings and citations.",
   },
   {
     id: "js-diff",
-    question: "Why do you check raw HTML vs. headless rendered DOM?",
+    question: "Why compare raw HTML vs. rendered DOM?",
     answer:
-      "Many AI fetchers do not wait for heavy client-side JavaScript bundles or interactive pricing tabs. AISEO's technical auditor checks raw HTTP HTML first and optionally compares it against a headless Chrome DOM dump to measure the exact percentage of copy or pricing hidden from AI crawlers.",
+      "Many AI fetchers skip client-side JavaScript. OpticGEO checks raw HTML first and optionally diffs headless Chrome to spot hidden pricing or copy.",
   },
   {
     id: "api-keys",
-    question: "Can I test the platform without configuring paid LLM API keys?",
+    question: "Can I test without API keys?",
     answer:
-      "Yes. Deterministic technical audits (robots.txt, SSR HTML, JSON-LD, /llms.txt, Answer-First scoring, and /llms.txt/JSON-LD generation) run with zero LLM API keys, and AI visibility probing includes a clearly labeled Demo Mode until you supply your Gemini, Perplexity, or OpenAI key.",
+      "Yes. Site readiness audits and copy-paste fix generators require zero API keys, and simulated answers preview how checks work until you connect Gemini, Perplexity, or OpenAI.",
+  },
+  {
+    id: "seo-aeo-geo",
+    question: "What is the difference between SEO, AEO, and GEO?",
+    answer:
+      "SEO focuses on ranking links on search result pages. AEO targets featured answer boxes. GEO makes sure AI assistants like ChatGPT Search, Perplexity, and Gemini can read your pages, cite your facts, and recommend your brand in buyer shortlists.",
+  },
+  {
+    id: "engines-supported",
+    question: "Which AI engines do you check?",
+    answer:
+      "OpticGEO probes Google Gemini, Perplexity, and OpenAI Search today using live grounded web retrieval when configured.",
+  },
+  {
+    id: "vs-monitors",
+    question: "How is this different from prompt-monitoring tools?",
+    answer:
+      "Most GEO tools stop at tracking prompts. OpticGEO diagnoses the technical blockers hiding your product (blocked AI crawlers, JavaScript-only pricing, missing schema or /llms.txt), generates the fix code, and lets you verify improvements live.",
+  },
+  {
+    id: "guarantee",
+    question: "Do you guarantee I will be recommended?",
+    answer:
+      "No tool can guarantee third-party model outputs. OpticGEO gives you exact visibility baselines, removes technical crawler blockers, and identifies which trusted third-party sources AI engines actually cite.",
   },
 ];
 
 export function FAQSection() {
   return (
-    <section id="faq" className="border-t border-line bg-surface py-20 sm:py-24">
+    <section id="faq" className="border-t border-line bg-surface py-14 sm:py-16">
       <Container>
-        <div className="grid gap-10 lg:grid-cols-12">
+        <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink">
-              Technical clarity, no hype.
+            <h2 className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink">
+              FAQ
             </h2>
-            <p className="mt-3 text-[15px] text-ink-2">
-              How AISEO handles search grounding, crawler diagnostics, and local/API execution.
-            </p>
           </div>
 
           <div className="lg:col-span-8">

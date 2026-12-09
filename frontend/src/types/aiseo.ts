@@ -3,6 +3,8 @@ export type CrawlerStatus = "allowed" | "blocked" | "unspecified";
 export type Sentiment = "positive" | "neutral" | "negative" | "absent";
 export type EngineName = "gemini" | "perplexity" | "openai" | "demo";
 export type OutreachStatus = "discovered" | "pitched" | "featured" | "ignored";
+/** "answers" = cited by real AI answers; "manual" = added by the user (or kept from simulated data). */
+export type OutreachSource = "answers" | "manual";
 
 export interface CrawlerRuleStatus {
   bot_name: string;
@@ -118,7 +120,7 @@ export interface EngineSummary {
   engine: EngineName;
   mode: string;
   model_used: string;
-  visibility_score: number;
+  visibility_score: number | null;
   mention_rate_pct: number;
   avg_rank: number | null;
   prompt_count: number;
@@ -141,7 +143,7 @@ export interface VisibilityResult {
   model_used: string;
   engines_used: EngineName[];
   engine_breakdown: EngineSummary[];
-  visibility_score: number;
+  visibility_score: number | null;
   mention_rate_pct: number;
   avg_rank: number | null;
   competitor_shares: CompetitorShare[];
@@ -189,7 +191,7 @@ export interface ScanSummary {
   brand_name: string;
   overall_score: number;
   readiness_score: number;
-  visibility_score: number;
+  visibility_score: number | null;
   mode: string;
 }
 
@@ -252,6 +254,7 @@ export interface OutreachTarget {
   citation_count: number;
   last_scan_id: string;
   updated_at: string;
+  source: OutreachSource;
 }
 
 export interface BrandTrendPoint {
@@ -260,7 +263,7 @@ export interface BrandTrendPoint {
   url: string;
   overall_score: number;
   readiness_score: number;
-  visibility_score: number;
+  visibility_score: number | null;
   mention_rate_pct: number;
   mode: string;
 }
@@ -306,4 +309,51 @@ export interface VerifyResponse {
   results: Array<{ category: ActionCategory; before: number; after: ScoreComponent }>;
   fetch_error: string | null;
   checked_at: string;
+}
+
+export type PlanTier = "free" | "starter" | "growth" | "agency";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  plan_tier: PlanTier;
+  scans_used_this_month: number;
+  monthly_scan_quota: number;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: UserProfile;
+}
+
+export interface BillingPlan {
+  tier: PlanTier;
+  monthly_price_usd: number;
+  annual_price_usd: number;
+  max_brands: number;
+  max_prompts_per_scan: number;
+  monthly_scan_quota: number;
+  monthly_probe_quota: number;
+  allowed_engines: EngineName[];
+  allow_js_diff: boolean;
+  allow_pdf_export: boolean;
+  allow_outreach: boolean;
+  allow_byok: boolean;
+}
+
+export interface QuickAuditResponse {
+  url: string;
+  final_url: string;
+  readiness_score: number;
+  score_breakdown: ScoreComponent[];
+  bots: Array<{ name: string; allowed: boolean }>;
+  has_llms_txt: boolean;
+  jsonld_types: string[];
+  price_visible_in_html: boolean;
+  title: string;
+  h1: string;
+  top_issues: Array<{ code?: string; label: string; severity: "bad" | "warn"; points_lost: number }>;
 }

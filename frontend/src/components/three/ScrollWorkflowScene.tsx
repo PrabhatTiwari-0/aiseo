@@ -23,39 +23,58 @@ function InvalidateBridge({ invalidateRef }: { invalidateRef: MutableRefObject<(
   return null;
 }
 
-function WorkflowLayers({ progressRef }: { progressRef: MutableRefObject<number> }) {
-  const palette = useScenePalette("light");
+function WorkflowLayers({
+  progressRef,
+  activeStep,
+}: {
+  progressRef: MutableRefObject<number>;
+  activeStep: number;
+}) {
+  const palette = useScenePalette("dark");
   const groupRef = useRef<THREE.Group | null>(null);
-  const layerRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const layerRefs = useRef<(THREE.Group | null)[]>([]);
   const ringRef = useRef<THREE.Mesh | null>(null);
   const { camera } = useThree();
 
-  const layerColors = useMemo(
-    () => ["#FFFFFF", "#EAECE5", palette.accent],
-    [palette.accent],
+  const slabSpecs = useMemo(
+    () => [
+      { color: "#141814", edge: "#EF4444", w: 3.4, d: 2.2 },
+      { color: "#161B16", edge: "#10B981", w: 3.2, d: 2.05 },
+      { color: "#181E18", edge: "#F59E0B", w: 3.0, d: 1.9 },
+      { color: "#1A211A", edge: "#10B981", w: 2.8, d: 1.75 },
+      { color: "#132920", edge: "#34D399", w: 2.6, d: 1.6 },
+    ],
+    [],
   );
 
   useFrame(() => {
     const p = progressRef.current;
 
     if (groupRef.current) {
-      groupRef.current.rotation.y = THREE.MathUtils.lerp(-0.45, 0.35, p);
+      // Smooth isometric flyover rotation across scroll
+      groupRef.current.rotation.y = THREE.MathUtils.lerp(-0.55, 0.35, p);
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(0.08, -0.04, p);
     }
 
-    // Spread layers apart in stage 1-2, then align cleanly in stage 3
-    const spread = Math.sin(p * Math.PI) * 0.95 + 0.55;
-    layerRefs.current.forEach((mesh, i) => {
-      if (!mesh) return;
-      mesh.position.y = (i - 1) * spread;
-      mesh.rotation.z = (i - 1) * (1 - p) * 0.08;
+    // Spread the 5 architectural layers apart on scroll, rising the active tier
+    const spread = Math.sin(p * Math.PI) * 0.48 + 0.42;
+    layerRefs.current.forEach((grp, i) => {
+      if (!grp) return;
+      const isFocused = Math.min(4, activeStep * 2) === i;
+      grp.position.y = (i - 2) * spread + (isFocused ? 0.14 : 0);
+      grp.position.x = (i - 2) * (1 - p) * 0.12;
+      grp.rotation.z = (i - 2) * (1 - p) * 0.035;
     });
 
     if (ringRef.current) {
-      const s = THREE.MathUtils.lerp(0.75, 1.28, p);
+      const s = THREE.MathUtils.lerp(0.85, 1.32, p);
       ringRef.current.scale.setScalar(s);
     }
 
-    camera.position.y = THREE.MathUtils.lerp(2.2, 3.1, p);
+    // Isometric flyover camera glide
+    camera.position.x = THREE.MathUtils.lerp(4.6, 3.8, p);
+    camera.position.y = THREE.MathUtils.lerp(2.5, 3.3, p);
+    camera.position.z = THREE.MathUtils.lerp(6.0, 5.2, p);
     camera.lookAt(0, 0, 0);
   });
 
@@ -64,33 +83,39 @@ function WorkflowLayers({ progressRef }: { progressRef: MutableRefObject<number>
       <InstrumentStage
         ringColor={palette.ringFloor}
         accentColor={palette.accent}
-        radii={[2.6, 4.4]}
-        position={[0, -2.2, 0]}
-        ambientIntensity={0.95}
-        keyIntensity={1.0}
+        radii={[2.6, 4.6]}
+        position={[0, -2.35, 0]}
+        ambientIntensity={0.65}
+        keyIntensity={1.25}
       />
 
       <group ref={groupRef}>
-        {[0, 1, 2].map((idx) => (
-          <mesh
+        {slabSpecs.map((spec, idx) => (
+          <group
             key={idx}
             ref={(el) => {
               layerRefs.current[idx] = el;
             }}
-            position={[0, (idx - 1) * 0.65, 0]}
+            position={[0, (idx - 2) * 0.45, 0]}
           >
-            <boxGeometry args={[3.4 - idx * 0.25, 0.14, 2.2 - idx * 0.18]} />
-            <meshStandardMaterial
-              color={layerColors[idx]}
-              roughness={0.42}
-              metalness={0.14}
-            />
-          </mesh>
+            <mesh>
+              <boxGeometry args={[spec.w, 0.12, spec.d]} />
+              <meshStandardMaterial
+                color={spec.color}
+                roughness={0.32}
+                metalness={0.28}
+              />
+            </mesh>
+            <mesh position={[0, 0.065, 0]}>
+              <boxGeometry args={[spec.w + 0.02, 0.015, spec.d + 0.02]} />
+              <meshBasicMaterial color={spec.edge} transparent opacity={0.85} />
+            </mesh>
+          </group>
         ))}
 
         <mesh ref={ringRef} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[2.35, 0.014, 12, 84]} />
-          <meshBasicMaterial color={palette.accent} transparent opacity={0.5} />
+          <torusGeometry args={[2.55, 0.014, 12, 96]} />
+          <meshBasicMaterial color={palette.accent} transparent opacity={0.55} />
         </mesh>
       </group>
     </>
@@ -98,8 +123,8 @@ function WorkflowLayers({ progressRef }: { progressRef: MutableRefObject<number>
 }
 
 /**
- * Scroll-driven pipeline scene. The page owns the ScrollTrigger (it knows where the
- * steps are); this scene just renders the current progress, on demand.
+ * Scroll-driven isometric flyover scene. The page owns the ScrollTrigger;
+ * this scene renders the 5-layer architectural stack on demand.
  */
 export function ScrollWorkflowScene({
   activeStep,
@@ -110,27 +135,27 @@ export function ScrollWorkflowScene({
   progressRef: MutableRefObject<number>;
   invalidateRef: MutableRefObject<(() => void) | null>;
 }) {
-  const palette = useScenePalette("light");
+  const palette = useScenePalette("dark");
   const stage = STAGE_LABELS[activeStep] ?? STAGE_LABELS[0];
 
   return (
-    <div className="relative h-[300px] w-full overflow-hidden rounded-[12px] border border-line bg-canvas shadow-quiet">
+    <div className="relative h-[320px] w-full overflow-hidden rounded-[12px] border border-[#222722] bg-[#0A0C0A] shadow-quiet-lg">
       <SceneShell
-        camera={{ position: [4.2, 2.4, 5.8], fov: 36 }}
+        camera={{ position: [4.6, 2.5, 6.0], fov: 36 }}
         frameloop="demand"
         backgroundColor={palette.bg}
         fallback={<ScrollWorkflowFallback />}
       >
         <InvalidateBridge invalidateRef={invalidateRef} />
-        <WorkflowLayers progressRef={progressRef} />
+        <WorkflowLayers progressRef={progressRef} activeStep={activeStep} />
       </SceneShell>
 
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-line/70 bg-surface/85 px-4 py-2 text-[12px] backdrop-blur-sm"
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-[#222722] bg-[#121512]/90 px-4 py-2.5 text-[12px] backdrop-blur-sm"
         aria-live="polite"
       >
-        <span className="font-mono text-accent">{stage.code}</span>
-        <span className="font-medium text-ink">{stage.label}</span>
+        <span className="font-mono text-[#10B981]">{stage.code}</span>
+        <span className="font-medium text-[#F4F5F4]">{stage.label}</span>
       </div>
     </div>
   );
