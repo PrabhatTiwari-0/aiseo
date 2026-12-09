@@ -28,7 +28,7 @@ class DemoVisibilityProvider:
         competitors: list[str],
         audit: TechnicalAuditResult,
     ) -> list[PromptProbeResult]:
-        comp_list = competitors or ["HubSpot", "Pipedrive", "Zoho"]
+        comp_list = competitors or ["Competitor A", "Competitor B", "Competitor C"]
         high_readiness = audit.readiness_score >= 65
         domain = urlparse(audit.render_check.final_url).netloc or "example.com"
         offset = {"gemini": 0, "perplexity": 1, "openai": 2, "demo": 0}.get(self.engine, 0)

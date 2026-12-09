@@ -1,154 +1,231 @@
+"use client";
+
+import { Check, FileCode2, Globe, LineChart } from "lucide-react";
+import { useEffect, useState } from "react";
+
 import { Container } from "@/components/layout/Container";
+import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
+import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
 import { Badge } from "@/components/ui/Badge";
 
+const XRAY_LAYERS = [
+  { id: "crawlers", code: "01", name: "robots.txt", weight: 20 },
+  { id: "rendering", code: "02", name: "SSR vs JS", weight: 25 },
+  { id: "schema", code: "03", name: "JSON-LD", weight: 20 },
+  { id: "llms", code: "04", name: "/llms.txt", weight: 15 },
+  { id: "content", code: "05", name: "Answer-First", weight: 20 },
+];
+
+const ANSWER_CHIPS = ["Rank per engine", "Share of voice", "Cited URLs"];
+
+const SPARK_POINTS = [18, 24, 29, 41, 56, 68];
+const SPARK_DOMAINS = ["g2.com", "reddit.com", "capterra.com"];
+
 export function FeaturesSection() {
+  const reducedMotion = usePrefersReducedMotion();
+  const [fixedLayers, setFixedLayers] = useState<string[]>(["rendering", "content"]);
+  const [actionView, setActionView] = useState<"code" | "ai">("code");
+  const [verified, setVerified] = useState(false);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setFixedLayers(XRAY_LAYERS.map((l) => l.id));
+      setVerified(true);
+    }
+  }, [reducedMotion]);
+
+  const readinessScore = XRAY_LAYERS.reduce(
+    (sum, layer) => (fixedLayers.includes(layer.id) ? sum + layer.weight : sum),
+    0,
+  );
+
+  const toggleLayer = (id: string) => {
+    setFixedLayers((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const sparkPath = SPARK_POINTS.map((v, i) => {
+    const x = 8 + (i / (SPARK_POINTS.length - 1)) * 184;
+    const y = 52 - (v / 100) * 44;
+    return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+
   return (
-    <section id="capabilities" className="border-t border-line py-20 sm:py-24">
-      <Container className="space-y-16">
+    <section id="capabilities" className="border-t border-line py-12 sm:py-16">
+      <Container className="space-y-8">
         <div className="max-w-2xl">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-            Core Capabilities
-          </div>
-          <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
-            Engineered for technical SEOs, founders, and GEO agencies.
+          <h2 className="font-display text-[30px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[38px]">
+            Check what blocks AI, fix it, and track every mention.
           </h2>
         </div>
 
-        {/* Showcase 1: Large split feature — Multi-Engine Citation Graph */}
-        <div className="grid gap-8 rounded-[14px] border border-line bg-surface p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
-          <div className="space-y-4 lg:col-span-5">
-            <Badge tone="neutral" mono>01 · Multi-Engine &amp; 3D Constellation</Badge>
-            <h3 className="text-[24px] font-medium leading-tight text-ink">
-              See which publishers actually drive AI recommendations.
+        {/* 1. Interactive 3D Citation Orbit */}
+        <div className="grid gap-6 rounded-[14px] border border-line bg-surface p-6 sm:p-7 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-3 lg:col-span-5">
+            <Badge tone="neutral" mono>01 · See every AI answer</Badge>
+            <h3 className="text-[22px] font-medium leading-tight text-ink">
+              See every AI answer.
             </h3>
-            <p className="text-[15px] leading-relaxed text-ink-2">
-              Instead of guessing why a competitor wins, AISEO maps every buyer prompt across Gemini, Perplexity, and ChatGPT Search to the exact G2 categories, Reddit threads, and editorial listicles cited in their answers.
+            <p className="text-[14px] leading-relaxed text-ink-2">
+              Your position in each answer, who&apos;s named instead, and which sources AI cited.
             </p>
-            <ul className="space-y-2 pt-2 text-[13px] text-ink">
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                3D force-directed graph with instant 2D accessible table toggle
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                Share-of-voice ranking and pricing hallucination detection
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                24-hour prompt cache to avoid duplicate grounded search fees
-              </li>
-            </ul>
-          </div>
-
-          <div className="rounded-[10px] border border-line bg-canvas p-5 lg:col-span-7">
-            <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-ink-2">
-              <span>ENGINE PARITY SNAPSHOT</span>
-              <span>3 ENGINES PROBED</span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                { name: "Gemini", score: "43/100", rate: "50% mentions", model: "gemini-2.5-flash" },
-                { name: "Perplexity", score: "0/100", rate: "0% mentions", model: "sonar" },
-                { name: "OpenAI", score: "100/100", rate: "100% mentions", model: "gpt-4o-mini" },
-              ].map((eng) => (
-                <div key={eng.name} className="rounded-[8px] border border-line bg-surface p-3.5">
-                  <div className="font-mono text-[11px] uppercase text-muted">{eng.name}</div>
-                  <div className="mt-2 font-mono text-[20px] font-semibold tabular-nums text-ink">
-                    {eng.score}
-                  </div>
-                  <div className="mt-0.5 text-[12px] text-ink-2">{eng.rate}</div>
-                  <div className="mt-2 truncate font-mono text-[10px] text-muted">{eng.model}</div>
-                </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {ANSWER_CHIPS.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 font-mono text-[11px] text-ink-2"
+                >
+                  {chip}
+                </span>
               ))}
             </div>
-            <div className="mt-4 rounded-[8px] border border-line bg-surface p-3.5">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                Top Citation Domains Discovered
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2 font-mono text-[12px]">
-                <span className="rounded-[6px] border border-line bg-subtle px-2.5 py-1 text-ink">
-                  g2.com · 3 citations
-                </span>
-                <span className="rounded-[6px] border border-line bg-subtle px-2.5 py-1 text-ink">
-                  reddit.com · 2 citations
-                </span>
-                <span className="rounded-[6px] border border-line bg-subtle px-2.5 py-1 text-ink">
-                  forbes.com · 1 citation
-                </span>
-              </div>
-            </div>
+          </div>
+          <div className="lg:col-span-7">
+            <DynamicHeroOrbit />
           </div>
         </div>
 
-        {/* Showcase 2: Reverse split — 5-Layer Site X-Ray & JS-vs-HTML Diff */}
-        <div className="grid gap-8 rounded-[14px] border border-line bg-surface p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
-          <div className="order-2 rounded-[10px] border border-line bg-canvas p-5 lg:order-1 lg:col-span-6">
-            <div className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted">
-              5-Layer Crawler X-Ray
+        {/* 2. Interactive 3-Card Bento Strip */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* Card 1: Interactive 5-layer X-ray checklist */}
+          <div className="rounded-[14px] border border-line bg-surface p-6">
+            <div className="flex items-center justify-between">
+              <Badge tone="neutral" mono>02 · Find what blocks AI</Badge>
+              <span className="font-mono text-[13px] font-semibold tabular-nums text-accent">
+                {readinessScore}/100
+              </span>
             </div>
-            <div className="space-y-2 font-mono text-[12px]">
-              {[
-                { code: "01 // GATEKEEPER", label: "robots.txt AI Bot Policies", status: "2 blocked", tone: "text-error" },
-                { code: "02 // RENDERING", label: "Raw SSR HTML vs JS DOM Diff", status: "410w SSR", tone: "text-success" },
-                { code: "03 // ENTITIES", label: "JSON-LD Knowledge Graph", status: "Missing FAQPage", tone: "text-warning" },
-                { code: "04 // MANIFEST", label: "/llms.txt Root Index", status: "Not Found", tone: "text-warning" },
-                { code: "05 // RAG BLOCKS", label: "Answer-First Q&A Structure", status: "17% Q-H2s", tone: "text-warning" },
-              ].map((layer) => (
-                <div
-                  key={layer.code}
-                  className="flex items-center justify-between gap-3 rounded-[8px] border border-line bg-surface px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-muted">{layer.code}</div>
-                    <div className="truncate font-sans text-[13px] font-medium text-ink">
-                      {layer.label}
-                    </div>
-                  </div>
-                  <span className={`shrink-0 text-[11px] font-semibold ${layer.tone}`}>
-                    {layer.status}
+            <p className="mt-2.5 text-[13px] text-ink-2">Toggle a layer to move the score.</p>
+            <div className="mt-3 space-y-1.5">
+              {XRAY_LAYERS.map((layer) => {
+                const on = fixedLayers.includes(layer.id);
+                return (
+                  <button
+                    key={layer.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleLayer(layer.id)}
+                    className={`flex w-full items-center justify-between rounded-[6px] border px-3 py-1.5 text-left text-[12px] transition-colors ${
+                      on
+                        ? "border-accent/40 bg-accent/10 text-ink"
+                        : "border-line bg-canvas text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className={`font-mono text-[11px] ${on ? "text-success" : "text-error"}`}>
+                        {on ? "✓" : "✕"}
+                      </span>
+                      <span className="font-medium">{layer.name}</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-muted">+{layer.weight}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 2: Action Plan Code <-> AI view toggle */}
+          <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <Badge tone="neutral" mono>03 · Action Plan</Badge>
+                <div className="inline-flex rounded-[6px] border border-line bg-canvas p-0.5 text-[11px]">
+                  {(["code", "ai"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      aria-pressed={actionView === tab}
+                      onClick={() => setActionView(tab)}
+                      className={`rounded-[4px] px-2 py-0.5 font-mono transition-colors ${
+                        actionView === tab ? "bg-surface font-medium text-ink shadow-quiet" : "text-ink-2"
+                      }`}
+                    >
+                      {tab === "code" ? "Code" : "What AI reads"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-2.5 text-[13px] text-ink-2">
+                Ship JSON-LD and verify live.
+              </p>
+
+              {actionView === "code" ? (
+                <pre className="mt-3 overflow-x-auto rounded-[8px] border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-ink">
+{`{
+  "@type": "SoftwareApplication",
+  "name": "YourBrand",
+  "offers": { "price": "29" }
+}`}
+                </pre>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-1.5 rounded-[8px] border border-line bg-canvas p-3">
+                  <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
+                    name: YourBrand
+                  </span>
+                  <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-accent">
+                    price: $29/mo
+                  </span>
+                  <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
+                    rating: 4.8/5
                   </span>
                 </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between">
+              <FileCode2 className="h-4 w-4 text-muted" aria-hidden />
+              <button
+                type="button"
+                aria-pressed={verified}
+                onClick={() => setVerified((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
+                  verified
+                    ? "border-success/40 bg-success/10 text-success"
+                    : "border-line bg-canvas text-ink hover:border-accent/40"
+                }`}
+              >
+                {verified ? <Check className="h-3.5 w-3.5" /> : null}
+                <span>{verified ? "Verified · +15 pts" : "Verify live"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card 3: Outreach & Trends mini sparkline */}
+          <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
+            <div>
+              <div className="flex items-center justify-between">
+                <Badge tone="neutral" mono>04 · Outreach &amp; Trends</Badge>
+                <div className="flex gap-1.5 text-accent">
+                  <Globe className="h-4 w-4" aria-hidden />
+                  <LineChart className="h-4 w-4" aria-hidden />
+                </div>
+              </div>
+              <p className="mt-2.5 text-[13px] text-ink-2">
+                Track cited domains and share of voice.
+              </p>
+
+              <div className="mt-4 rounded-[8px] border border-line bg-canvas p-3">
+                <svg viewBox="0 0 210 60" className="w-full overflow-visible" aria-hidden>
+                  <path d={sparkPath} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" />
+                  <circle cx="192" cy={52 - (68 / 100) * 44} r="3.5" fill="var(--accent)" />
+                  <text x="196" y={52 - (68 / 100) * 44 + 4} fill="var(--accent)" fontSize="11" fontFamily="monospace">
+                    68%
+                  </text>
+                </svg>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {SPARK_DOMAINS.map((domain) => (
+                <span
+                  key={domain}
+                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 font-mono text-[11px] text-ink-2"
+                >
+                  {domain}
+                </span>
               ))}
             </div>
-          </div>
-
-          <div className="order-1 space-y-4 lg:order-2 lg:col-span-6">
-            <Badge tone="neutral" mono>02 · Deterministic Technical Audit</Badge>
-            <h3 className="text-[24px] font-medium leading-tight text-ink">
-              Verify what AI crawlers actually receive before blaming the model.
-            </h3>
-            <p className="text-[15px] leading-relaxed text-ink-2">
-              Zero LLM tokens required. AISEO inspects <code className="font-mono text-[13px] text-ink">robots.txt</code> precedence, detects client-side SPA shells, diffs rendered headless Chrome DOM against raw HTML, and audits JSON-LD <code className="font-mono text-[13px] text-ink">@graph</code> entities in seconds.
-            </p>
-          </div>
-        </div>
-
-        {/* Supporting Capabilities Row (2 varied editorial blocks) */}
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="rounded-[12px] border border-line bg-surface p-6 sm:p-8">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              03 · Fix Studio
-            </div>
-            <h3 className="mt-2 text-[20px] font-medium text-ink">
-              Ready-to-ship /llms.txt, JSON-LD &amp; Answer-First diffs
-            </h3>
-            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-              Generates valid <code className="font-mono text-[12px] text-ink">Organization</code>,{" "}
-              <code className="font-mono text-[12px] text-ink">SoftwareApplication</code>, and{" "}
-              <code className="font-mono text-[12px] text-ink">FAQPage</code> schemas alongside side-by-side copy rewrites that convert vague hero slogans into quotable factual answers.
-            </p>
-          </div>
-
-          <div className="rounded-[12px] border border-line bg-surface p-6 sm:p-8">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              04 · Agency Pipeline
-            </div>
-            <h3 className="mt-2 text-[20px] font-medium text-ink">
-              Citation Outreach CRM &amp; branded PDF Gap Reports
-            </h3>
-            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-              Discovered publisher URLs flow straight into an outreach board (<code className="font-mono text-[12px] text-ink">discovered → pitched → featured</code>), paired with one-click PDF and Markdown exports for client sprints.
-            </p>
           </div>
         </div>
       </Container>

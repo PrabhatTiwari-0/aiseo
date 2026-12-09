@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import { Container } from "@/components/layout/Container";
@@ -9,54 +9,22 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import type { ScanReport } from "@/types/aiseo";
 
-const SAMPLE_PROMPTS = [
+const AUDIT_STEPS = [
   {
-    id: "budget",
-    engine: "Gemini",
-    prompt: "What is the best CRM under $50/month for a 10-person remote team?",
-    mentioned: false,
-    rank: null,
-    answer:
-      "For a 10-person remote team under $50/month, leading options cited across reviews are Pipedrive, HubSpot Starter, and Zoho CRM. Pipedrive stands out for visual deal pipelines.",
-    sources: [
-      { domain: "g2.com", url: "https://www.g2.com/categories/crm" },
-      { domain: "forbes.com", url: "https://www.forbes.com/advisor/business/software/best-crm/" },
-      { domain: "reddit.com", url: "https://www.reddit.com/r/SaaS/" },
-    ],
-    diagnosis: "Kova CRM is omitted despite $29/mo pricing fitting the query.",
+    title: "Reads your site like an AI crawler",
+    body: "Fetches your robots.txt, raw HTML, structured data and /llms.txt, and scores how readable your site is for AI.",
   },
   {
-    id: "pricing",
-    engine: "OpenAI",
-    prompt: "How much does Kova CRM cost for 10 users?",
-    mentioned: true,
-    rank: 1,
-    answer:
-      "Public third-party directories list Kova CRM around $99/month, though official pricing is behind an interactive page widget and needs clearer verification.",
-    sources: [
-      { domain: "kovacrm.com", url: "https://kovacrm.com/" },
-      { domain: "g2.com", url: "https://www.g2.com/products/kova-crm" },
-    ],
-    diagnosis: "Hallucination risk: AI stated $99/mo instead of actual $29/user/mo.",
+    title: "Asks AI engines your buyers' questions",
+    body: "Generates buyer-style questions for your category and records which brands each engine recommends, and why.",
   },
   {
-    id: "compare",
-    engine: "Gemini",
-    prompt: "Kova CRM vs Pipedrive for B2B sales teams",
-    mentioned: true,
-    rank: 2,
-    answer:
-      "Pipedrive offers mature marketplace integrations, while Kova CRM is positioned as a simpler alternative for small remote teams.",
-    sources: [
-      { domain: "g2.com", url: "https://www.g2.com/compare/pipedrive-vs-kova" },
-      { domain: "saasworthy.com", url: "https://www.saasworthy.com/" },
-    ],
-    diagnosis: "Appears #2 behind Pipedrive; needs an HTML comparison table.",
+    title: "Turns the gaps into an action plan",
+    body: "Orders fixes by impact and generates the code to ship, from your own page content.",
   },
 ];
 
 export function DemoSection() {
-  const [selectedPromptId, setSelectedPromptId] = useState(SAMPLE_PROMPTS[0].id);
   const [url, setUrl] = useState("");
   const [brandName, setBrandName] = useState("");
   const [competitors, setCompetitors] = useState("");
@@ -64,8 +32,6 @@ export function DemoSection() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [liveReport, setLiveReport] = useState<ScanReport | null>(null);
 
-  const activeSample =
-    SAMPLE_PROMPTS.find((p) => p.id === selectedPromptId) ?? SAMPLE_PROMPTS[0];
 
   const handleQuickAudit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,93 +76,44 @@ export function DemoSection() {
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              Interactive Demonstration
-            </div>
-            <h2 className="mt-3 text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[40px]">
-              Inspect a sample diagnosis or audit your own domain.
+            <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
+              Try it on your own site.
             </h2>
           </div>
-          <Badge tone="neutral" mono>
-            Sample = Illustrative · Quick Audit = Real Site Fetch
-          </Badge>
+          <p className="max-w-md text-[14px] text-ink-2">
+            Enter a public URL and brand name. The site checks are always real; AI answers use your configured
+            engines.
+          </p>
         </div>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-12">
-          {/* Left: Interactive Sandbox Prompt Switcher */}
-          <div className="space-y-4 rounded-[12px] border border-line bg-canvas p-5 sm:p-6 lg:col-span-7">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Illustrative Sandbox · Kova CRM
-              </span>
-              <span className="font-mono text-[11px] text-ink-2">Simulated data</span>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {SAMPLE_PROMPTS.map((item) => {
-                const active = item.id === activeSample.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedPromptId(item.id)}
-                    className={`rounded-[6px] border px-3 py-1.5 text-left text-[12px] font-medium transition-colors ${
-                      active
-                        ? "border-accent bg-surface text-ink shadow-quiet"
-                        : "border-line bg-subtle/60 text-ink-2 hover:text-ink"
-                    }`}
-                  >
-                    {item.engine}: {item.prompt.slice(0, 34)}…
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-4 rounded-[10px] border border-line bg-surface p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[14px] font-medium text-ink">{activeSample.prompt}</span>
-                <Badge tone={activeSample.mentioned ? (activeSample.rank === 1 ? "warning" : "success") : "error"} mono>
-                  {activeSample.mentioned ? `Rank #${activeSample.rank}` : "Brand Absent"}
-                </Badge>
-              </div>
-
-              <p className="text-[14px] leading-relaxed text-ink-2">{activeSample.answer}</p>
-
-              <div className="rounded-[8px] border border-line bg-subtle px-3.5 py-2.5 text-[13px] text-ink">
-                <strong className="font-medium">Diagnosis: </strong>
-                {activeSample.diagnosis}
-              </div>
-
-              <div>
-                <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">
-                  Cited Third-Party Sources
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {activeSample.sources.map((src) => (
-                    <a
-                      key={src.url}
-                      href={src.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-canvas px-2.5 py-1 font-mono text-[11px] text-ink-2 hover:border-accent hover:text-ink"
-                    >
-                      <span>{src.domain}</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </div>
+          {/* Left: what an audit does */}
+          <div className="rounded-[12px] border border-line bg-canvas p-5 sm:p-6 lg:col-span-7">
+            <h3 className="text-[18px] font-medium text-ink">What happens when you run an audit</h3>
+            <ol className="mt-4 space-y-4">
+              {AUDIT_STEPS.map((step, i) => (
+                <li key={step.title} className="flex gap-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface font-mono text-[11px] text-accent">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <div className="text-[14px] font-medium text-ink">{step.title}</div>
+                    <p className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 border-t border-line pt-4 text-[13px] text-ink-2">
+              Want to see a finished report first?{" "}
+              <a href="/workspace?scan=kova-sandbox" className="font-medium text-accent hover:underline">
+                View an example report
+              </a>
+            </p>
           </div>
 
           {/* Right: Live Quick Audit Form */}
           <div className="rounded-[12px] border border-line bg-canvas p-5 sm:p-6 lg:col-span-5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent">
-              Run Real Technical + Visibility Scan
-            </div>
-            <h3 className="mt-1.5 text-[18px] font-medium text-ink">
-              Test any public website URL
-            </h3>
+            <h3 className="text-[18px] font-medium text-ink">Run a quick audit</h3>
             <p className="mt-1 text-[13px] text-ink-2">
               Fetches live <code className="font-mono text-[12px]">robots.txt</code>, HTML, and JSON-LD from your site. Uses Gemini Search if configured on the server, or clearly labeled Demo Mode otherwise.
             </p>
@@ -294,7 +211,7 @@ export function DemoSection() {
                   size="sm"
                   className="w-full"
                 >
-                  Open Full 3D Report &amp; Fixes
+                  Open the full report
                 </ButtonLink>
               </div>
             )}

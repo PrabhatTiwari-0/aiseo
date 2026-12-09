@@ -38,16 +38,16 @@ export function PromptSimulatorBar() {
 
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-1 sm:w-auto">
-      {err && <div className="font-mono text-[10px] text-error">{err}</div>}
+      {err && <div className="text-caption text-error-ink">{err}</div>}
       <form
         onSubmit={handleProbe}
-        className="flex w-full items-center gap-1.5 rounded-[8px] border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md sm:w-auto"
+        className="flex w-full items-center gap-1.5 rounded-card border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md sm:w-auto"
       >
         <select
           value={engine}
           onChange={(e) => setEngine(e.target.value as "gemini" | "perplexity" | "openai")}
           aria-label="Select AI engine"
-          className="shrink-0 rounded-[6px] border border-line bg-canvas px-2 py-1 font-mono text-[10px] text-ink focus:border-accent focus:outline-none"
+          className="h-8 shrink-0 rounded-control border border-line bg-canvas px-2 text-caption font-medium text-ink focus:border-accent focus:outline-none"
         >
           <option value="gemini">Gemini</option>
           <option value="perplexity">Perplexity</option>
@@ -58,14 +58,14 @@ export function PromptSimulatorBar() {
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={`Probe a buyer question for ${report.brand_name}...`}
-          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-ink placeholder:text-muted focus:outline-none sm:w-64 sm:flex-none"
+          className="h-8 min-w-0 flex-1 bg-transparent px-2 text-body-sm text-ink placeholder:text-muted focus:outline-none sm:w-64 sm:flex-none"
         />
         <button
           type="submit"
           disabled={busy || !prompt.trim()}
-          className="flex shrink-0 items-center gap-1 rounded-[6px] bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line bg-canvas px-3 text-caption font-medium text-ink transition-colors hover:bg-neutral-subtle disabled:opacity-40"
         >
-          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowRight className="h-3 w-3" />}
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5 text-accent-ink" />}
           <span>Probe</span>
         </button>
       </form>

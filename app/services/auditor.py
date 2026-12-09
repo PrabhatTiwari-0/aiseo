@@ -7,8 +7,10 @@ Checks robots.txt AI crawler policies, SSR/raw HTML extractability,
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
+import socket
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -22,6 +24,7 @@ from app.models import (
     LlmsTxtCheck,
     RenderCheck,
     SchemaCheck,
+    ScoreComponent,
     TechnicalAuditResult,
 )
 from app.services.js_diff import diff_raw_vs_rendered
@@ -44,6 +47,28 @@ QUESTION_PREFIX_RE = re.compile(
 )
 PRICE_SIGNAL_RE = re.compile(
     r"(\$\s?\d+|€\s?\d+|£\s?\d+|₹\s?\d+|/\s?(mo|month|yr|year|user|seat)|pricing|free plan|free tier)",
+    re.IGNORECASE,
+)
+# For copy we need real price information, not just the word "pricing" (often a nav link).
+PRICE_FACT_RE = re.compile(
+    r"(\$\s?\d+|€\s?\d+|£\s?\d+|₹\s?\d+|/\s?(mo|month|yr|year|user|seat)\b|free plan|free tier)",
+    re.IGNORECASE,
+)
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+SOCIAL_PROFILE_HOSTS = (
+    "linkedin.com",
+    "twitter.com",
+    "x.com",
+    "github.com",
+    "facebook.com",
+    "instagram.com",
+    "youtube.com",
+    "crunchbase.com",
+)
+# Pages that don't belong in an /llms.txt "important pages" list.
+JUNK_LINK_RE = re.compile(
+    r"(log ?in|sign ?in|sign ?up|register|logout|log out|account|cart|checkout|"
+    r"privacy|terms|cookie|legal|careers?|jobs)",
     re.IGNORECASE,
 )
 SPA_MARKERS = ("__next_data__", "data-reactroot", 'id="root"', 'id="app"', "ng-version")
@@ -198,12 +223,62 @@ def _extract_internal_links(soup: BeautifulSoup, base_url: str) -> list[dict[str
         abs_url = urljoin(base_url, href)
         if urlparse(abs_url).netloc == parsed_base.netloc and abs_url not in seen:
             label = re.sub(r"\s+", " ", a_tag.get_text(" ", strip=True))[:70]
-            if label:
+            if label and not JUNK_LINK_RE.search(f"{label} {urlparse(abs_url).path}"):
                 seen.add(abs_url)
                 links.append({"title": label, "url": abs_url})
         if len(links) >= 12:
             break
     return links
+
+
+def _extract_social_profiles(soup: BeautifulSoup) -> list[str]:
+    """Official profile links (LinkedIn, X, GitHub, ...) for Organization sameAs."""
+    profiles: list[str] = []
+    for a_tag in soup.find_all("a", href=True):
+        href = str(a_tag["href"]).strip()
+        parsed = urlparse(href)
+        host = parsed.netloc.lower().removeprefix("www.")
+        if parsed.scheme not in ("http", "https") or not any(
+            host == h or host.endswith(f".{h}") for h in SOCIAL_PROFILE_HOSTS
+        ):
+            continue
+        path = parsed.path.strip("/")
+        # Skip share/intent buttons and bare domains; keep profile pages.
+        if not path or re.search(r"(share|intent|sharer|status/)", href, re.IGNORECASE):
+            continue
+        clean = f"{parsed.scheme}://{parsed.netloc}/{path}"
+        if clean not in profiles:
+            profiles.append(clean)
+        if len(profiles) >= 6:
+            break
+    return profiles
+
+
+def _extract_qa_pairs(question_tags: list) -> list[dict[str, str]]:
+    """Pair each question heading with the text right below it (up to the next heading)."""
+    pairs: list[dict[str, str]] = []
+    for tag in question_tags:
+        question = re.sub(r"\s+", " ", tag.get_text(" ", strip=True))
+        parts: list[str] = []
+        for sibling in tag.find_next_siblings():
+            if sibling.name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                break
+            if sibling.name in ("p", "ul", "ol", "div", "table"):
+                text = re.sub(r"\s+", " ", sibling.get_text(" ", strip=True))
+                if text:
+                    parts.append(text)
+            if sum(len(p.split()) for p in parts) >= 60:
+                break
+        answer = " ".join(parts).strip()
+        words = answer.split()
+        if len(words) < 5:
+            continue
+        if len(words) > 90:
+            answer = " ".join(words[:90]).rstrip(",;:") + "…"
+        pairs.append({"question": question, "answer": answer})
+        if len(pairs) >= 8:
+            break
+    return pairs
 
 
 def analyze_html_document(
@@ -221,6 +296,7 @@ def analyze_html_document(
 
     schema_check = extract_json_ld(soup)
     internal_links = _extract_internal_links(soup, base_url)
+    social_profiles = _extract_social_profiles(soup)
 
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
@@ -245,6 +321,14 @@ def analyze_html_document(
         if tag.get_text(strip=True)
     ]
     question_headings = [h for h in h2_h3_texts if h.endswith("?") or QUESTION_PREFIX_RE.match(h)]
+    qa_pairs = _extract_qa_pairs(
+        [
+            tag
+            for tag in h2_h3_tags
+            if (text := re.sub(r"\s+", " ", tag.get_text(" ", strip=True)))
+            and (text.endswith("?") or QUESTION_PREFIX_RE.match(text))
+        ]
+    )
     q_ratio = round(len(question_headings) / len(h2_h3_texts), 2) if h2_h3_texts else 0.0
 
     paragraphs = [
@@ -258,7 +342,12 @@ def analyze_html_document(
         else 0.0
     )
 
-    price_snippets = _extract_price_snippets([*non_empty_paragraphs, visible_text[:2000]])
+    price_chunks = [*non_empty_paragraphs, visible_text[:2000]]
+    # The meta description often carries the headline price; use it for copy, not scoring.
+    price_snippets = _extract_price_snippets([meta_description, *price_chunks])
+    # Scoring keeps its original meaning (any pricing signal anywhere), independent of
+    # which snippets are clean enough for generated copy.
+    has_pricing_signals = any(PRICE_SIGNAL_RE.search(chunk) for chunk in price_chunks)
 
     answer_first = AnswerFirstMetrics(
         word_count=word_count,
@@ -269,7 +358,7 @@ def analyze_html_document(
         table_count=len(soup.find_all("table")),
         list_count=len(soup.find_all(["ul", "ol"])),
         avg_paragraph_words=avg_p_words,
-        has_pricing_signals=bool(price_snippets),
+        has_pricing_signals=has_pricing_signals,
     )
     render_check = RenderCheck(
         final_url=base_url,
@@ -286,20 +375,162 @@ def analyze_html_document(
         key_paragraphs=non_empty_paragraphs[:8],
         internal_links=internal_links,
         price_snippets=price_snippets,
+        social_profiles=social_profiles,
+        qa_pairs=qa_pairs,
     )
     return render_check, schema_check, answer_first, context
 
 
 def _extract_price_snippets(chunks: list[str]) -> list[str]:
+    """Whole sentences that mention pricing (never cut mid-word), deduplicated."""
     snippets: list[str] = []
     for chunk in chunks:
-        for match in PRICE_SIGNAL_RE.finditer(chunk):
-            snippet = chunk[max(0, match.start() - 35) : min(len(chunk), match.end() + 55)].strip()
-            if snippet and snippet not in snippets:
-                snippets.append(snippet)
+        for sentence in SENTENCE_SPLIT_RE.split(chunk):
+            sentence = sentence.strip()
+            match = PRICE_FACT_RE.search(sentence)
+            # Nav fragments like "Log in Pricing Docs" aren't usable copy.
+            if not sentence or not match or len(sentence.split()) < 6:
+                continue
+            if len(sentence) > 220:
+                # Very long run-on text: keep whole words around the match.
+                start = max(0, match.start() - 80)
+                end = min(len(sentence), match.end() + 120)
+                window = sentence[start:end]
+                if start > 0:
+                    window = window.split(" ", 1)[-1]
+                if end < len(sentence):
+                    window = window.rsplit(" ", 1)[0]
+                sentence = ("…" if start > 0 else "") + window.strip() + ("…" if end < len(sentence) else "")
+            if any(sentence in s or s in sentence for s in snippets):
+                continue
+            snippets.append(sentence)
             if len(snippets) >= 4:
                 return snippets
     return snippets
+
+
+def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, int]:
+    """Points for question headings (8), tables/lists (6), and pricing/concise copy (6)."""
+    if answer_first.question_heading_ratio >= 0.25:
+        headings = 8
+    elif answer_first.question_headings:
+        headings = 4
+    else:
+        headings = 0
+
+    if answer_first.table_count > 0 or answer_first.list_count >= 2:
+        structure = 6
+    elif answer_first.list_count == 1:
+        structure = 3
+    else:
+        structure = 0
+
+    if answer_first.has_pricing_signals and 10 <= answer_first.avg_paragraph_words <= 65:
+        facts = 6
+    elif answer_first.has_pricing_signals or (0 < answer_first.avg_paragraph_words <= 80):
+        facts = 3
+    else:
+        facts = 0
+    return headings, structure, facts
+
+
+def readiness_components(
+    render_check: RenderCheck,
+    crawler_statuses: list[CrawlerRuleStatus],
+    llms_txt: LlmsTxtCheck,
+    schema_check: SchemaCheck,
+    answer_first: AnswerFirstMetrics,
+) -> list[ScoreComponent]:
+    """Points earned per readiness area (max 20/25/20/15/20 = 100), in display order."""
+    words = answer_first.word_count
+
+    # AI bot access (20)
+    blocked = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
+    if not blocked:
+        crawlers = ScoreComponent(
+            category="crawlers", label="AI bots allowed in", earned=20, max_points=20,
+            summary="No AI search crawlers are blocked in robots.txt.",
+        )
+    else:
+        crawlers = ScoreComponent(
+            category="crawlers", label="AI bots allowed in",
+            earned=max(0, round(20 * (1 - len(blocked) / max(len(crawler_statuses), 1)))),
+            max_points=20,
+            summary=f"{len(blocked)} of {len(crawler_statuses)} AI crawlers blocked: {', '.join(blocked)}.",
+        )
+
+    # Rendering (25)
+    if render_check.fetch_error:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript", earned=0, max_points=25,
+            summary="The page could not be fetched, so nothing was readable.",
+        )
+    elif render_check.ssr_extractable:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript", earned=25, max_points=25,
+            summary=f"{words} words are readable in the raw HTML.",
+        )
+    else:
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript",
+            earned=8 if words > 40 else 0, max_points=25,
+            summary=f"Only {words} words are readable without running JavaScript.",
+        )
+
+    # Structured data (20)
+    if not schema_check.missing_recommended and schema_check.block_count > 0:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=20, max_points=20,
+            summary=f"Found {', '.join(schema_check.found_types)}.",
+        )
+    elif schema_check.block_count > 0:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=10, max_points=20,
+            summary=f"Missing {', '.join(schema_check.missing_recommended)}.",
+        )
+    else:
+        schema = ScoreComponent(
+            category="schema", label="Structured data (JSON-LD)", earned=0, max_points=20,
+            summary="No JSON-LD structured data found.",
+        )
+
+    # /llms.txt (15)
+    if llms_txt.exists and llms_txt.has_links:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=15, max_points=15,
+            summary=f"Live with {llms_txt.line_count} lines and links.",
+        )
+    elif llms_txt.exists:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=8, max_points=15,
+            summary="Exists but has no Markdown links to key pages.",
+        )
+    else:
+        llms = ScoreComponent(
+            category="llms_txt", label="/llms.txt guide for AI", earned=0, max_points=15,
+            summary="No /llms.txt at the domain root.",
+        )
+
+    # Answer-ready content (20)
+    headings, structure, facts = _answer_first_points(answer_first)
+    gaps = []
+    if headings < 8:
+        gaps.append("few question-style headings")
+    if structure < 6:
+        gaps.append("no comparison tables or lists")
+    if facts < 6:
+        gaps.append("pricing or concise answers missing")
+    content = ScoreComponent(
+        category="content", label="Answer-ready page content",
+        earned=headings + structure + facts, max_points=20,
+        summary=(
+            ("Gaps: " + "; ".join(gaps) + ".")
+            if gaps
+            else "Question headings, tables or lists, and pricing are all present."
+        ),
+    )
+
+    return [crawlers, rendering, schema, llms, content]
 
 
 def score_technical_readiness(
@@ -309,8 +540,21 @@ def score_technical_readiness(
     schema_check: SchemaCheck,
     answer_first: AnswerFirstMetrics,
 ) -> tuple[int, list[AuditFinding]]:
-    """Compute a 0-100 AI-Readiness score and itemized AuditFinding list."""
-    score = 0
+    """Compute a 0-100 AI-Readiness score and itemized AuditFinding list.
+
+    The score is the sum of `readiness_components`, so the per-area breakdown shown to
+    users always adds up to the headline number.
+    """
+    score = sum(
+        c.earned
+        for c in readiness_components(
+            render_check=render_check,
+            crawler_statuses=crawler_statuses,
+            llms_txt=llms_txt,
+            schema_check=schema_check,
+            answer_first=answer_first,
+        )
+    )
     findings: list[AuditFinding] = []
 
     # 1. Rendering & Crawlability (25 pts)
@@ -325,7 +569,6 @@ def score_technical_readiness(
             )
         )
     elif render_check.ssr_extractable:
-        score += 25
         findings.append(
             AuditFinding(
                 category="rendering",
@@ -336,7 +579,6 @@ def score_technical_readiness(
             )
         )
     else:
-        score += 8 if answer_first.word_count > 40 else 0
         findings.append(
             AuditFinding(
                 category="rendering",
@@ -370,7 +612,6 @@ def score_technical_readiness(
     # 2. AI Bot Policies (20 pts)
     blocked_bots = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
     if not blocked_bots:
-        score += 20
         findings.append(
             AuditFinding(
                 category="crawlers",
@@ -381,7 +622,6 @@ def score_technical_readiness(
             )
         )
     else:
-        score += max(0, round(20 * (1 - len(blocked_bots) / max(len(crawler_statuses), 1))))
         findings.append(
             AuditFinding(
                 category="crawlers",
@@ -394,7 +634,6 @@ def score_technical_readiness(
 
     # 3. JSON-LD Structured Data (20 pts)
     if not schema_check.missing_recommended and schema_check.block_count > 0:
-        score += 20
         findings.append(
             AuditFinding(
                 category="schema",
@@ -405,7 +644,6 @@ def score_technical_readiness(
             )
         )
     elif schema_check.block_count > 0:
-        score += 10
         findings.append(
             AuditFinding(
                 category="schema",
@@ -431,7 +669,6 @@ def score_technical_readiness(
 
     # 4. /llms.txt Readiness (15 pts)
     if llms_txt.exists and llms_txt.has_links:
-        score += 15
         findings.append(
             AuditFinding(
                 category="llms_txt",
@@ -442,7 +679,6 @@ def score_technical_readiness(
             )
         )
     elif llms_txt.exists:
-        score += 8
         findings.append(
             AuditFinding(
                 category="llms_txt",
@@ -464,23 +700,7 @@ def score_technical_readiness(
         )
 
     # 5. Answer-First Content Structure (20 pts)
-    af_points = 0
-    if answer_first.question_heading_ratio >= 0.25:
-        af_points += 8
-    elif answer_first.question_headings:
-        af_points += 4
-
-    if answer_first.table_count > 0 or answer_first.list_count >= 2:
-        af_points += 6
-    elif answer_first.list_count == 1:
-        af_points += 3
-
-    if answer_first.has_pricing_signals and 10 <= answer_first.avg_paragraph_words <= 65:
-        af_points += 6
-    elif answer_first.has_pricing_signals or (0 < answer_first.avg_paragraph_words <= 80):
-        af_points += 3
-
-    score += af_points
+    af_points = sum(_answer_first_points(answer_first))
     findings.append(
         AuditFinding(
             category="content",
@@ -506,6 +726,41 @@ def score_technical_readiness(
     return max(0, min(100, score)), findings
 
 
+def validate_public_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes and private, loopback, or link-local SSRF targets."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("URL must use http or https with a valid hostname.")
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        raise ValueError("Target URL must be a public internet host.")
+
+    # Direct IP literal check
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError("Target URL must resolve to a public internet address.")
+        return
+    except ValueError as exc:
+        if "public internet" in str(exc):
+            raise
+
+    # DNS resolution check (if DNS is reachable)
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return
+    for info in infos:
+        addr = info[4][0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError("Target URL must resolve to a public internet address.")
+
+
 async def audit_website(
     url: str,
     timeout_seconds: float = 12.0,
@@ -513,6 +768,7 @@ async def audit_website(
     js_diff_timeout_seconds: float = 15.0,
 ) -> TechnicalAuditResult:
     """Fetch homepage, robots.txt, and llms.txt concurrently and produce a TechnicalAuditResult."""
+    validate_public_url(url)
     parsed = urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     robots_url = f"{origin}/robots.txt"

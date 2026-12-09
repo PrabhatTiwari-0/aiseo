@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CrawlerRuleStatus(BaseModel):
@@ -97,6 +97,23 @@ class ExtractedSiteContext(BaseModel):
     key_paragraphs: list[str] = Field(default_factory=list)
     internal_links: list[dict[str, str]] = Field(default_factory=list)
     price_snippets: list[str] = Field(default_factory=list)
+    social_profiles: list[str] = Field(
+        default_factory=list, description="Official profile URLs linked from the page (for sameAs)."
+    )
+    qa_pairs: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Question headings already on the page with the text that answers them.",
+    )
+
+
+class ScoreComponent(BaseModel):
+    """Points earned in one readiness area; the components sum to `readiness_score`."""
+
+    category: Literal["crawlers", "rendering", "schema", "llms_txt", "content"]
+    label: str
+    earned: int = Field(ge=0)
+    max_points: int = Field(gt=0)
+    summary: str
 
 
 class TechnicalAuditResult(BaseModel):
@@ -110,3 +127,59 @@ class TechnicalAuditResult(BaseModel):
     answer_first: AnswerFirstMetrics
     findings: list[AuditFinding] = Field(default_factory=list)
     extracted_context: ExtractedSiteContext = Field(default_factory=ExtractedSiteContext)
+    score_breakdown: list[ScoreComponent] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _fill_score_breakdown(self) -> TechnicalAuditResult:
+        # Reports saved before the breakdown existed (and hand-built fixtures) get it derived
+        # from their stored metrics. Imported lazily: the scoring rules live in the auditor
+        # service, which itself imports these models.
+        if not self.score_breakdown:
+            from app.services.auditor import readiness_components
+
+            self.score_breakdown = readiness_components(
+                render_check=self.render_check,
+                crawler_statuses=self.crawler_statuses,
+                llms_txt=self.llms_txt,
+                schema_check=self.schema_check,
+                answer_first=self.answer_first,
+            )
+        return self
+
+
+class QuickAuditRequest(BaseModel):
+    """Public quick-audit input payload."""
+
+    url: str = Field(..., min_length=3, max_length=512)
+
+
+class QuickAuditBot(BaseModel):
+    """Per-bot crawl permission summary for the hero X-ray."""
+
+    name: str
+    allowed: bool
+
+
+class QuickAuditIssue(BaseModel):
+    """Compact issue pill for the hero X-ray result."""
+
+    code: str = ""
+    label: str
+    severity: Literal["bad", "warn"]
+    points_lost: int = Field(ge=0)
+
+
+class QuickAuditResponse(BaseModel):
+    """Lightweight deterministic audit response for the landing X-ray."""
+
+    url: str
+    final_url: str
+    readiness_score: int = Field(ge=0, le=100)
+    score_breakdown: list[ScoreComponent] = Field(default_factory=list)
+    bots: list[QuickAuditBot] = Field(default_factory=list)
+    has_llms_txt: bool
+    jsonld_types: list[str] = Field(default_factory=list)
+    price_visible_in_html: bool
+    title: str = ""
+    h1: str = ""
+    top_issues: list[QuickAuditIssue] = Field(default_factory=list)

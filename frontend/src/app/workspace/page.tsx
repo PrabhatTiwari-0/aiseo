@@ -1,37 +1,67 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
-import { Citation2DFallback } from "@/components/hud/Citation2DFallback";
+import { AnswersView } from "@/components/hud/AnswersView";
+import { AppSidebar } from "@/components/hud/AppSidebar";
+import { AuthModal } from "@/components/hud/AuthModal";
 import { CommandBar } from "@/components/hud/CommandBar";
+import { FirstAuditView } from "@/components/hud/FirstAuditView";
 import { FixesStudio } from "@/components/hud/FixesStudio";
-import { LeftRail } from "@/components/hud/LeftRail";
-import { NodeInspectorDrawer } from "@/components/hud/NodeInspectorDrawer";
+import { LiveScanView } from "@/components/hud/LiveScanView";
 import { OutreachBoard } from "@/components/hud/OutreachBoard";
 import { OverviewView } from "@/components/hud/OverviewView";
-import { PromptSimulatorBar } from "@/components/hud/PromptSimulatorBar";
 import { ScanModal } from "@/components/hud/ScanModal";
-import { SiteXRayChecklist } from "@/components/hud/SiteXRayChecklist";
+import { SiteAuditView } from "@/components/hud/SiteAuditView";
 import { TopBar } from "@/components/hud/TopBar";
 import { TrendsView } from "@/components/hud/TrendsView";
-import { XRayInspectorPanel } from "@/components/hud/XRayInspectorPanel";
-import {
-  DynamicCitationConstellation,
-  DynamicSiteXRayStack,
-} from "@/components/three/DynamicScenes";
-import { WebGLGuard } from "@/components/three/WebGLGuard";
-import { fetchHealth, fetchHistory, fetchSandbox, fetchScanWithGraph } from "@/lib/api";
+import { SkeletonTableRows, SkeletonTileRow } from "@/components/hud/ui/Skeleton";
+import { ToastViewport } from "@/components/hud/ui/Toast";
+import { UpgradeModal } from "@/components/hud/UpgradeModal";
+import { EXAMPLE_SCAN_ID, fetchHealth, fetchHistory, fetchMe, fetchSandbox, fetchScanWithGraph, getStoredToken } from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
+import type { ActionCategory } from "@/types/aiseo";
 
-const VALID_TABS = new Set<ActiveWorkspace>([
-  "overview",
-  "constellation",
-  "xray",
-  "outreach",
-  "trends",
-  "fixes",
+const TAB_ALIASES: Record<string, ActiveWorkspace> = {
+  overview: "overview",
+  answers: "constellation",
+  constellation: "constellation",
+  audit: "xray",
+  xray: "xray",
+  plan: "fixes",
+  fixes: "fixes",
+  outreach: "outreach",
+  trends: "trends",
+};
+
+const CANONICAL_TAB_SLUG: Record<ActiveWorkspace, string> = {
+  overview: "overview",
+  constellation: "answers",
+  xray: "audit",
+  fixes: "plan",
+  outreach: "outreach",
+  trends: "trends",
+};
+
+const VALID_FIX_ITEMS = new Set<ActionCategory>([
+  "crawlers",
+  "llms_txt",
+  "schema",
+  "content",
+  "rendering",
 ]);
+
+function guessBrandFromUrl(raw: string): string {
+  try {
+    const withProto = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
+    const host = new URL(withProto).hostname.replace(/^www\./i, "");
+    const first = host.split(".")[0] ?? "";
+    return first ? first.charAt(0).toUpperCase() + first.slice(1) : "";
+  } catch {
+    return "";
+  }
+}
 
 function WorkspaceShell() {
   const searchParams = useSearchParams();
@@ -39,160 +69,254 @@ function WorkspaceShell() {
   const report = useAiseoStore((s) => s.report);
   const graph = useAiseoStore((s) => s.graph);
   const activeWorkspace = useAiseoStore((s) => s.activeWorkspace);
-  const renderDimension = useAiseoStore((s) => s.renderDimension);
-  const triggerCameraPreset = useAiseoStore((s) => s.triggerCameraPreset);
+  const requestedFixItem = useAiseoStore((s) => s.requestedFixItem);
+  const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
+  const user = useAiseoStore((s) => s.user);
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
+  const openFixItem = useAiseoStore((s) => s.openFixItem);
+  const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
+  const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
+  const setScanPrefill = useAiseoStore((s) => s.setScanPrefill);
   const setHealth = useAiseoStore((s) => s.setHealth);
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setHistory = useAiseoStore((s) => s.setHistory);
   const setReducedMotion = useAiseoStore((s) => s.setReducedMotion);
 
   const [bootError, setBootError] = useState<string | null>(null);
+  const [noScans, setNoScans] = useState(false);
+  const [quotaBannerDismissed, setQuotaBannerDismissed] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   useEffect(() => {
-    const tabParam = searchParams.get("tab") as ActiveWorkspace | null;
-    if (tabParam && VALID_TABS.has(tabParam)) {
-      setActiveWorkspace(tabParam);
-    }
-  }, [searchParams, setActiveWorkspace]);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeWorkspace]);
 
+  useEffect(() => {
+    const rawTab = searchParams.get("tab")?.toLowerCase() ?? "";
+    const resolvedTab = TAB_ALIASES[rawTab];
+    const itemParam = searchParams.get("item") as ActionCategory | null;
+    if (resolvedTab === "fixes" && itemParam && VALID_FIX_ITEMS.has(itemParam)) {
+      openFixItem(itemParam);
+    } else if (resolvedTab) {
+      setActiveWorkspace(resolvedTab);
+    }
+  }, [searchParams, setActiveWorkspace, openFixItem]);
+
+  // One-time: motion preference, backend health, scan history.
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReducedMotion(media.matches);
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     media.addEventListener("change", onChange);
 
-    const scanId = searchParams.get("scan");
-    const loadInitialData = scanId ? fetchScanWithGraph(scanId) : fetchSandbox();
+    const token = getStoredToken();
+    if (token) {
+      fetchMe(token)
+        .then((u) => useAiseoStore.getState().setAuthSession(token, u))
+        .catch(() => useAiseoStore.getState().setAuthSession(null, null));
+    }
 
-    Promise.all([fetchHealth(), loadInitialData, fetchHistory()])
-      .then(([healthData, scanData, historyData]) => {
+    Promise.all([fetchHealth(), fetchHistory()])
+      .then(([healthData, historyData]) => {
         setHealth(healthData);
-        setReportAndGraph(scanData.report, scanData.graph);
         setHistory(historyData);
       })
       .catch((err) => {
-        setBootError(
-          err instanceof Error
-            ? err.message
-            : "Could not reach FastAPI backend on port 8000.",
-        );
+        setBootError(err instanceof Error ? err.message : "Could not reach FastAPI backend on port 8000.");
       });
 
     return () => media.removeEventListener("change", onChange);
-  }, [searchParams, setHealth, setHistory, setReducedMotion, setReportAndGraph]);
+  }, [setHealth, setHistory, setReducedMotion]);
+
+  // Show the scan named in the URL; otherwise the latest scan. Never default to the example.
+  const scanParam = searchParams.get("scan");
+  useEffect(() => {
+    if (scanParam && useAiseoStore.getState().report?.id === scanParam) return; // URL just caught up
+    let cancelled = false;
+    (async () => {
+      try {
+        let id = scanParam;
+        if (!id) {
+          const historyData = await fetchHistory();
+          if (cancelled) return;
+          if (historyData.length === 0) {
+            setNoScans(true);
+            return;
+          }
+          id = historyData[0].id;
+        }
+        const data = id === EXAMPLE_SCAN_ID ? await fetchSandbox() : await fetchScanWithGraph(id);
+        if (cancelled) return;
+        setNoScans(false);
+        setReportAndGraph(data.report, data.graph);
+      } catch (err) {
+        if (!cancelled) {
+          setBootError(err instanceof Error ? err.message : "Could not load this scan.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [scanParam, setReportAndGraph]);
+
+  // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...).
+  const urlParam = searchParams.get("url");
+  useEffect(() => {
+    if (!urlParam) return;
+    setScanPrefill({ url: urlParam, brand: guessBrandFromUrl(urlParam) });
+    if (useAiseoStore.getState().report) {
+      setScanModalOpen(true);
+    }
+    const params = new URLSearchParams(window.location.search);
+    params.delete("url");
+    const qs = params.toString();
+    router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+  }, [urlParam, setScanPrefill, setScanModalOpen, router]);
+
+  // Keep the address bar in sync with what's on screen, so refresh and shared links work.
+  const reportId = report?.id;
+  useEffect(() => {
+    if (!reportId || liveScanOpen) return;
+    const params = new URLSearchParams(window.location.search);
+    const canonicalTab = CANONICAL_TAB_SLUG[activeWorkspace];
+    const desiredItem = activeWorkspace === "fixes" ? requestedFixItem : null;
+    if (
+      params.get("scan") === reportId &&
+      params.get("tab") === canonicalTab &&
+      (params.get("item") ?? null) === desiredItem &&
+      !params.has("url")
+    ) {
+      return;
+    }
+    params.delete("url");
+    params.set("scan", reportId);
+    params.set("tab", canonicalTab);
+    if (desiredItem) params.set("item", desiredItem);
+    else params.delete("item");
+    router.replace(`/workspace?${params.toString()}`, { scroll: false });
+  }, [reportId, activeWorkspace, requestedFixItem, liveScanOpen, router]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      <TopBar />
-      <CommandBar />
-      <ScanModal />
+    <div className="flex min-h-screen bg-canvas text-ink">
+      <AppSidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <CommandBar />
+        <ScanModal />
 
-      {bootError && (
-        <div className="m-6 rounded-[10px] border border-error/30 bg-error/10 p-4 text-[13px] text-error">
-          <strong>Backend connection error:</strong> {bootError}. Start FastAPI with{" "}
-          <code className="font-mono">uv run uvicorn app.main:app --reload --port 8000</code>.
-        </div>
-      )}
+        {user &&
+          user.monthly_scan_quota > 0 &&
+          user.scans_used_this_month / user.monthly_scan_quota >= 0.8 &&
+          !quotaBannerDismissed && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warning/30 bg-warning-subtle/40 px-4 py-2 text-body-sm text-ink sm:px-6">
+              <span>
+                You&apos;ve used{" "}
+                <strong className="font-semibold tabular-nums">
+                  {user.scans_used_this_month} of {user.monthly_scan_quota}
+                </strong>{" "}
+                monthly scans on your <span className="capitalize">{user.plan_tier}</span> plan.
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setUpgradeModal({
+                      open: true,
+                      requiredPlan: user.plan_tier === "free" ? "starter" : "growth",
+                      reason: "Upgrade your plan for higher monthly scan and AI check limits.",
+                    })
+                  }
+                  className="font-medium text-accent-ink hover:underline"
+                >
+                  Upgrade plan →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuotaBannerDismissed(true)}
+                  className="text-caption text-muted hover:text-ink"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
-      {!report || !graph ? (
-        !bootError && (
-          <div className="flex flex-1 items-center justify-center font-mono text-xs text-muted">
-            Loading workspace...
+        {bootError && (
+          <div className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-error/30 bg-error-subtle p-4 text-body-sm text-error-ink sm:m-6">
+            <span>Can&apos;t reach the OpticGEO service.</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[32px] rounded-btn border border-line bg-surface px-3 text-body-sm font-medium text-ink hover:bg-neutral-subtle"
+            >
+              Retry
+            </button>
           </div>
-        )
-      ) : (
-        <main className="flex flex-1 flex-col overflow-hidden">
-          {activeWorkspace === "overview" && (
-            <div className="flex-1 overflow-y-auto bg-canvas">
-              <OverviewView />
-            </div>
-          )}
+        )}
 
-          {activeWorkspace === "constellation" && (
-            <div className="flex flex-1 flex-col lg:h-[calc(100vh-53px)] lg:flex-row">
-              <LeftRail />
-
-              <div className="relative h-[460px] flex-1 bg-canvas lg:h-full">
-                {renderDimension === "3d" ? (
-                  <>
-                    <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
-                      <DynamicCitationConstellation graph={graph} />
-                    </WebGLGuard>
-
-                    <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2 sm:inset-x-4 sm:bottom-4 sm:gap-3">
-                      <div className="pointer-events-auto flex items-center gap-1 rounded-[8px] border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md">
-                        {(["iso", "top", "reset"] as const).map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => triggerCameraPreset(preset)}
-                            className="rounded-[6px] px-2.5 py-1 font-mono text-[10px] uppercase text-ink-2 transition-colors hover:bg-subtle hover:text-ink"
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-
-                      <PromptSimulatorBar />
-                    </div>
-                  </>
-                ) : (
-                  <Citation2DFallback report={report} graph={graph} />
-                )}
+        {liveScanOpen ? (
+          <main className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
+            <LiveScanView />
+          </main>
+        ) : noScans && !report ? (
+          <main className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
+            <FirstAuditView />
+          </main>
+        ) : !report || !graph ? (
+          !bootError && (
+            <main className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+              <SkeletonTileRow />
+              <SkeletonTableRows rows={5} />
+            </main>
+          )
+        ) : (
+          <main className="flex flex-1 flex-col overflow-hidden pb-16 md:pb-0">
+            {activeWorkspace === "overview" && (
+              <div key="overview" className="flex-1 overflow-y-auto bg-canvas">
+                <OverviewView />
               </div>
+            )}
 
-              <NodeInspectorDrawer />
-            </div>
-          )}
-
-          {activeWorkspace === "xray" && (
-            <div className="flex flex-1 flex-col lg:h-[calc(100vh-53px)] lg:flex-row">
-              <LeftRail />
-
-              <div className="relative h-[440px] flex-1 bg-canvas lg:h-full">
-                {renderDimension === "3d" ? (
-                  <WebGLGuard
-                    fallback={
-                      <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
-                        WebGL unavailable — inspect all 5 layers using the numbered selector on the right.
-                      </div>
-                    }
-                  >
-                    <DynamicSiteXRayStack audit={report.technical_audit} />
-                  </WebGLGuard>
-                ) : (
-                  <SiteXRayChecklist audit={report.technical_audit} />
-                )}
+            {activeWorkspace === "constellation" && (
+              <div key="constellation" className="flex-1 overflow-y-auto bg-canvas">
+                <AnswersView report={report} graph={graph} />
               </div>
+            )}
 
-              <XRayInspectorPanel audit={report.technical_audit} />
-            </div>
-          )}
+            {activeWorkspace === "xray" && (
+              <div key="xray" className="flex-1 overflow-y-auto bg-canvas">
+                <SiteAuditView report={report} />
+              </div>
+            )}
 
-          {activeWorkspace === "outreach" && (
-            <div className="flex-1 overflow-y-auto bg-canvas">
-              <OutreachBoard report={report} />
-            </div>
-          )}
+            {activeWorkspace === "outreach" && (
+              <div key="outreach" className="flex-1 overflow-y-auto bg-canvas">
+                <OutreachBoard report={report} />
+              </div>
+            )}
 
-          {activeWorkspace === "trends" && (
-            <div className="flex-1 overflow-y-auto bg-canvas">
-              <TrendsView report={report} />
-            </div>
-          )}
+            {activeWorkspace === "trends" && (
+              <div key="trends" className="flex-1 overflow-y-auto bg-canvas">
+                <TrendsView report={report} />
+              </div>
+            )}
 
-          {activeWorkspace === "fixes" && (
-            <div className="flex-1 overflow-y-auto bg-canvas">
-              <FixesStudio report={report} />
-            </div>
-          )}
-        </main>
-      )}
+            {activeWorkspace === "fixes" && (
+              <div key="fixes" className="flex-1 overflow-y-auto bg-canvas">
+                <FixesStudio report={report} />
+              </div>
+            )}
+          </main>
+        )}
+        <AuthModal />
+        <UpgradeModal />
+        <ToastViewport />
+      </div>
     </div>
   );
 }

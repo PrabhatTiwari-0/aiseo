@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from app.models import (
+    ActionStatusRecord,
     BrandTrendPoint,
     OutreachCreateRequest,
     OutreachTarget,
@@ -12,6 +13,7 @@ from app.models import (
     PromptProbeResult,
     ScanReport,
     ScanSummary,
+    ScoreComponent,
 )
 
 
@@ -53,3 +55,11 @@ class ScanRepository(Protocol):
     def create_outreach(self, req: OutreachCreateRequest) -> OutreachTarget: ...
 
     def update_outreach(self, target_id: str, req: OutreachUpdateRequest) -> OutreachTarget | None: ...
+
+    def get_action_statuses(self, scan_id: str) -> dict[str, ActionStatusRecord]: ...
+
+    def set_action_done(self, scan_id: str, category: str, done: bool) -> None: ...
+
+    def save_action_verification(
+        self, scan_id: str, component: ScoreComponent, checked_at: str
+    ) -> None: ...

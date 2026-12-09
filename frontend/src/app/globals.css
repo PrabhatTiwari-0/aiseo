@@ -4,36 +4,71 @@
 
 :root {
   color-scheme: light;
-  --bg: #F7F7F4;
+  --bg: #FAFAFA;
   --surface: #FFFFFF;
-  --surface-2: #F0F0EC;
-  --text: #171916;
-  --text-2: #686D68;
-  --muted: #929790;
-  --border: #E6E7E1;
-  --accent: #687B69;
-  --accent-hover: #536653;
+  --surface-2: #F4F4F5;
+  --text: #09090B;
+  --text-2: #52525B;
+  --muted: #71717A;
+  --border: #E4E4E7;
+  --accent: #059669;
+  --accent-hover: #047857;
   --accent-fg: #FFFFFF;
-  --success: #28845A;
-  --warning: #B77A32;
-  --error: #C34D4D;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --error: #EF4444;
+  --accent-solid: #047857;
+  --accent-ink: #047857;
+  --success-ink: #047857;
+  --warning-ink: #92400E;
+  --error-ink: #B91C1C;
+  --success-subtle: color-mix(in srgb, var(--success) 8%, transparent);
+  --warning-subtle: color-mix(in srgb, var(--warning) 8%, transparent);
+  --error-subtle: color-mix(in srgb, var(--error) 8%, transparent);
+  --neutral-subtle: #F4F4F5;
+  --competitor: #A1A1AA;
+  /* Rank heat ramp (accent over surface; validated ordinal, light end >= 2:1).
+     --heat-1 is rank #1 (strongest). Each has a text ink chosen for >= 4.5:1. */
+  --heat-1: #059669;
+  --heat-1-ink: #FFFFFF;
+  --heat-2: #34D399;
+  --heat-2-ink: #09090B;
+  --heat-3: #A7F3D0;
+  --heat-3-ink: #09090B;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111310;
-  --surface: #191C18;
-  --surface-2: #20241F;
-  --text: #F3F4EF;
-  --text-2: #A4AAA1;
-  --muted: #767D73;
-  --border: #30352E;
-  --accent: #91A68D;
-  --accent-hover: #A4B8A0;
-  --accent-fg: #111310;
-  --success: #3FA073;
-  --warning: #D19146;
-  --error: #D96565;
+  --bg: #0A0C0A;
+  --surface: #121512;
+  --surface-2: #181C18;
+  --text: #F4F5F4;
+  --text-2: #A1A8A1;
+  --muted: #8A928A;
+  --border: #222722;
+  --accent: #10B981;
+  --accent-hover: #34D399;
+  --accent-fg: #051B11;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --error: #EF4444;
+  --accent-solid: #10B981;
+  --accent-ink: #34D399;
+  --success-ink: #34D399;
+  --warning-ink: #FBBF24;
+  --error-ink: #F87171;
+  --success-subtle: color-mix(in srgb, var(--success) 14%, transparent);
+  --warning-subtle: color-mix(in srgb, var(--warning) 14%, transparent);
+  --error-subtle: color-mix(in srgb, var(--error) 14%, transparent);
+  --neutral-subtle: #1C1F1C;
+  --competitor: #52525B;
+  /* On a dark surface, stronger ranks are brighter emerald. */
+  --heat-1: #10B981;
+  --heat-1-ink: #051B11;
+  --heat-2: #059669;
+  --heat-2-ink: #FFFFFF;
+  --heat-3: #1E3A2F;
+  --heat-3-ink: #D1FAE5;
 }
 
 html {
@@ -54,8 +89,25 @@ html {
 body {
   background-color: var(--bg);
   color: var(--text);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   overflow-x: hidden;
+  caret-color: var(--accent);
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .tabular-nums {
@@ -74,4 +126,78 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 999px;
+}
+
+@keyframes opticStrokeDraw {
+  from {
+    stroke-dashoffset: 72;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes opticSparklePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-25deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes opticWordmarkRise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes opticPulseRing {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+.optic-draw {
+  stroke-dasharray: 72;
+  stroke-dashoffset: 72;
+  animation: opticStrokeDraw 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.optic-draw-delay {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: opticStrokeDraw 420ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+.optic-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: opticSparklePop 420ms cubic-bezier(0.22, 1, 0.36, 1) 340ms forwards;
+}
+
+.optic-wordmark-rise {
+  opacity: 0;
+  animation: opticWordmarkRise 400ms cubic-bezier(0.22, 1, 0.36, 1) 220ms forwards;
+}
+
+.optic-pulse-ring {
+  animation: opticPulseRing 850ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
 }

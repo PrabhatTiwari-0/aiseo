@@ -1,0 +1,112 @@
+"""Tests for scheduled scan runner and opt-in public scorecard sharing."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from fastapi.testclient import TestClient
+
+from app.core.auth import hash_password
+from app.core.config import Settings
+from app.main import create_app
+from app.models import CrawlerRuleStatus, LlmsTxtCheck, TechnicalAuditResult
+from app.repositories import SQLiteScanRepository
+from app.services.auditor import analyze_html_document
+from app.services.scheduler import run_due_schedules
+
+
+def _mock_audit() -> TechnicalAuditResult:
+    html = "<html><head><title>Acme</title></head><body><h1>Acme</h1><p>$29/mo</p></body></html>"
+    render, schema, af, ctx = analyze_html_document(html, "https://acme.dev/")
+    return TechnicalAuditResult(
+        readiness_score=70,
+        render_check=render,
+        crawler_statuses=[
+            CrawlerRuleStatus(
+                bot_name="OAI-SearchBot",
+                owner="OpenAI Search",
+                status="allowed",
+                matched_rule="Allow: /",
+            )
+        ],
+        llms_txt=LlmsTxtCheck(exists=True, url="https://acme.dev/llms.txt", line_count=10),
+        schema_check=schema,
+        answer_first=af,
+        findings=[],
+        extracted_context=ctx,
+    )
+
+
+async def test_scheduler_runs_due_schedules_and_respects_quota(tmp_path: Path) -> None:
+    db_file = tmp_path / "sched.db"
+    repo = SQLiteScanRepository(str(db_file))
+    settings = Settings(gemini_api_key="", database_path=str(db_file))
+
+    user = repo.create_user("usr_1", "owner@acme.dev", "Owner", hash_password("password123"))
+    sched = repo.create_schedule("sch_1", user["id"], "https://acme.dev", "Acme", cadence="weekly")
+
+    # Future check: not due yet
+    now = datetime.now(UTC)
+    assert await run_due_schedules(settings, repo, now=now) == 0
+
+    # Inject time 8 days ahead: due now!
+    future = now + timedelta(days=8)
+    with patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())):
+        ran = await run_due_schedules(settings, repo, now=future)
+    assert ran == 1
+    assert repo.get_monthly_usage(user["id"]) == 1
+    assert len(repo.list_recent_for_user(user["id"])) == 1
+
+    # Next run advanced by 7 days, so running again at `future` does not double-run
+    with patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())):
+        assert await run_due_schedules(settings, repo, now=future) == 0
+
+    # Quota exhausted: free tier limit is 5 scans; exhaust it and schedule should skip without running
+    for _ in range(4):
+        repo.increment_usage(user["id"], probes=3)
+    much_later = future + timedelta(days=8)
+    with patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())):
+        assert await run_due_schedules(settings, repo, now=much_later) == 0
+    assert len(repo.list_recent_for_user(user["id"])) == 1
+    assert sched["id"] == "sch_1"
+
+
+def test_opt_in_public_scorecard_sharing(tmp_path: Path) -> None:
+    db_file = tmp_path / "share.db"
+    test_settings = Settings(gemini_api_key="", database_path=str(db_file), auth_secret="test-secret")
+
+    with (
+        patch("app.api.dependencies.get_settings", return_value=test_settings),
+        patch("app.main.get_settings", return_value=test_settings),
+        patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(app)
+
+        tok_a = client.post(
+            "/api/auth/register",
+            json={"email": "a@acme.dev", "password": "strongpassword123"},
+        ).json()["access_token"]
+        tok_b = client.post(
+            "/api/auth/register",
+            json={"email": "b@acme.dev", "password": "strongpassword123"},
+        ).json()["access_token"]
+
+        scan = client.post(
+            "/api/scan",
+            headers={"Authorization": f"Bearer {tok_a}"},
+            json={"url": "https://acme.dev", "brand_name": "Acme", "engines": ["gemini"], "allow_demo_fallback": True},
+        )
+        assert scan.status_code == 200
+        scan_id = scan.json()["id"]
+
+        # Private by default
+        assert client.get(f"/api/scans/{scan_id}/public").status_code == 404
+        # User B cannot share User A's scan (returns 404 to avoid leaking existence)
+        assert client.post(f"/api/scans/{scan_id}/share", headers={"Authorization": f"Bearer {tok_b}"}).status_code == 404
+        # User A opts in
+        assert client.post(f"/api/scans/{scan_id}/share", headers={"Authorization": f"Bearer {tok_a}"}).status_code == 200
+        pub = client.get(f"/api/scans/{scan_id}/public")
+        assert pub.status_code == 200
+        assert pub.json()["brand_name"] == "Acme"

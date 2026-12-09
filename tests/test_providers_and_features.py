@@ -8,6 +8,7 @@ import pytest
 from app.models import (
     CrawlerRuleStatus,
     LlmsTxtCheck,
+    OutreachCreateRequest,
     OutreachUpdateRequest,
     PromptProbeResult,
     TechnicalAuditResult,
@@ -147,8 +148,11 @@ def test_sqlite_cache_trends_and_outreach(tmp_path: Path) -> None:
     assert hit.cached is True
     assert hit.raw_answer == "Kova CRM is great."
 
-    # Saving report seeds outreach & trends
+    # Saving live report records trends, and live probes seed outreach (kova-sandbox is skipped)
     report = build_kova_sandbox_report()
+    report.id = "scan-live-test"
+    for p in report.visibility.prompt_results:
+        p.mode = "gemini_grounded"
     repo.save(report)
     trends = repo.list_brand_trends("Kova CRM")
     assert len(trends) == 1
@@ -160,6 +164,88 @@ def test_sqlite_cache_trends_and_outreach(tmp_path: Path) -> None:
     assert updated is not None
     assert updated.status == "pitched"
     assert updated.notes == "Emailed editor"
+
+
+def test_trends_null_visibility_and_outreach_migration_cleanup(tmp_path: Path) -> None:
+    db_file = tmp_path / "r1r3.db"
+    repo = SQLiteScanRepository(str(db_file))
+
+    # Demo scan stores visibility_score = -1 in SQLite, but must return None in trends & summaries
+    demo_report = build_kova_sandbox_report()
+    demo_report.id = "scan-demo-1"
+    demo_report.brand_name = "DemoCo"
+    demo_report.visibility.mode = "demo"
+    demo_report.visibility.visibility_score = None
+    demo_report.overall_score = demo_report.technical_audit.readiness_score
+    repo.save(demo_report)
+
+    trends = repo.list_brand_trends("DemoCo")
+    assert len(trends) == 1
+    assert trends[0].visibility_score is None
+    summaries = repo.list_recent()
+    assert summaries[0].visibility_score is None
+
+    # Seed an unedited simulated outreach row and a user-edited outreach row, then re-run init migration.
+    # The edited row uses the same id a scan would have given it, so a later real citation can match it.
+    edited_id = repo._make_outreach_id("DemoCo", "https://reddit.com/r/saas")
+    with repo._connect() as conn:
+        conn.execute(
+            f"""
+            INSERT INTO outreach_targets (
+                id, brand_name, domain, url, title, status, notes, citation_count, last_scan_id, updated_at
+            ) VALUES
+                ('row-unedited', 'DemoCo', 'g2.com', 'https://g2.com/a', 'G2', 'discovered', '', 1, 'scan-demo-1', '2026-12-07T00:00:00Z'),
+                ('{edited_id}', 'DemoCo', 'reddit.com', 'https://reddit.com/r/saas', 'Reddit', 'pitched', 'Replied', 1, 'scan-demo-1', '2026-12-07T00:00:00Z'),
+                ('row-sandbox', 'Kova CRM', 'g2.com', 'https://g2.com/kova', 'G2', 'discovered', '', 1, 'kova-sandbox', '2026-12-07T00:00:00Z'),
+                ('row-placeholder', 'Kova CRM', 'g2.com', 'https://g2.com/crm', 'G2', 'discovered',
+                 'Update status or add outreach notes to save in CRM.', 1, '', '2026-12-07T00:00:00Z'),
+                ('row-manual-old', 'OtherCo', 'example.org', 'https://example.org/list', 'List', 'discovered', '', 1, '', '2026-12-07T00:00:00Z')
+            """
+        )
+
+    repo2 = SQLiteScanRepository(str(db_file))
+    remaining = {t.id: t for t in repo2.list_outreach()}
+    assert "row-unedited" not in remaining
+    assert "row-sandbox" not in remaining
+    # The placeholder note older versions wrote counts as unedited, so the example's row goes too.
+    assert "row-placeholder" not in remaining
+    # A row the user worked on is kept, but shown as added manually with no simulated citations.
+    assert remaining[edited_id].source == "manual"
+    assert remaining[edited_id].citation_count == 0
+    assert remaining[edited_id].status == "pitched"
+    # A target added by hand before the source column existed (no scan behind it) is kept as manual.
+    assert remaining["row-manual-old"].source == "manual"
+
+    # Re-running the migration is stable.
+    repo3 = SQLiteScanRepository(str(db_file))
+    assert {t.id for t in repo3.list_outreach()} == set(remaining)
+
+    # Targets added through the API are manual and claim no citations.
+    created = repo3.create_outreach(OutreachCreateRequest(brand_name="DemoCo", url="https://news.example.com/x"))
+    assert created.source == "manual"
+    assert created.citation_count == 0
+
+    # When a real (non-simulated) answer later cites a manual row, it becomes an answers row again.
+    live = build_kova_sandbox_report()
+    live.id = "scan-live-1"
+    live.brand_name = "DemoCo"
+    live.url = "https://democo.example"
+    for p in live.visibility.prompt_results:
+        p.mode = "gemini_grounded"
+    live.visibility.prompt_results[0].cited_sources[0].url = "https://reddit.com/r/saas"
+    live.visibility.prompt_results[0].cited_sources[0].domain = "reddit.com"
+    repo3.upsert_outreach_from_report(live)
+    relinked = {t.id: t for t in repo3.list_outreach("DemoCo")}[edited_id]
+    assert relinked.source == "answers"
+    assert relinked.citation_count >= 1
+    assert relinked.status == "pitched"
+
+    # Saving kova-sandbox directly never creates outreach rows
+    sandbox_report = build_kova_sandbox_report()
+    for p in sandbox_report.visibility.prompt_results:
+        p.mode = "gemini_grounded"
+    repo2.upsert_outreach_from_report(sandbox_report)
+    assert repo2.list_outreach("Kova CRM") == []
 
 
 def test_render_pdf_report_outputs_valid_pdf_with_unicode_text() -> None:

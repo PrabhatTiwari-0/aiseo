@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from app.models import (
+    ActionStatusRecord,
     BrandTrendPoint,
     OutreachCreateRequest,
     OutreachTarget,
@@ -16,7 +17,11 @@ from app.models import (
     PromptProbeResult,
     ScanReport,
     ScanSummary,
+    ScoreComponent,
 )
+
+# Older versions pre-filled new outreach rows with this note; such rows were never edited.
+LEGACY_OUTREACH_PLACEHOLDER = "Update status or add outreach notes"
 
 
 class SQLiteScanRepository:
@@ -86,15 +91,191 @@ class SQLiteScanRepository:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_outreach_brand ON outreach_targets(LOWER(brand_name))"
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS action_status (
+                    scan_id TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    done INTEGER NOT NULL DEFAULT 0,
+                    verified_json TEXT,
+                    verified_at TEXT,
+                    PRIMARY KEY (scan_id, category)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    plan_tier TEXT NOT NULL DEFAULT 'free',
+                    stripe_customer_id TEXT NOT NULL DEFAULT '',
+                    token_version INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "token_version" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS usage_ledger (
+                    user_id TEXT NOT NULL,
+                    period_ym TEXT NOT NULL,
+                    scans_used INTEGER NOT NULL DEFAULT 0,
+                    probes_used INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (user_id, period_ym)
+                )
+                """
+            )
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(scans)").fetchall()}
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE scans ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+            if "is_public" not in cols:
+                conn.execute("ALTER TABLE scans ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_scans_user ON scans(user_id, created_at DESC)")
+            outreach_cols = {row["name"] for row in conn.execute("PRAGMA table_info(outreach_targets)").fetchall()}
+            if "user_id" not in outreach_cols:
+                conn.execute("ALTER TABLE outreach_targets ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+            if "source" not in outreach_cols:
+                # 'answers' = seeded from real AI answer citations; 'manual' = added or kept by the user.
+                conn.execute("ALTER TABLE outreach_targets ADD COLUMN source TEXT NOT NULL DEFAULT 'answers'")
+            # Rows seeded from answers always carry the scan id; a row with no scan behind it was
+            # added by hand (including rows created before the source column existed).
+            conn.execute("UPDATE outreach_targets SET source = 'manual' WHERE last_scan_id = '' AND source != 'manual'")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_outreach_user ON outreach_targets(user_id, LOWER(brand_name))")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scheduled_scans (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL DEFAULT '',
+                    url TEXT NOT NULL,
+                    brand_name TEXT NOT NULL,
+                    cadence TEXT NOT NULL DEFAULT 'weekly',
+                    next_run_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            # Backfill legacy demo-only scans so overall == readiness and visibility_score is null (-1)
+            legacy_demo = conn.execute(
+                "SELECT id, readiness_score, report_json FROM scans WHERE mode = 'demo' AND visibility_score != -1"
+            ).fetchall()
+            for row in legacy_demo:
+                try:
+                    rep = ScanReport.model_validate_json(row["report_json"])
+                    rep.visibility.visibility_score = None
+                    rep.overall_score = int(row["readiness_score"])
+                    conn.execute(
+                        "UPDATE scans SET overall_score = ?, visibility_score = -1, report_json = ? WHERE id = ?",
+                        (rep.overall_score, rep.model_dump_json(), row["id"]),
+                    )
+                except Exception:
+                    conn.execute(
+                        "UPDATE scans SET overall_score = readiness_score, visibility_score = -1 WHERE id = ?",
+                        (row["id"],),
+                    )
+            # Outreach rows that came from simulated answers or the example report.
+            # "Unedited" includes the placeholder note older versions wrote into new rows.
+            unedited = (
+                "status = 'discovered' AND (TRIM(notes) = '' OR notes LIKE ?)"
+            )
+            from_simulated = """(
+                    last_scan_id = 'kova-sandbox'
+                    OR LOWER(brand_name) = 'kova crm'
+                    OR last_scan_id IN (SELECT id FROM scans WHERE mode = 'demo')
+                )"""
+            conn.execute(
+                f"DELETE FROM outreach_targets WHERE {unedited} AND {from_simulated}",
+                (LEGACY_OUTREACH_PLACEHOLDER + "%",),
+            )
+            # Rows the user worked on (pitched, notes) are kept, but simulated answers never
+            # cited them for real: show them as added manually, with no citation count.
+            conn.execute(
+                f"""
+                UPDATE outreach_targets SET source = 'manual', citation_count = 0
+                WHERE NOT ({unedited}) AND {from_simulated}
+                  AND (source != 'manual' OR citation_count != 0)
+                """,
+                (LEGACY_OUTREACH_PLACEHOLDER + "%",),
+            )
+            # Remove any legacy outreach rows that point at the scanned brand's own domain
+            scan_rows = conn.execute("SELECT id, url FROM scans").fetchall()
+            for srow in scan_rows:
+                bdom = (urlparse(srow["url"]).hostname or "").lower().removeprefix("www.")
+                if bdom:
+                    conn.execute(
+                        "DELETE FROM outreach_targets WHERE last_scan_id = ? AND LOWER(REPLACE(domain, 'www.', '')) = ?",
+                        (srow["id"], bdom),
+                    )
+
+    def assign_scan_owner(self, scan_id: str, user_id: str) -> None:
+        """Associate a saved scan with an authenticated user."""
+        with self._connect() as conn:
+            conn.execute("UPDATE scans SET user_id = ? WHERE id = ?", (user_id, scan_id))
+
+    @staticmethod
+    def _decode_visibility(val: int | None) -> int | None:
+        return None if val is None or val < 0 else val
+
+    def list_recent_for_user(self, user_id: str, limit: int = 20) -> list[ScanSummary]:
+        """List recent scans owned by a specific user."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, created_at, url, brand_name, overall_score,
+                       readiness_score, visibility_score, mode
+                FROM scans
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            ).fetchall()
+        return [
+            ScanSummary(**{**dict(row), "visibility_score": self._decode_visibility(row["visibility_score"])})
+            for row in rows
+        ]
+
+    def get_scan_owner(self, scan_id: str) -> str:
+        """Return the owning user_id for a scan (empty string if anonymous)."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT user_id FROM scans WHERE id = ?", (scan_id,)).fetchone()
+        return str(row["user_id"]) if row else ""
+
+    def set_scan_public(self, scan_id: str, is_public: bool = True) -> bool:
+        """Mark a scan as publicly shareable (opt-in for scorecards)."""
+        with self._connect() as conn:
+            cur = conn.execute("UPDATE scans SET is_public = ? WHERE id = ?", (1 if is_public else 0, scan_id))
+        return cur.rowcount > 0
+
+    def is_scan_public(self, scan_id: str) -> bool:
+        """Return True if a scan has been explicitly marked public."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT is_public FROM scans WHERE id = ?", (scan_id,)).fetchone()
+        return bool(row and int(row["is_public"]) == 1)
 
     def save(self, report: ScanReport) -> None:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO scans (
+                INSERT INTO scans (
                     id, created_at, url, brand_name, overall_score,
                     readiness_score, visibility_score, mode, report_json
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    created_at = excluded.created_at,
+                    url = excluded.url,
+                    brand_name = excluded.brand_name,
+                    overall_score = excluded.overall_score,
+                    readiness_score = excluded.readiness_score,
+                    visibility_score = excluded.visibility_score,
+                    mode = excluded.mode,
+                    report_json = excluded.report_json
                 """,
                 (
                     report.id,
@@ -103,7 +284,7 @@ class SQLiteScanRepository:
                     report.brand_name,
                     report.overall_score,
                     report.technical_audit.readiness_score,
-                    report.visibility.visibility_score,
+                    report.visibility.visibility_score if report.visibility.visibility_score is not None else -1,
                     report.visibility.mode,
                     report.model_dump_json(),
                 ),
@@ -131,26 +312,93 @@ class SQLiteScanRepository:
                 """,
                 (limit,),
             ).fetchall()
-        return [ScanSummary(**dict(row)) for row in rows]
+        return [
+            ScanSummary(**{**dict(row), "visibility_score": self._decode_visibility(row["visibility_score"])})
+            for row in rows
+        ]
 
     def delete(self, scan_id: str) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+            conn.execute("DELETE FROM action_status WHERE scan_id = ?", (scan_id,))
+            conn.execute("DELETE FROM outreach_targets WHERE last_scan_id = ?", (scan_id,))
         return cur.rowcount > 0
 
-    def list_brand_trends(self, brand_name: str, limit: int = 30) -> list[BrandTrendPoint]:
+    # -- Action plan progress -------------------------------------------------
+
+    def get_action_statuses(self, scan_id: str) -> dict[str, ActionStatusRecord]:
         with self._connect() as conn:
             rows = conn.execute(
-                """
-                SELECT id, created_at, url, overall_score, readiness_score,
-                       visibility_score, mode, report_json
-                FROM scans
-                WHERE LOWER(brand_name) = LOWER(?)
-                ORDER BY created_at ASC
-                LIMIT ?
-                """,
-                (brand_name.strip(), limit),
+                "SELECT category, done, verified_json, verified_at FROM action_status WHERE scan_id = ?",
+                (scan_id,),
             ).fetchall()
+        return {
+            row["category"]: ActionStatusRecord(
+                category=row["category"],
+                done=bool(row["done"]),
+                verified=(
+                    ScoreComponent.model_validate_json(row["verified_json"])
+                    if row["verified_json"]
+                    else None
+                ),
+                verified_at=row["verified_at"],
+            )
+            for row in rows
+        }
+
+    def set_action_done(self, scan_id: str, category: str, done: bool) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO action_status (scan_id, category, done) VALUES (?, ?, ?)
+                ON CONFLICT(scan_id, category) DO UPDATE SET done = excluded.done
+                """,
+                (scan_id, category, int(done)),
+            )
+
+    def save_action_verification(
+        self, scan_id: str, component: ScoreComponent, checked_at: str
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO action_status (scan_id, category, verified_json, verified_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(scan_id, category) DO UPDATE SET
+                    verified_json = excluded.verified_json,
+                    verified_at = excluded.verified_at
+                """,
+                (scan_id, component.category, component.model_dump_json(), checked_at),
+            )
+
+    def list_brand_trends(
+        self, brand_name: str, limit: int = 30, user_id: str | None = None
+    ) -> list[BrandTrendPoint]:
+        with self._connect() as conn:
+            if user_id is None:
+                rows = conn.execute(
+                    """
+                    SELECT id, created_at, url, overall_score, readiness_score,
+                           visibility_score, mode, report_json
+                    FROM scans
+                    WHERE LOWER(brand_name) = LOWER(?)
+                    ORDER BY created_at ASC
+                    LIMIT ?
+                    """,
+                    (brand_name.strip(), limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, created_at, url, overall_score, readiness_score,
+                           visibility_score, mode, report_json
+                    FROM scans
+                    WHERE LOWER(brand_name) = LOWER(?) AND user_id = ?
+                    ORDER BY created_at ASC
+                    LIMIT ?
+                    """,
+                    (brand_name.strip(), user_id, limit),
+                ).fetchall()
 
         points: list[BrandTrendPoint] = []
         for row in rows:
@@ -162,18 +410,24 @@ class SQLiteScanRepository:
                     url=row["url"],
                     overall_score=row["overall_score"],
                     readiness_score=row["readiness_score"],
-                    visibility_score=row["visibility_score"],
+                    visibility_score=self._decode_visibility(row["visibility_score"]),
                     mention_rate_pct=report.visibility.mention_rate_pct,
                     mode=row["mode"],
                 )
             )
         return points
 
-    def list_tracked_brands(self) -> list[str]:
+    def list_tracked_brands(self, user_id: str | None = None) -> list[str]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT DISTINCT brand_name FROM scans ORDER BY LOWER(brand_name) ASC"
-            ).fetchall()
+            if user_id is None:
+                rows = conn.execute(
+                    "SELECT DISTINCT brand_name FROM scans ORDER BY LOWER(brand_name) ASC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT DISTINCT brand_name FROM scans WHERE user_id = ? ORDER BY LOWER(brand_name) ASC",
+                    (user_id,),
+                ).fetchall()
         return [str(r["brand_name"]) for r in rows]
 
     @staticmethod
@@ -233,13 +487,18 @@ class SQLiteScanRepository:
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
     def upsert_outreach_from_report(self, report: ScanReport) -> None:
+        if report.id == "kova-sandbox":
+            return
         now = datetime.now(UTC).isoformat()
         brand_domain = urlparse(report.url).netloc.lower().removeprefix("www.")
         url_counts: dict[str, tuple[str, str, int]] = {}
 
         for probe in report.visibility.prompt_results:
+            if probe.mode == "demo":
+                continue
             for src in probe.cited_sources:
-                if src.domain.lower() == brand_domain:
+                src_dom = src.domain.lower().removeprefix("www.")
+                if not src_dom or src_dom == brand_domain:
                     continue
                 if src.url in url_counts:
                     dom, title, cnt = url_counts[src.url]
@@ -258,7 +517,7 @@ class SQLiteScanRepository:
                     conn.execute(
                         """
                         UPDATE outreach_targets
-                        SET citation_count = ?, last_scan_id = ?, updated_at = ?
+                        SET citation_count = ?, last_scan_id = ?, updated_at = ?, source = 'answers'
                         WHERE id = ?
                         """,
                         (max(existing["citation_count"], count), report.id, now, oid),
@@ -285,25 +544,42 @@ class SQLiteScanRepository:
                         ),
                     )
 
-    def list_outreach(self, brand_name: str | None = None) -> list[OutreachTarget]:
+    def list_outreach(
+        self, brand_name: str | None = None, user_id: str | None = None
+    ) -> list[OutreachTarget]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if brand_name:
+            clauses.append("LOWER(brand_name) = LOWER(?)")
+            params.append(brand_name.strip())
+        if user_id is not None:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
-            if brand_name:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM outreach_targets
-                    WHERE LOWER(brand_name) = LOWER(?)
-                    ORDER BY citation_count DESC, updated_at DESC
-                    """,
-                    (brand_name.strip(),),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM outreach_targets ORDER BY citation_count DESC, updated_at DESC"
-                ).fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM outreach_targets {where} ORDER BY citation_count DESC, updated_at DESC",
+                tuple(params),
+            ).fetchall()
         return [OutreachTarget(**dict(r)) for r in rows]
 
-    def create_outreach(self, req: OutreachCreateRequest) -> OutreachTarget:
-        oid = self._make_outreach_id(req.brand_name, req.url)
+    def assign_outreach_owner(self, scan_id: str, user_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE outreach_targets SET user_id = ? WHERE last_scan_id = ?", (user_id, scan_id))
+
+    def delete_outreach(self, target_id: str, user_id: str | None = None) -> bool:
+        with self._connect() as conn:
+            if user_id is not None:
+                cur = conn.execute(
+                    "DELETE FROM outreach_targets WHERE id = ? AND user_id = ?",
+                    (target_id, user_id),
+                )
+            else:
+                cur = conn.execute("DELETE FROM outreach_targets WHERE id = ?", (target_id,))
+        return cur.rowcount > 0
+
+    def create_outreach(self, req: OutreachCreateRequest, user_id: str = "") -> OutreachTarget:
+        oid = self._make_outreach_id(f"{user_id}::{req.brand_name}", req.url)
         domain = urlparse(req.url).netloc.lower().removeprefix("www.") or "unknown"
         now = datetime.now(UTC).isoformat()
         with self._connect() as conn:
@@ -311,17 +587,25 @@ class SQLiteScanRepository:
                 """
                 INSERT OR REPLACE INTO outreach_targets (
                     id, brand_name, domain, url, title, status,
-                    notes, citation_count, last_scan_id, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    notes, citation_count, last_scan_id, updated_at, user_id, source
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')
                 """,
-                (oid, req.brand_name, domain, req.url, req.title or domain, req.status, req.notes, 1, "", now),
+                (oid, req.brand_name, domain, req.url, req.title or domain, req.status, req.notes, 0, "", now, user_id),
             )
             row = conn.execute("SELECT * FROM outreach_targets WHERE id = ?", (oid,)).fetchone()
         return OutreachTarget(**dict(row))
 
-    def update_outreach(self, target_id: str, req: OutreachUpdateRequest) -> OutreachTarget | None:
+    def update_outreach(
+        self, target_id: str, req: OutreachUpdateRequest, user_id: str | None = None
+    ) -> OutreachTarget | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM outreach_targets WHERE id = ?", (target_id,)).fetchone()
+            if user_id is not None:
+                row = conn.execute(
+                    "SELECT * FROM outreach_targets WHERE id = ? AND user_id = ?",
+                    (target_id, user_id),
+                ).fetchone()
+            else:
+                row = conn.execute("SELECT * FROM outreach_targets WHERE id = ?", (target_id,)).fetchone()
             if not row:
                 return None
             new_status = req.status if req.status is not None else row["status"]
@@ -333,3 +617,156 @@ class SQLiteScanRepository:
             )
             updated = conn.execute("SELECT * FROM outreach_targets WHERE id = ?", (target_id,)).fetchone()
         return OutreachTarget(**dict(updated))
+
+    def create_user(self, user_id: str, email: str, name: str, password_hash: str) -> dict[str, str]:
+        """Insert a new user record on the free tier."""
+        now = datetime.now(UTC).isoformat()
+        clean_email = email.strip().lower()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO users (id, email, name, password_hash, plan_tier, stripe_customer_id, created_at)
+                VALUES (?, ?, ?, ?, 'free', '', ?)
+                """,
+                (user_id, clean_email, name.strip(), password_hash, now),
+            )
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row)
+
+    def get_user_by_email(self, email: str) -> dict[str, str] | None:
+        """Fetch a user row by normalized email."""
+        clean_email = email.strip().lower()
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (clean_email,)).fetchone()
+        return dict(row) if row else None
+
+    def get_user_by_id(self, user_id: str) -> dict[str, str] | None:
+        """Fetch a user row by ID."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_user_plan(self, user_id: str, plan_tier: str) -> dict[str, str] | None:
+        """Update a user's active subscription tier."""
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET plan_tier = ? WHERE id = ?", (plan_tier, user_id))
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_user_password(self, user_id: str, password_hash: str) -> dict[str, str] | None:
+        """Update a user's stored password hash and bump token_version to revoke older tokens."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+                (password_hash, user_id),
+            )
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def get_monthly_usage(self, user_id: str) -> int:
+        """Return number of scans used in the current UTC month."""
+        period_ym = datetime.now(UTC).strftime("%Y-%m")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT scans_used FROM usage_ledger WHERE user_id = ? AND period_ym = ?",
+                (user_id, period_ym),
+            ).fetchone()
+        return int(row["scans_used"]) if row else 0
+
+    def get_monthly_probes(self, user_id: str) -> int:
+        """Return number of AI prompt probes used in the current UTC month."""
+        period_ym = datetime.now(UTC).strftime("%Y-%m")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT probes_used FROM usage_ledger WHERE user_id = ? AND period_ym = ?",
+                (user_id, period_ym),
+            ).fetchone()
+        return int(row["probes_used"]) if row else 0
+
+    def increment_usage(self, user_id: str, probes: int = 0) -> int:
+        """Increment monthly scan and probe counters for a user."""
+        period_ym = datetime.now(UTC).strftime("%Y-%m")
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO usage_ledger (user_id, period_ym, scans_used, probes_used, updated_at)
+                VALUES (?, ?, 1, ?, ?)
+                ON CONFLICT(user_id, period_ym) DO UPDATE SET
+                    scans_used = scans_used + 1,
+                    probes_used = probes_used + excluded.probes_used,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, period_ym, max(0, probes), now),
+            )
+            row = conn.execute(
+                "SELECT scans_used FROM usage_ledger WHERE user_id = ? AND period_ym = ?",
+                (user_id, period_ym),
+            ).fetchone()
+        return int(row["scans_used"]) if row else 1
+
+    def create_schedule(
+        self,
+        schedule_id: str,
+        user_id: str,
+        url: str,
+        brand_name: str,
+        cadence: str = "weekly",
+    ) -> dict[str, str]:
+        """Persist a recurring scan schedule for a brand."""
+        now = datetime.now(UTC)
+        delta = timedelta(days=1 if cadence == "daily" else 7)
+        next_run = (now + delta).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO scheduled_scans (id, user_id, url, brand_name, cadence, next_run_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (schedule_id, user_id, url, brand_name, cadence, next_run, now.isoformat()),
+            )
+            row = conn.execute("SELECT * FROM scheduled_scans WHERE id = ?", (schedule_id,)).fetchone()
+        return dict(row)
+
+    def list_schedules(self, user_id: str = "") -> list[dict[str, str]]:
+        """List recurring scan schedules (scoped by user when provided)."""
+        with self._connect() as conn:
+            if user_id:
+                rows = conn.execute(
+                    "SELECT * FROM scheduled_scans WHERE user_id = ? ORDER BY created_at DESC",
+                    (user_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM scheduled_scans ORDER BY created_at DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_schedule(self, schedule_id: str, user_id: str = "") -> bool:
+        """Delete a recurring scan schedule."""
+        with self._connect() as conn:
+            if user_id:
+                cur = conn.execute(
+                    "DELETE FROM scheduled_scans WHERE id = ? AND user_id = ?",
+                    (schedule_id, user_id),
+                )
+            else:
+                cur = conn.execute("DELETE FROM scheduled_scans WHERE id = ?", (schedule_id,))
+        return cur.rowcount > 0
+
+    def list_due_schedules(self, now_iso: str) -> list[dict[str, str]]:
+        """Return all schedules whose next_run_at <= now_iso."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM scheduled_scans WHERE next_run_at <= ? ORDER BY next_run_at ASC",
+                (now_iso,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_schedule_ran(self, schedule_id: str, cadence: str, now: datetime) -> None:
+        """Advance next_run_at by 1 day (daily) or 7 days (weekly)."""
+        delta = timedelta(days=1 if cadence == "daily" else 7)
+        next_run = (now + delta).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE scheduled_scans SET next_run_at = ? WHERE id = ?",
+                (next_run, schedule_id),
+            )

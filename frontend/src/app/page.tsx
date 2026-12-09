@@ -1,12 +1,12 @@
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
-import { DemoSection } from "@/components/marketing/DemoSection";
 import { FAQSection } from "@/components/marketing/FAQSection";
 import { FeaturesSection } from "@/components/marketing/FeaturesSection";
 import { FinalCTA } from "@/components/marketing/FinalCTA";
 import { Hero } from "@/components/marketing/Hero";
 import { PricingSection } from "@/components/marketing/PricingSection";
 import { ProblemSection } from "@/components/marketing/ProblemSection";
+import { ProofSection } from "@/components/marketing/ProofSection";
 import { WorkflowSection } from "@/components/marketing/WorkflowSection";
 
 export default function MarketingHomePage() {
@@ -15,11 +15,11 @@ export default function MarketingHomePage() {
       <Navbar />
       <main className="flex-1">
         <Hero />
+        <ProofSection />
         <ProblemSection />
         <WorkflowSection />
         <FeaturesSection />
-        <DemoSection />
-        <PricingSection />
+        <PricingSection compact />
         <FAQSection />
         <FinalCTA />
       </main>

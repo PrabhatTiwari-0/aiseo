@@ -70,7 +70,7 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
 
         dashboard = client.get("/")
         assert dashboard.status_code == 200
-        assert "AISEO" in dashboard.text
+        assert "OpticGEO" in dashboard.text
 
         scan_resp = client.post(
             "/api/scan",
@@ -88,6 +88,8 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         scan_id = report["id"]
         assert report["brand_name"] == "Kova CRM"
         assert report["visibility"]["mode"] == "demo"
+        assert report["visibility"]["visibility_score"] is None
+        assert report["overall_score"] == report["technical_audit"]["readiness_score"]
         assert set(report["visibility"]["engines_used"]) == {"gemini", "perplexity", "openai"}
         assert report["fixes"]["llms_txt"].startswith("# Kova CRM")
 
@@ -104,15 +106,23 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         assert trends.status_code == 200
         assert len(trends.json()) == 1
 
+        # Simulated (demo) probes must not invent fake outreach rows
         outreach = client.get("/api/outreach?brand_name=Kova CRM")
         assert outreach.status_code == 200
-        assert len(outreach.json()) >= 1
-        first_target_id = outreach.json()[0]["id"]
+        assert outreach.json() == []
+
+        created_out = client.post(
+            "/api/outreach",
+            json={"brand_name": "Kova CRM", "url": "https://g2.com/products/kova", "title": "G2"},
+        )
+        assert created_out.status_code == 201
+        first_target_id = created_out.json()["id"]
         patched = client.patch(
             f"/api/outreach/{first_target_id}",
             json={"status": "pitched", "notes": "Sent pitch"},
         )
         assert patched.status_code == 200
+        assert client.delete(f"/api/outreach/{first_target_id}").status_code == 204
         assert patched.json()["status"] == "pitched"
 
         pdf_resp = client.get(f"/api/scans/{scan_id}/report.pdf")
@@ -166,8 +176,72 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
 
         md_resp = client.get(f"/api/scans/{scan_id}/report.md")
         assert md_resp.status_code == 200
-        assert "# AISEO / GEO Audit & Visibility Report: Kova CRM" in md_resp.text
+        assert "# OpticGEO / GEO Audit & Visibility Report: Kova CRM" in md_resp.text
 
         del_resp = client.delete(f"/api/scans/{scan_id}")
         assert del_resp.status_code == 204
         assert client.get(f"/api/scans/{scan_id}").status_code == 404
+
+
+def test_stream_scan_assigns_owner_increments_usage_and_enforces_isolation(tmp_path: Path) -> None:
+    db_file = tmp_path / "test_stream_owner.db"
+    prod_settings = Settings(
+        environment="prod",
+        gemini_api_key="",
+        gemini_model="gemini-2.5-flash",
+        database_path=str(db_file),
+        auth_secret="stream-owner-prod-secret",
+    )
+
+    with (
+        patch("app.api.dependencies.get_settings", return_value=prod_settings),
+        patch("app.main.get_settings", return_value=prod_settings),
+        patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())),
+    ):
+        get_settings.cache_clear()
+        application = create_app()
+        application.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(application)
+
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "stream-user@acme.dev", "password": "strongpassword123", "name": "Alex"},
+        )
+        assert reg.status_code == 201
+        token = reg.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        stream_resp = client.post(
+            "/api/scan/stream",
+            headers=headers,
+            json={
+                "url": "https://kovacrm.com",
+                "brand_name": "Kova CRM",
+                "industry": "B2B CRM",
+                "engines": ["gemini"],
+                "allow_demo_fallback": True,
+            },
+        )
+        assert stream_resp.status_code == 200
+        assert "event: scan_complete" in stream_resp.text
+
+        # 1. GET /api/scans with the user's token lists the streamed scan
+        scans_resp = client.get("/api/scans", headers=headers)
+        assert scans_resp.status_code == 200
+        scans = scans_resp.json()
+        assert len(scans) == 1
+        scan_id = scans[0]["id"]
+
+        # 2. /api/auth/me increments monthly scan usage
+        me_resp = client.get("/api/auth/me", headers=headers)
+        assert me_resp.status_code == 200
+        assert me_resp.json()["scans_used_this_month"] == 1
+
+        # 3. Unauthenticated GET /api/scans/{id} returns 404 (isolation enforced)
+        assert client.get(f"/api/scans/{scan_id}").status_code == 404
+        assert client.get(f"/api/scans/{scan_id}/actions").status_code == 404
+        assert client.get(f"/api/scans/{scan_id}/report.md").status_code == 404
+
+        # 4. Authenticated owner can access actions, markdown export, and outreach
+        assert client.get(f"/api/scans/{scan_id}/actions", headers=headers).status_code == 200
+        assert client.get(f"/api/scans/{scan_id}/report.md", headers=headers).status_code == 200

@@ -26,6 +26,7 @@ from app.models import (
     TechnicalAuditResult,
     VisibilityResult,
 )
+from app.services.scoring import compute_overall_score
 
 
 def build_citation_graph(report: ScanReport) -> GraphPayload:
@@ -152,7 +153,7 @@ def build_citation_graph(report: ScanReport) -> GraphPayload:
 def build_kova_sandbox_report() -> ScanReport:
     """Return a rich Kova CRM showcase dataset for the interactive 3D sandbox."""
     audit = TechnicalAuditResult(
-        readiness_score=48,
+        readiness_score=0,  # replaced below with the real scorer's total for these metrics
         render_check=RenderCheck(
             status_code=200,
             final_url="https://kovacrm.com/",
@@ -351,7 +352,7 @@ def build_kova_sandbox_report() -> ScanReport:
             EngineSummary(engine="perplexity", mode="demo", model_used="demo-perplexity", visibility_score=0, mention_rate_pct=0.0, avg_rank=None, prompt_count=1),
             EngineSummary(engine="openai", mode="demo", model_used="demo-openai", visibility_score=100, mention_rate_pct=100.0, avg_rank=1.0, prompt_count=1),
         ],
-        visibility_score=44,
+        visibility_score=None,
         mention_rate_pct=50.0,
         avg_rank=1.5,
         competitor_shares=[
@@ -423,6 +424,9 @@ def build_kova_sandbox_report() -> ScanReport:
         answer_first_rewrites=rewrites,
     )
 
+    # Derive the score from the same rules as real scans so the breakdown adds up.
+    audit.readiness_score = sum(c.earned for c in audit.score_breakdown)
+
     return ScanReport(
         id="kova-sandbox",
         created_at="2026-11-27T12:00:00+00:00",
@@ -430,7 +434,7 @@ def build_kova_sandbox_report() -> ScanReport:
         brand_name="Kova CRM",
         industry="B2B CRM Software",
         competitors=["Pipedrive", "HubSpot", "Zoho"],
-        overall_score=46,
+        overall_score=compute_overall_score(audit.readiness_score, visibility.visibility_score),
         technical_audit=audit,
         visibility=visibility,
         fixes=fixes,
