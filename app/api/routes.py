@@ -67,7 +67,9 @@ from app.models import (
     VerifyResponse,
 )
 from app.repositories import ScanRepository
-from app.services.auditor import audit_website, validate_public_url
+from app.services.auditor import audit_website, validate_public_url, validate_public_url_async
+
+_DEFAULT_SYNC_URL_VALIDATOR = validate_public_url
 from app.services.generators import render_markdown_report
 from app.services.graph import build_citation_graph, build_kova_sandbox_report
 from app.services.mailer import send_password_reset_email
@@ -115,11 +117,60 @@ def _to_user_profile(row: dict[str, str], repo: ScanRepository) -> UserProfile:
     )
 
 
+# NOTE: All four dictionaries below are stored in-process only.
+# Scaling beyond a single worker process requires moving caches and rate-limit
+# counters to a shared store such as Redis.
 _ANON_IP_USAGE: dict[tuple[str, str], int] = {}
 _QUICK_AUDIT_CACHE: dict[str, tuple[float, QuickAuditResponse]] = {}
 _QUICK_AUDIT_WINDOW_HITS: dict[str, list[float]] = {}
 _QUICK_AUDIT_DAILY_HITS: dict[tuple[str, str], int] = {}
 _QUICK_CACHE_TTL_SEC = 15 * 60
+_QUICK_CACHE_MAX_ENTRIES = 1000
+_RATE_COUNTER_MAX_ENTRIES = 10000
+
+
+def _prune_quick_cache(now_ts: float) -> None:
+    """Drop expired entries and cap cache size (oldest-first eviction)."""
+    expired = [k for k, (ts, _) in _QUICK_AUDIT_CACHE.items() if (now_ts - ts) >= _QUICK_CACHE_TTL_SEC]
+    for k in expired:
+        _QUICK_AUDIT_CACHE.pop(k, None)
+    while len(_QUICK_AUDIT_CACHE) >= _QUICK_CACHE_MAX_ENTRIES:
+        oldest_key = next(iter(_QUICK_AUDIT_CACHE))
+        _QUICK_AUDIT_CACHE.pop(oldest_key, None)
+
+
+def _prune_rate_counters(now_ts: float, today_str: str) -> None:
+    """Drop stale window/day entries and enforce upper bounds on counter dicts."""
+    cutoff_10m = now_ts - 600
+    stale_win = [k for k, hits in _QUICK_AUDIT_WINDOW_HITS.items() if not hits or max(hits) <= cutoff_10m]
+    for k in stale_win:
+        _QUICK_AUDIT_WINDOW_HITS.pop(k, None)
+    while len(_QUICK_AUDIT_WINDOW_HITS) >= _RATE_COUNTER_MAX_ENTRIES:
+        _QUICK_AUDIT_WINDOW_HITS.pop(next(iter(_QUICK_AUDIT_WINDOW_HITS)), None)
+
+    for daily_map in (_QUICK_AUDIT_DAILY_HITS, _ANON_IP_USAGE):
+        stale_days = [k for k in daily_map if k[1] < today_str]
+        for k in stale_days:
+            daily_map.pop(k, None)
+        while len(daily_map) >= _RATE_COUNTER_MAX_ENTRIES:
+            daily_map.pop(next(iter(daily_map)), None)
+
+
+def _client_ip(request: Request, settings: Settings | None = None) -> str:
+    """Resolve visitor IP from trusted proxy headers only when configured."""
+    if settings and settings.trust_cf_connecting_ip:
+        cf_ip = request.headers.get("cf-connecting-ip", "").strip()
+        if cf_ip:
+            return cf_ip
+    return request.client.host if request.client else "unknown"
+
+
+async def _ensure_public_url(url: str) -> None:
+    """Validate public URL without blocking the event loop unless sync helper is test-patched."""
+    if validate_public_url is not _DEFAULT_SYNC_URL_VALIDATOR:
+        validate_public_url(url)
+    else:
+        await validate_public_url_async(url)
 
 
 def _normalize_quick_url(raw_url: str) -> tuple[str, str]:
@@ -137,6 +188,8 @@ def _normalize_quick_url(raw_url: str) -> tuple[str, str]:
 
 
 def _check_quick_audit_rate_limit(ip: str, now_ts: float) -> None:
+    today_str = datetime.fromtimestamp(now_ts, UTC).strftime("%Y-%m-%d")
+    _prune_rate_counters(now_ts, today_str)
     cutoff_10m = now_ts - 600
     hits = [t for t in _QUICK_AUDIT_WINDOW_HITS.get(ip, []) if t > cutoff_10m]
     if len(hits) >= 5:
@@ -146,7 +199,7 @@ def _check_quick_audit_rate_limit(ip: str, now_ts: float) -> None:
             detail={"message": "Rate limit exceeded (5 checks per 10 minutes).", "retry_after": retry_after},
             headers={"Retry-After": str(retry_after)},
         )
-    day_key = (ip, datetime.fromtimestamp(now_ts, UTC).strftime("%Y-%m-%d"))
+    day_key = (ip, today_str)
     daily_used = _QUICK_AUDIT_DAILY_HITS.get(day_key, 0)
     if daily_used >= 30:
         raise HTTPException(
@@ -168,17 +221,17 @@ async def quick_audit(
     """Run a fast, deterministic readiness-only audit (no AI calls, not saved to DB)."""
     normalized_url, origin = _normalize_quick_url(payload.url)
     try:
-        validate_public_url(normalized_url)
+        await _ensure_public_url(normalized_url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     now_ts = time.time()
-    ip = request.client.host if request.client else "unknown"
-    _check_quick_audit_rate_limit(ip, now_ts)
-
     cached = _QUICK_AUDIT_CACHE.get(origin)
     if cached and (now_ts - cached[0]) < _QUICK_CACHE_TTL_SEC:
         return cached[1]
+
+    ip = _client_ip(request, settings)
+    _check_quick_audit_rate_limit(ip, now_ts)
 
     audit = await audit_website(normalized_url, timeout_seconds=min(settings.http_timeout_seconds, 8.0), check_js_diff=False)
     if audit.render_check.fetch_error:
@@ -207,7 +260,10 @@ async def quick_audit(
         final_url=audit.render_check.final_url,
         readiness_score=audit.readiness_score,
         score_breakdown=audit.score_breakdown,
-        bots=[QuickAuditBot(name=b.bot_name, allowed=(b.status != "blocked")) for b in audit.crawler_statuses],
+        bots=[
+            QuickAuditBot(name=b.bot_name, allowed=(b.status != "blocked"), purpose=b.purpose)
+            for b in audit.crawler_statuses
+        ],
         has_llms_txt=audit.llms_txt.exists,
         jsonld_types=audit.schema_check.found_types,
         price_visible_in_html=audit.answer_first.has_pricing_signals,
@@ -215,6 +271,8 @@ async def quick_audit(
         h1=h1,
         top_issues=issues,
     )
+    _prune_quick_cache(now_ts)
+    _QUICK_AUDIT_CACHE.pop(origin, None)
     _QUICK_AUDIT_CACHE[origin] = (now_ts, resp)
     return resp
 
@@ -222,8 +280,10 @@ async def quick_audit(
 def _check_anon_ip_rate_limit(request: Request, settings: Settings) -> None:
     if not settings.enforce_entitlements:
         return
-    ip = request.client.host if request.client else "unknown"
-    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    ip = _client_ip(request, settings)
+    now_ts = time.time()
+    day = datetime.fromtimestamp(now_ts, UTC).strftime("%Y-%m-%d")
+    _prune_rate_counters(now_ts, day)
     key = (ip, day)
     used = _ANON_IP_USAGE.get(key, 0)
     if used >= settings.anon_daily_scan_limit:
@@ -814,7 +874,7 @@ async def download_markdown_report(
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
     md = render_markdown_report(report)
-    filename = f"aiseo-{report.brand_name.lower().replace(' ', '-')}-{scan_id}.md"
+    filename = f"opticgeo-{report.brand_name.lower().replace(' ', '-')}-{scan_id}.md"
     return PlainTextResponse(
         content=md,
         media_type="text/markdown; charset=utf-8",
@@ -831,11 +891,22 @@ async def download_pdf_report(
 ) -> Response:
     """Export a saved scan as a branded client-ready PDF Gap Report."""
     _require_accessible_scan(scan_id, repo, user, settings)
+    if scan_id != "kova-sandbox" and settings.enforce_entitlements:
+        tier = user.get("plan_tier", "free") if user else "free"
+        ent = get_entitlements(tier)
+        if user is None or not ent.allow_pdf_export:
+            return JSONResponse(
+                status_code=402,
+                content={
+                    "detail": "PDF Gap Report export requires Growth or Agency plan.",
+                    "required_plan": "growth",
+                },
+            )
     report = build_kova_sandbox_report() if scan_id == "kova-sandbox" else repo.get(scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
     pdf_bytes = render_pdf_report(report)
-    filename = f"aiseo-{report.brand_name.lower().replace(' ', '-')}-{scan_id}.pdf"
+    filename = f"opticgeo-{report.brand_name.lower().replace(' ', '-')}-{scan_id}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -953,7 +1024,7 @@ async def suggest_prompts(
     """Suggest buyer-intent prompts from the target site's HTML content."""
     normalized_url, _ = _normalize_quick_url(payload.url)
     try:
-        validate_public_url(normalized_url)
+        await _ensure_public_url(normalized_url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     audit = await audit_website(
@@ -981,28 +1052,69 @@ class ScheduleCreateRequest(BaseModel):
 @router.get("/schedules")
 async def list_schedules(
     repo: ScanRepository = Depends(get_scan_repository),
-    user: dict[str, str] | None = Depends(get_optional_user),
+    user: dict[str, str] = Depends(require_current_user),
 ) -> list[dict[str, str]]:
-    """List scheduled recurring scans."""
+    """List scheduled recurring scans owned by the authenticated user."""
     if not hasattr(repo, "list_schedules"):
         return []
-    return repo.list_schedules(user["id"] if user else "")  # type: ignore[no-any-return]
+    return repo.list_schedules(user["id"])  # type: ignore[no-any-return]
 
 
-@router.post("/schedules", status_code=201)
+@router.post("/schedules", status_code=201, response_model=None)
 async def create_schedule(
     payload: ScheduleCreateRequest,
     repo: ScanRepository = Depends(get_scan_repository),
-    user: dict[str, str] | None = Depends(get_optional_user),
-) -> dict[str, str]:
+    user: dict[str, str] = Depends(require_current_user),
+) -> dict[str, str] | JSONResponse:
     """Create a recurring daily or weekly scan schedule."""
     if not hasattr(repo, "create_schedule"):
         raise HTTPException(status_code=501, detail="Schedules not supported by active repository.")
+
+    normalized_url, _ = _normalize_quick_url(payload.url)
+    try:
+        await _ensure_public_url(normalized_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    tier = user.get("plan_tier", "free")
+    ent = get_entitlements(tier)
+    if payload.cadence == "daily" and tier in {"free", "starter"}:
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": "Daily schedules require Growth or Agency plan.",
+                "required_plan": "growth",
+            },
+        )
+    if hasattr(repo, "list_schedules"):
+        existing = repo.list_schedules(user["id"])
+        if len(existing) >= ent.max_brands:
+            if tier in {"free", "starter"}:
+                return JSONResponse(
+                    status_code=402,
+                    content={
+                        "detail": f"Your {tier.capitalize()} plan includes up to {ent.max_brands} scheduled brand.",
+                        "required_plan": "growth",
+                    },
+                )
+            if tier == "growth":
+                return JSONResponse(
+                    status_code=402,
+                    content={
+                        "detail": f"Your Growth plan includes up to {ent.max_brands} scheduled brands.",
+                        "required_plan": "agency",
+                    },
+                )
+            raise HTTPException(
+                status_code=400,
+                detail=f"Your plan allows up to {ent.max_brands} scheduled brands.",
+            )
+
     sid = f"sch_{uuid.uuid4().hex[:10]}"
     return repo.create_schedule(
         schedule_id=sid,
-        user_id=user["id"] if user else "",
-        url=payload.url,
+        user_id=user["id"],
+        url=normalized_url,
         brand_name=payload.brand_name,
         cadence=payload.cadence,
     )  # type: ignore[no-any-return]
@@ -1012,11 +1124,11 @@ async def create_schedule(
 async def delete_schedule(
     schedule_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
-    user: dict[str, str] | None = Depends(get_optional_user),
+    user: dict[str, str] = Depends(require_current_user),
 ) -> Response:
-    """Delete a scheduled recurring scan."""
+    """Delete a scheduled recurring scan owned by the authenticated user."""
     if not hasattr(repo, "delete_schedule"):
         raise HTTPException(status_code=501, detail="Schedules not supported by active repository.")
-    if not repo.delete_schedule(schedule_id, user["id"] if user else ""):
+    if not repo.delete_schedule(schedule_id, user["id"]):
         raise HTTPException(status_code=404, detail="Schedule not found.")
     return Response(status_code=204)

@@ -88,17 +88,29 @@ def test_quick_audit_success_cache_ssrf_and_rate_limit(tmp_path: Path) -> None:
         # Does NOT save to DB
         assert client.get("/api/scans").json() == []
 
-        # 3. Cached on repeat call (same origin)
+        # 3. Cached on repeat call (same origin) and does NOT consume another rate-limit hit
         res2 = client.post("/api/audit/quick", json={"url": "https://acme.example.com/pricing"})
         assert res2.status_code == 200
         assert mock_auditor.await_count == 1
+        assert len(routes._QUICK_AUDIT_WINDOW_HITS["testclient"]) == 1
 
-        # 4. Rate limit: 5 allowed per 10m, 6th returns 429 with retry_after
-        for _ in range(3):
-            assert client.post("/api/audit/quick", json={"url": "https://acme.example.com"}).status_code == 200
-        limited = client.post("/api/audit/quick", json={"url": "https://acme.example.com"})
+        # 4. Rate limit: 5 distinct cache-miss checks allowed per 10m, 6th returns 429 with retry_after
+        for idx in range(1, 5):
+            assert client.post("/api/audit/quick", json={"url": f"https://rate{idx}.example.com"}).status_code == 200
+        limited = client.post("/api/audit/quick", json={"url": "https://rate99.example.com"})
         assert limited.status_code == 429
         assert "retry_after" in limited.json()["detail"]
+
+        # 5. Cache size is bounded at <= 1,000 origins (oldest-first eviction)
+        sample_resp = res1.json()
+        from app.models import QuickAuditResponse
+
+        parsed_resp = QuickAuditResponse.model_validate(sample_resp)
+        now = routes.time.time()
+        for i in range(1100):
+            routes._prune_quick_cache(now)
+            routes._QUICK_AUDIT_CACHE[f"https://origin-{i}.test"] = (now, parsed_resp)
+        assert len(routes._QUICK_AUDIT_CACHE) <= 1000
 
         # 5. Auto prompt discovery
         sug = client.post(
@@ -129,3 +141,89 @@ def test_pricing_hallucination_detection() -> None:
     )
     checked_ok = check_pricing_hallucination(accurate, "Acme Cloud", ["Starter plan is $29/mo."])
     assert checked_ok.accuracy_notes == ""
+
+    inr_probe = PromptProbeResult(
+        prompt="How much does Acme Cloud cost?",
+        raw_answer="Acme Cloud costs ₹4999/mo in India.",
+        brand_mentioned=True,
+    )
+    checked_inr = check_pricing_hallucination(inr_probe, "Acme Cloud", ["Starter plan is ₹2999/mo."])
+    assert "₹4999" in checked_inr.accuracy_notes
+    assert "$4999" not in checked_inr.accuracy_notes
+
+
+def test_quick_audit_cf_connecting_ip_trust_flag(tmp_path: Path) -> None:
+    from app.api import routes
+
+    routes._QUICK_AUDIT_CACHE.clear()
+    routes._QUICK_AUDIT_WINDOW_HITS.clear()
+    routes._QUICK_AUDIT_DAILY_HITS.clear()
+
+    db_file = tmp_path / "cf.db"
+    mock_auditor = AsyncMock(return_value=_mock_quick_audit())
+
+    # 1. trust_cf_connecting_ip=False: spoofed CF-Connecting-IP still shares client.host bucket
+    untrusted_settings = Settings(gemini_api_key="", database_path=str(db_file), trust_cf_connecting_ip=False)
+    with (
+        patch("app.api.dependencies.get_settings", return_value=untrusted_settings),
+        patch("app.main.get_settings", return_value=untrusted_settings),
+        patch("app.api.routes.validate_public_url", return_value=None),
+        patch("app.api.routes.audit_website", new=mock_auditor),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(app)
+
+        for i in range(5):
+            r = client.post(
+                "/api/audit/quick",
+                headers={"CF-Connecting-IP": f"203.0.113.{i + 1}"},
+                json={"url": f"https://site{i}.example.com"},
+            )
+            assert r.status_code == 200
+        blocked = client.post(
+            "/api/audit/quick",
+            headers={"CF-Connecting-IP": "203.0.113.99"},
+            json={"url": "https://site99.example.com"},
+        )
+        assert blocked.status_code == 429
+
+    # 2. trust_cf_connecting_ip=True: distinct CF-Connecting-IP headers get separate buckets
+    routes._QUICK_AUDIT_CACHE.clear()
+    routes._QUICK_AUDIT_WINDOW_HITS.clear()
+    routes._QUICK_AUDIT_DAILY_HITS.clear()
+
+    trusted_settings = Settings(gemini_api_key="", database_path=str(db_file), trust_cf_connecting_ip=True)
+    with (
+        patch("app.api.dependencies.get_settings", return_value=trusted_settings),
+        patch("app.main.get_settings", return_value=trusted_settings),
+        patch("app.api.routes.validate_public_url", return_value=None),
+        patch("app.api.routes.audit_website", new=mock_auditor),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(app)
+
+        for i in range(6):
+            r = client.post(
+                "/api/audit/quick",
+                headers={"CF-Connecting-IP": f"198.51.100.{i + 10}"},
+                json={"url": f"https://trusted{i}.example.com"},
+            )
+            assert r.status_code == 200
+
+
+def test_quick_audit_blocks_cgnat_and_alibaba_metadata_urls(tmp_path: Path) -> None:
+    db_file = tmp_path / "cgnat.db"
+    test_settings = Settings(gemini_api_key="", database_path=str(db_file))
+    with (
+        patch("app.api.dependencies.get_settings", return_value=test_settings),
+        patch("app.main.get_settings", return_value=test_settings),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        client = TestClient(app)
+
+        for target in ("http://100.100.100.200/", "http://100.64.0.1/"):
+            resp = client.post("/api/audit/quick", json={"url": target})
+            assert resp.status_code == 400

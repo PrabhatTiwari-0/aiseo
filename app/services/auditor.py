@@ -7,10 +7,12 @@ Checks robots.txt AI crawler policies, SSR/raw HTML extractability,
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 import ipaddress
 import json
 import re
 import socket
+from typing import Literal
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -29,14 +31,38 @@ from app.models import (
 )
 from app.services.js_diff import diff_raw_vs_rendered
 
-AI_CRAWLERS: list[tuple[str, str]] = [
-    ("OAI-SearchBot", "OpenAI Search"),
-    ("GPTBot", "OpenAI Training/Crawl"),
-    ("PerplexityBot", "Perplexity AI"),
-    ("ClaudeBot", "Anthropic Claude"),
-    ("Google-Extended", "Google Gemini Grounding/AI"),
-    ("Bingbot", "Microsoft / ChatGPT Search Index"),
+AI_SEARCH_CRAWLERS: list[tuple[str, str]] = [
+    ("Googlebot", "Google · Search & AI Overviews"),
+    ("Bingbot", "Microsoft · Bing, Copilot & ChatGPT index"),
+    ("OAI-SearchBot", "OpenAI · search results"),
+    ("ChatGPT-User", "OpenAI · live user browsing"),
+    ("PerplexityBot", "Perplexity · search index"),
+    ("Perplexity-User", "Perplexity · live user fetch"),
+    ("Claude-SearchBot", "Anthropic · search results"),
+    ("Claude-User", "Anthropic · live user fetch"),
 ]
+
+AI_TRAINING_CRAWLERS: list[tuple[str, str]] = [
+    ("GPTBot", "OpenAI · model training"),
+    ("ClaudeBot", "Anthropic · model training"),
+    ("Google-Extended", "Google · Gemini model training"),
+    ("Applebot-Extended", "Apple · Apple Intelligence training"),
+    ("CCBot", "Common Crawl · open training corpus"),
+]
+
+AI_CRAWLERS: list[tuple[str, str]] = [*AI_SEARCH_CRAWLERS, *AI_TRAINING_CRAWLERS]
+_TRAINING_BOT_NAMES = {name.lower() for name, _ in AI_TRAINING_CRAWLERS}
+
+KEY_CRAWL_PATHS: tuple[str, ...] = (
+    "/pricing",
+    "/blog",
+    "/docs",
+    "/product",
+    "/products",
+    "/features",
+    "/faq",
+    "/about",
+)
 
 RECOMMENDED_SCHEMAS = ["Organization", "FAQPage"]
 PRODUCT_OR_APP_SCHEMAS = {"Product", "SoftwareApplication", "WebApplication", "LocalBusiness", "Service"}
@@ -74,9 +100,48 @@ JUNK_LINK_RE = re.compile(
 SPA_MARKERS = ("__next_data__", "data-reactroot", 'id="root"', 'id="app"', "ng-version")
 
 
-def parse_robots_txt(robots_text: str, bots: list[tuple[str, str]] | None = None) -> list[CrawlerRuleStatus]:
-    """Evaluate root ('/') crawler access using standard User-agent specificity rules."""
+def _robots_pattern_matches(pattern: str, path: str) -> bool:
+    """Match a robots.txt Allow/Disallow pattern against a URL path per RFC 9309."""
+    if not pattern:
+        return False
+    anchored_end = pattern.endswith("$")
+    raw = pattern[:-1] if anchored_end else pattern
+    regex = "^" + "".join(".*" if ch == "*" else re.escape(ch) for ch in raw) + ("$" if anchored_end else "")
+    return re.match(regex, path) is not None
+
+
+def _match_best_rule(rules: list[tuple[str, str]], path: str) -> tuple[str, str]:
+    """Return (effective_directive, matched_rule_text) using longest-match + Allow tie-break."""
+    best_len = -1
+    best_dir = ""
+    best_rule = ""
+    for directive, pattern in rules:
+        if directive == "disallow" and pattern == "":
+            match_len, eff = 0, "allow"
+        elif _robots_pattern_matches(pattern, path):
+            match_len, eff = len(pattern), directive
+        else:
+            continue
+        if match_len > best_len or (match_len == best_len and eff == "allow"):
+            best_len = match_len
+            best_dir = eff
+            best_rule = f"{directive.capitalize()}: {pattern}"
+    return (best_dir, best_rule) if best_len >= 0 else ("none", "")
+
+
+def parse_robots_txt(
+    robots_text: str,
+    bots: list[tuple[str, str]] | None = None,
+    key_paths: Sequence[str] | None = None,
+) -> list[CrawlerRuleStatus]:
+    """Evaluate root ('/') and key page crawler access using RFC 9309 specificity rules."""
     target_bots = bots or AI_CRAWLERS
+    check_paths: list[str] = list(KEY_CRAWL_PATHS)
+    for extra in key_paths or ():
+        clean_path = urlparse(extra).path or "/"
+        if any(clean_path.startswith(prefix) for prefix in KEY_CRAWL_PATHS) and clean_path not in check_paths:
+            check_paths.append(clean_path)
+
     groups: dict[str, list[tuple[str, str]]] = {}
     current_agents: list[str] = []
     saw_rule_in_block = False
@@ -106,15 +171,17 @@ def parse_robots_txt(robots_text: str, bots: list[tuple[str, str]] | None = None
             for agent in current_agents:
                 groups.setdefault(agent, []).append((directive, value))
 
-    return [_evaluate_bot_rules(bot, owner, groups) for bot, owner in target_bots]
+    return [_evaluate_bot_rules(bot, owner, groups, check_paths) for bot, owner in target_bots]
 
 
 def _evaluate_bot_rules(
     bot_name: str,
     owner: str,
     groups: dict[str, list[tuple[str, str]]],
+    key_paths: Sequence[str] = KEY_CRAWL_PATHS,
 ) -> CrawlerRuleStatus:
-    """Resolve the effective '/' policy for one bot given parsed robots.txt groups."""
+    """Resolve '/' and key-path policies for one bot given parsed robots.txt groups."""
+    purpose: Literal["search", "training"] = "training" if bot_name.lower() in _TRAINING_BOT_NAMES else "search"
     rules = groups.get(bot_name.lower())
     scope_label = bot_name
     if rules is None:
@@ -127,38 +194,34 @@ def _evaluate_bot_rules(
             owner=owner,
             status="unspecified",
             matched_rule="No matching rule (default allow)",
+            purpose=purpose,
         )
 
-    best_len = -1
-    best_directive = ""
-    best_path = ""
-    for directive, path in rules:
-        if path == "" and directive == "disallow":
-            match_len, effective_dir = 0, "allow"
-        elif path in ("/", "/*"):
-            match_len, effective_dir = 1, directive
-        else:
-            continue
+    best_dir, best_rule = _match_best_rule(rules, "/")
+    if best_dir == "none":
+        status: Literal["allowed", "blocked", "unspecified"] = "allowed"
+        matched_text = f"User-agent: {scope_label} (root '/' not restricted)"
+    elif best_dir == "disallow":
+        status = "blocked"
+        matched_text = f"User-agent: {scope_label} -> {best_rule}"
+    else:
+        status = "allowed"
+        matched_text = f"User-agent: {scope_label} -> {best_rule}"
 
-        if match_len > best_len or (match_len == best_len and effective_dir == "allow"):
-            best_len = match_len
-            best_directive = effective_dir
-            best_path = f"{directive.capitalize()}: {path}"
+    blocked_paths: list[str] = []
+    if purpose == "search" and status != "blocked":
+        for path in key_paths:
+            path_dir, _ = _match_best_rule(rules, path)
+            if path_dir == "disallow":
+                blocked_paths.append(path)
 
-    if best_len == -1:
-        return CrawlerRuleStatus(
-            bot_name=bot_name,
-            owner=owner,
-            status="allowed",
-            matched_rule=f"User-agent: {scope_label} (root '/' not restricted)",
-        )
-
-    status = "blocked" if best_directive == "disallow" else "allowed"
     return CrawlerRuleStatus(
         bot_name=bot_name,
         owner=owner,
         status=status,
-        matched_rule=f"User-agent: {scope_label} -> {best_path}",
+        matched_rule=matched_text,
+        purpose=purpose,
+        blocked_paths=blocked_paths,
     )
 
 
@@ -349,6 +412,10 @@ def analyze_html_document(
     # which snippets are clean enough for generated copy.
     has_pricing_signals = any(PRICE_SIGNAL_RE.search(chunk) for chunk in price_chunks)
 
+    stat_re = re.compile(r"(?:[$€£₹]\s?\d+|\b\d+(?:[.,]\d+)?%|\b\d{2,}(?:,\d{3})*(?:\.\d+)?\+?)")
+    quote_blocks = [b for b in soup.find_all(["blockquote", "q"]) if len(b.get_text(" ", strip=True).split()) >= 4]
+    quotable_fact_count = sum(len(stat_re.findall(p)) for p in non_empty_paragraphs) + len(quote_blocks)
+
     answer_first = AnswerFirstMetrics(
         word_count=word_count,
         h1_count=len(h1_tags),
@@ -359,6 +426,7 @@ def analyze_html_document(
         list_count=len(soup.find_all(["ul", "ol"])),
         avg_paragraph_words=avg_p_words,
         has_pricing_signals=has_pricing_signals,
+        quotable_fact_count=quotable_fact_count,
     )
     render_check = RenderCheck(
         final_url=base_url,
@@ -388,8 +456,9 @@ def _extract_price_snippets(chunks: list[str]) -> list[str]:
         for sentence in SENTENCE_SPLIT_RE.split(chunk):
             sentence = sentence.strip()
             match = PRICE_FACT_RE.search(sentence)
-            # Nav fragments like "Log in Pricing Docs" aren't usable copy.
-            if not sentence or not match or len(sentence.split()) < 6:
+            has_currency = bool(re.search(r"[$€£₹]\s?\d", sentence))
+            # Nav fragments like "Log in Pricing Docs" aren't usable copy unless carrying a real currency price.
+            if not sentence or not match or (not has_currency and len(sentence.split()) < 6):
                 continue
             if len(sentence) > 220:
                 # Very long run-on text: keep whole words around the match.
@@ -409,29 +478,37 @@ def _extract_price_snippets(chunks: list[str]) -> list[str]:
     return snippets
 
 
-def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, int]:
-    """Points for question headings (8), tables/lists (6), and pricing/concise copy (6)."""
+def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, int, int]:
+    """Points for question headings (10), tables/lists (8), pricing/concise copy (8), and quotable facts (4)."""
     if answer_first.question_heading_ratio >= 0.25:
-        headings = 8
+        headings = 10
     elif answer_first.question_headings:
-        headings = 4
+        headings = 5
     else:
         headings = 0
 
     if answer_first.table_count > 0 or answer_first.list_count >= 2:
-        structure = 6
+        structure = 8
     elif answer_first.list_count == 1:
-        structure = 3
+        structure = 4
     else:
         structure = 0
 
     if answer_first.has_pricing_signals and 10 <= answer_first.avg_paragraph_words <= 65:
-        facts = 6
+        facts = 8
     elif answer_first.has_pricing_signals or (0 < answer_first.avg_paragraph_words <= 80):
-        facts = 3
+        facts = 4
     else:
         facts = 0
-    return headings, structure, facts
+
+    if answer_first.quotable_fact_count >= 2:
+        quotable = 4
+    elif answer_first.quotable_fact_count == 1:
+        quotable = 2
+    else:
+        quotable = 0
+
+    return headings, structure, facts, quotable
 
 
 def readiness_components(
@@ -441,22 +518,46 @@ def readiness_components(
     schema_check: SchemaCheck,
     answer_first: AnswerFirstMetrics,
 ) -> list[ScoreComponent]:
-    """Points earned per readiness area (max 20/25/20/15/20 = 100), in display order."""
+    """Points earned per readiness area (max 20/25/20/5/30 = 100), in display order."""
     words = answer_first.word_count
 
-    # AI bot access (20)
-    blocked = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
-    if not blocked:
+    # AI search bot access (20) — weighted by real discovery impact; training bots cost 0 pts
+    bot_weights: dict[str, int] = {
+        "Googlebot": 6,
+        "Bingbot": 4,
+        "OAI-SearchBot": 3,
+        "PerplexityBot": 2,
+        "Claude-SearchBot": 2,
+        "ChatGPT-User": 1,
+        "Perplexity-User": 1,
+        "Claude-User": 1,
+    }
+    search_bots = [c for c in crawler_statuses if c.purpose == "search"] or list(crawler_statuses)
+    blocked = [c.bot_name for c in search_bots if c.status == "blocked"]
+    path_blocked = [c for c in search_bots if c.status != "blocked" and c.blocked_paths]
+    if not blocked and not path_blocked:
         crawlers = ScoreComponent(
-            category="crawlers", label="AI bots allowed in", earned=20, max_points=20,
-            summary="No AI search crawlers are blocked in robots.txt.",
+            category="crawlers", label="AI search bots allowed in", earned=20, max_points=20,
+            summary="AI search crawlers can access your homepage and key pages.",
         )
     else:
+        total_weight = sum(bot_weights.get(c.bot_name, 1) for c in search_bots)
+        allowed_weight = sum(bot_weights.get(c.bot_name, 1) for c in search_bots if c.status != "blocked")
+        earned_crawlers = round(20 * allowed_weight / max(total_weight, 1))
+        if path_blocked:
+            earned_crawlers = max(0, earned_crawlers - 5)
+        if any(b in {"Googlebot", "Bingbot"} for b in blocked):
+            earned_crawlers = min(earned_crawlers, 10)
+        if blocked and path_blocked:
+            summary = f"Blocked on '/': {', '.join(blocked)}; key subpaths restricted."
+        elif blocked:
+            summary = f"{len(blocked)} of {len(search_bots)} AI search {'bot' if len(blocked) == 1 else 'bots'} blocked: {', '.join(blocked)}."
+        else:
+            sample = path_blocked[0]
+            summary = f"{sample.bot_name} blocked on {', '.join(sample.blocked_paths[:2])}."
         crawlers = ScoreComponent(
-            category="crawlers", label="AI bots allowed in",
-            earned=max(0, round(20 * (1 - len(blocked) / max(len(crawler_statuses), 1)))),
-            max_points=20,
-            summary=f"{len(blocked)} of {len(crawler_statuses)} AI crawlers blocked: {', '.join(blocked)}.",
+            category="crawlers", label="AI search bots allowed in",
+            earned=earned_crawlers, max_points=20, summary=summary,
         )
 
     # Rendering (25)
@@ -494,39 +595,41 @@ def readiness_components(
             summary="No JSON-LD structured data found.",
         )
 
-    # /llms.txt (15)
+    # /llms.txt (5)
     if llms_txt.exists and llms_txt.has_links:
         llms = ScoreComponent(
-            category="llms_txt", label="/llms.txt guide for AI", earned=15, max_points=15,
+            category="llms_txt", label="/llms.txt guide for AI", earned=5, max_points=5,
             summary=f"Live with {llms_txt.line_count} lines and links.",
         )
     elif llms_txt.exists:
         llms = ScoreComponent(
-            category="llms_txt", label="/llms.txt guide for AI", earned=8, max_points=15,
+            category="llms_txt", label="/llms.txt guide for AI", earned=3, max_points=5,
             summary="Exists but has no Markdown links to key pages.",
         )
     else:
         llms = ScoreComponent(
-            category="llms_txt", label="/llms.txt guide for AI", earned=0, max_points=15,
-            summary="No /llms.txt at the domain root.",
+            category="llms_txt", label="/llms.txt guide for AI", earned=0, max_points=5,
+            summary="No /llms.txt at the domain root (optional for agents).",
         )
 
-    # Answer-ready content (20)
-    headings, structure, facts = _answer_first_points(answer_first)
+    # Answer-ready content (30)
+    headings, structure, facts, quotable = _answer_first_points(answer_first)
     gaps = []
-    if headings < 8:
+    if headings < 10:
         gaps.append("few question-style headings")
-    if structure < 6:
+    if structure < 8:
         gaps.append("no comparison tables or lists")
-    if facts < 6:
+    if facts < 8:
         gaps.append("pricing or concise answers missing")
+    if quotable < 4:
+        gaps.append("few quotable stats or citations")
     content = ScoreComponent(
         category="content", label="Answer-ready page content",
-        earned=headings + structure + facts, max_points=20,
+        earned=headings + structure + facts + quotable, max_points=30,
         summary=(
             ("Gaps: " + "; ".join(gaps) + ".")
             if gaps
-            else "Question headings, tables or lists, and pricing are all present."
+            else "Question headings, tables or lists, pricing, and quotable facts are present."
         ),
     )
 
@@ -609,26 +712,66 @@ def score_technical_readiness(
             )
         )
 
-    # 2. AI Bot Policies (20 pts)
-    blocked_bots = [c.bot_name for c in crawler_statuses if c.status == "blocked"]
-    if not blocked_bots:
+    # 2. AI Search Bot Policies (20 pts)
+    search_bots = [c for c in crawler_statuses if c.purpose == "search"] or list(crawler_statuses)
+    blocked_search = [c.bot_name for c in search_bots if c.status == "blocked"]
+    path_blocked = [c for c in search_bots if c.status != "blocked" and c.blocked_paths]
+    blocked_training = [c.bot_name for c in crawler_statuses if c.purpose == "training" and c.status == "blocked"]
+
+    if blocked_search:
+        critical_search = [b for b in blocked_search if b in {"Googlebot", "Bingbot"}]
+        bot_word = "bot" if len(blocked_search) == 1 else "bots"
+        findings.append(
+            AuditFinding(
+                category="crawlers",
+                severity="critical",
+                title=f"{len(blocked_search)} AI search {bot_word} blocked in robots.txt",
+                detail=(
+                    f"Blocked search bots: {', '.join(blocked_search)}."
+                    + (
+                        f" Core indexers ({', '.join(critical_search)}) are disallowed — search & AI Overviews cannot index this site."
+                        if critical_search
+                        else ""
+                    )
+                ),
+                recommendation="Unblock Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, and Claude-SearchBot on public pages.",
+            )
+        )
+    elif path_blocked:
+        samples = " ".join(
+            f"{c.bot_name} can't read {', '.join(c.blocked_paths)}."
+            for c in path_blocked[:3]
+        )
+        findings.append(
+            AuditFinding(
+                category="crawlers",
+                severity="warning",
+                title="Important pages blocked for AI search bots",
+                detail=samples,
+                recommendation="Allow AI search bots on /pricing, /docs, /blog, and /faq routes.",
+            )
+        )
+    elif blocked_training:
         findings.append(
             AuditFinding(
                 category="crawlers",
                 severity="pass",
-                title="No key AI search crawlers blocked in robots.txt",
-                detail="OAI-SearchBot, PerplexityBot, Google-Extended, and Bingbot are not blocked at '/'.",
-                recommendation="Explicitly allow OAI-SearchBot and PerplexityBot in robots.txt for clarity.",
+                title="AI search crawlers allowed (training bots opted out)",
+                detail=(
+                    f"Training bots blocked ({', '.join(blocked_training)}). "
+                    "This doesn't affect AI search answers."
+                ),
+                recommendation="Keep live search bots allowed; leaving model-training bots blocked is fine.",
             )
         )
     else:
         findings.append(
             AuditFinding(
                 category="crawlers",
-                severity="critical",
-                title=f"{len(blocked_bots)} AI crawler(s) blocked in robots.txt",
-                detail=f"Blocked bots: {', '.join(blocked_bots)}.",
-                recommendation="Unblock OAI-SearchBot, PerplexityBot, Bingbot, and Google-Extended on public pages.",
+                severity="pass",
+                title="No key AI search crawlers blocked in robots.txt",
+                detail="Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, and Claude-SearchBot can read '/' and key pages.",
+                recommendation="Explicitly allow AI search bots in robots.txt for clarity.",
             )
         )
 
@@ -667,7 +810,7 @@ def score_technical_readiness(
             )
         )
 
-    # 4. /llms.txt Readiness (15 pts)
+    # 4. /llms.txt Readiness (5 pts)
     if llms_txt.exists and llms_txt.has_links:
         findings.append(
             AuditFinding(
@@ -685,7 +828,7 @@ def score_technical_readiness(
                 severity="warning",
                 title="/llms.txt exists but lacks curated markdown links",
                 detail=f"Found at {llms_txt.url}, but missing structured section links.",
-                recommendation="Update /llms.txt with an H1 summary, pricing facts, and canonical markdown links.",
+                recommendation="Optional: add curated links to help AI agents and coding tools.",
             )
         )
     else:
@@ -695,30 +838,31 @@ def score_technical_readiness(
                 severity="warning",
                 title="Missing /llms.txt file",
                 detail=f"No file returned HTTP 200 at {llms_txt.url}.",
-                recommendation="Publish the generated /llms.txt at your domain root for fast AI agent ingestion.",
+                recommendation="Optional: helps AI agents and coding tools; not a ranking factor for AI search.",
             )
         )
 
-    # 5. Answer-First Content Structure (20 pts)
+    # 5. Answer-First Content Structure (30 pts)
     af_points = sum(_answer_first_points(answer_first))
     findings.append(
         AuditFinding(
             category="content",
-            severity="pass" if af_points >= 15 else "warning",
+            severity="pass" if af_points >= 22 else "warning",
             title=(
                 "Content is well-structured for RAG passage extraction"
-                if af_points >= 15
+                if af_points >= 22
                 else "Content lacks Answer-First Q&A and structured comparison blocks"
             ),
             detail=(
                 f"Question-style H2/H3 ratio is {int(answer_first.question_heading_ratio * 100)}%, "
                 f"tables: {answer_first.table_count}, lists: {answer_first.list_count}, "
-                f"pricing signals: {'yes' if answer_first.has_pricing_signals else 'no'}."
+                f"pricing signals: {'yes' if answer_first.has_pricing_signals else 'no'}, "
+                f"quotable facts: {answer_first.quotable_fact_count}."
             ),
             recommendation=(
                 "Continue adding concise 40–60 word direct answers under H2/H3 buyer questions."
-                if af_points >= 15
-                else "Convert vague subheadings into explicit buyer questions with direct answers and tables."
+                if af_points >= 22
+                else "Convert vague subheadings into explicit buyer questions with direct answers, tables, and concrete facts."
             ),
         )
     )
@@ -726,8 +870,21 @@ def score_technical_readiness(
     return max(0, min(100, score)), findings
 
 
-def validate_public_url(url: str) -> None:
-    """Reject non-HTTP(S) schemes and private, loopback, or link-local SSRF targets."""
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True only for routable public unicast internet addresses (unwrapping IPv4-mapped/NAT64)."""
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64_WELL_KNOWN:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip.is_global and not ip.is_multicast
+
+
+def _validate_url_syntax_and_literal(url: str) -> str | None:
+    """Validate URL scheme/host and literal IPs; return hostname if DNS check is needed."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("URL must use http or https with a valid hostname.")
@@ -739,26 +896,103 @@ def validate_public_url(url: str) -> None:
     # Direct IP literal check
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+        if not _is_public_ip(ip):
             raise ValueError("Target URL must resolve to a public internet address.")
-        return
+        return None
     except ValueError as exc:
         if "public internet" in str(exc):
             raise
+    return host
 
-    # DNS resolution check (if DNS is reachable)
+
+def _validate_resolved_ips(infos: list[tuple[object, ...]]) -> None:
+    for info in infos:
+        addr = info[4][0]  # type: ignore[index]
+        try:
+            ip = ipaddress.ip_address(str(addr))
+        except ValueError:
+            continue
+        if not _is_public_ip(ip):
+            raise ValueError("Target URL must resolve to a public internet address.")
+
+
+def validate_public_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes and private, loopback, or link-local SSRF targets."""
+    host = _validate_url_syntax_and_literal(url)
+    if host is None:
+        return
     try:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
     except OSError:
         return
-    for info in infos:
-        addr = info[4][0]
+    _validate_resolved_ips(infos)
+
+
+async def validate_public_url_async(url: str) -> None:
+    """Async variant of validate_public_url that resolves DNS without blocking the event loop."""
+    host = _validate_url_syntax_and_literal(url)
+    if host is None:
+        return
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return
+    _validate_resolved_ips(infos)
+
+
+async def _safe_get_with_redirects(
+    client: httpx.AsyncClient,
+    url: str,
+    max_hops: int = 5,
+    request_timeout: float | None = None,
+) -> tuple[httpx.Response | None, str | None]:
+    """Fetch a URL while validating every redirect hop against non-public SSRF targets."""
+    current = url
+    for hop in range(max_hops + 1):
         try:
-            ip = ipaddress.ip_address(addr)
-        except ValueError:
+            resp = (
+                await client.get(current, timeout=request_timeout)
+                if request_timeout is not None
+                else await client.get(current)
+            )
+        except httpx.HTTPError as exc:
+            return None, f"{type(exc).__name__}: {exc}"
+
+        if resp.status_code in {301, 302, 303, 307, 308} and resp.headers.get("location"):
+            if hop >= max_hops:
+                return None, f"Too many redirects (exceeded {max_hops} hops)."
+            next_url = urljoin(current, resp.headers["location"].strip())
+            try:
+                await validate_public_url_async(next_url)
+            except ValueError:
+                return None, "Redirected to a non-public address."
+            current = next_url
             continue
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-            raise ValueError("Target URL must resolve to a public internet address.")
+        return resp, None
+    return None, f"Too many redirects (exceeded {max_hops} hops)."
+
+
+def _pick_pricing_or_faq_link(
+    internal_links: list[dict[str, str]],
+    base_url: str,
+) -> str | None:
+    """Pick the best same-site /pricing, /plans, or /faq link (pricing prioritized)."""
+    base_host = (urlparse(base_url).netloc or "").lower()
+    best: tuple[int, str] | None = None
+    for item in internal_links:
+        link_url = item.get("url", "")
+        parsed = urlparse(link_url)
+        if not parsed.netloc or parsed.netloc.lower() != base_host:
+            continue
+        path = (parsed.path or "").lower().rstrip("/")
+        if not path:
+            continue
+        if re.search(r"/(pricing|plans|faq)(?:/|$)", path):
+            prio = 0 if "/pricing" in path else (1 if "/plans" in path else 2)
+            if best is None or prio < best[0]:
+                best = (prio, link_url)
+    return best[1] if best else None
 
 
 async def audit_website(
@@ -768,55 +1002,66 @@ async def audit_website(
     js_diff_timeout_seconds: float = 15.0,
 ) -> TechnicalAuditResult:
     """Fetch homepage, robots.txt, and llms.txt concurrently and produce a TechnicalAuditResult."""
-    validate_public_url(url)
+    await validate_public_url_async(url)
     parsed = urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     robots_url = f"{origin}/robots.txt"
     llms_url = f"{origin}/llms.txt"
 
     headers = {
-        "User-Agent": "AISEO-Auditor/0.1 (+https://github.com/aiseo-audit)",
+        "User-Agent": "OpticGEO-Auditor/0.1 (+https://opticgeo.dev)",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
     }
 
-    async with httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=True, headers=headers) as client:
-        async def safe_get(target: str) -> tuple[httpx.Response | None, str | None]:
-            try:
-                return await client.get(target), None
-            except httpx.HTTPError as exc:
-                return None, f"{type(exc).__name__}: {exc}"
-
+    async with httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=False, headers=headers) as client:
         (page_resp, page_err), (robots_resp, _), (llms_resp, _) = await asyncio.gather(
-            safe_get(url),
-            safe_get(robots_url),
-            safe_get(llms_url),
+            _safe_get_with_redirects(client, url),
+            _safe_get_with_redirects(client, robots_url),
+            _safe_get_with_redirects(client, llms_url),
         )
 
-    if page_resp is not None and page_resp.status_code < 400:
-        render_check, schema_check, answer_first, context = analyze_html_document(
-            page_resp.text, str(page_resp.url)
-        )
-        render_check.status_code = page_resp.status_code
-        if check_js_diff:
-            render_check.js_diff = await diff_raw_vs_rendered(
-                url=render_check.final_url,
-                raw_word_count=answer_first.word_count,
-                raw_has_pricing=answer_first.has_pricing_signals,
-                timeout_seconds=js_diff_timeout_seconds,
+        if page_resp is not None and page_resp.status_code < 400:
+            render_check, schema_check, answer_first, context = analyze_html_document(
+                page_resp.text, str(page_resp.url)
             )
-    else:
-        err_msg = page_err or f"HTTP {page_resp.status_code if page_resp else 'unknown'} returned for {url}"
-        render_check = RenderCheck(
-            status_code=page_resp.status_code if page_resp else None,
-            final_url=url,
-            fetch_error=err_msg,
-        )
-        schema_check = SchemaCheck(missing_recommended=[*RECOMMENDED_SCHEMAS, "Product/SoftwareApplication"])
-        answer_first = AnswerFirstMetrics()
-        context = ExtractedSiteContext()
+            render_check.status_code = page_resp.status_code
+
+            followup_url = _pick_pricing_or_faq_link(context.internal_links, str(page_resp.url))
+            if followup_url:
+                sub_resp, _ = await _safe_get_with_redirects(client, followup_url, request_timeout=8.0)
+                if sub_resp is not None and sub_resp.status_code < 400:
+                    _, _, _, sub_ctx = analyze_html_document(sub_resp.text, str(sub_resp.url))
+                    for snippet in sub_ctx.price_snippets:
+                        if not any(snippet in s or s in snippet for s in context.price_snippets):
+                            context.price_snippets.append(snippet)
+                    seen_qs = {qa.get("question", "").strip().lower() for qa in context.qa_pairs}
+                    for qa in sub_ctx.qa_pairs:
+                        q_key = qa.get("question", "").strip().lower()
+                        if q_key and q_key not in seen_qs:
+                            seen_qs.add(q_key)
+                            context.qa_pairs.append(qa)
+
+            if check_js_diff:
+                render_check.js_diff = await diff_raw_vs_rendered(
+                    url=render_check.final_url,
+                    raw_word_count=answer_first.word_count,
+                    raw_has_pricing=answer_first.has_pricing_signals,
+                    timeout_seconds=js_diff_timeout_seconds,
+                )
+        else:
+            err_msg = page_err or f"HTTP {page_resp.status_code if page_resp else 'unknown'} returned for {url}"
+            render_check = RenderCheck(
+                status_code=page_resp.status_code if page_resp else None,
+                final_url=url,
+                fetch_error=err_msg,
+            )
+            schema_check = SchemaCheck(missing_recommended=[*RECOMMENDED_SCHEMAS, "Product/SoftwareApplication"])
+            answer_first = AnswerFirstMetrics()
+            context = ExtractedSiteContext()
 
     robots_text = robots_resp.text if (robots_resp is not None and robots_resp.status_code == 200) else ""
-    crawler_statuses = parse_robots_txt(robots_text)
+    discovered_key_paths = [link["url"] for link in context.internal_links]
+    crawler_statuses = parse_robots_txt(robots_text, key_paths=discovered_key_paths)
 
     if llms_resp is not None and llms_resp.status_code == 200 and "<html" not in llms_resp.text[:300].lower():
         llms_text = llms_resp.text.strip()

@@ -26,12 +26,13 @@ def _audit(*, gptbot_blocked: bool, llms_live: bool, fetch_error: str | None = N
         render = RenderCheck(final_url="https://kovacrm.com/", fetch_error=fetch_error)
     bots = [
         CrawlerRuleStatus(
-            bot_name="GPTBot",
-            owner="OpenAI",
+            bot_name="OAI-SearchBot",
+            owner="OpenAI · search results",
             status="blocked" if gptbot_blocked else "allowed",
-            matched_rule="User-agent: GPTBot -> Disallow: /" if gptbot_blocked else "",
+            matched_rule="User-agent: OAI-SearchBot -> Disallow: /" if gptbot_blocked else "",
+            purpose="search",
         ),
-        CrawlerRuleStatus(bot_name="PerplexityBot", owner="Perplexity", status="allowed"),
+        CrawlerRuleStatus(bot_name="PerplexityBot", owner="Perplexity", status="allowed", purpose="search"),
     ]
     llms = LlmsTxtCheck(
         exists=llms_live, url="https://kovacrm.com/llms.txt", line_count=8 if llms_live else 0, has_links=llms_live
@@ -79,7 +80,7 @@ def test_sandbox_plan_is_ordered_and_read_only(tmp_path: Path) -> None:
         assert plan["can_verify"] is False
         points = [i["readiness_points"] for i in plan["items"]]
         assert points == sorted(points, reverse=True)
-        assert plan["items"][0]["category"] == "llms_txt"
+        assert plan["items"][0]["category"] in {"schema", "content"}
         schema_item = next(i for i in plan["items"] if i["category"] == "schema")
         assert set(schema_item["fix_keys"]) == {"json_ld_faq", "json_ld_product_or_app"}
 
@@ -103,13 +104,14 @@ def test_verify_records_live_improvement_and_persists(tmp_path: Path) -> None:
         body = resp.json()
         assert body["fetch_error"] is None
         by_cat = {r["category"]: r for r in body["results"]}
-        assert by_cat["llms_txt"]["before"] == 0 and by_cat["llms_txt"]["after"]["earned"] == 15
+        assert by_cat["llms_txt"]["before"] == 0 and by_cat["llms_txt"]["after"]["earned"] == 5
         assert by_cat["crawlers"]["after"]["earned"] == 20
 
         plan = client.get(f"/api/scans/{scan_id}/actions").json()  # persisted, not just returned
         status = {i["category"]: i["status"] for i in plan["items"]}
         assert status["llms_txt"] == "verified" and status["crawlers"] == "verified"
-        assert plan["verified_readiness_score"] == before["readiness_score"] + 15 + 10
+        assert by_cat["crawlers"]["before"] == 8
+        assert plan["verified_readiness_score"] == before["readiness_score"] + 5 + 12
         assert plan["estimated_overall_score"] > plan["overall_score"]
 
         other = next(c for c in categories if c not in {"llms_txt", "crawlers"})

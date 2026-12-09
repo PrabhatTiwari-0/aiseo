@@ -175,49 +175,75 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
     }
 
     if (activeCategory === "crawlers") {
+      const searchBots = audit.crawler_statuses.filter((b) => b.purpose !== "training");
+      const trainingBots = audit.crawler_statuses.filter((b) => b.purpose === "training");
+      const groups = [
+        { label: "Search & answers (scored)", bots: searchBots },
+        ...(trainingBots.length > 0 ? [{ label: "Model training (not scored)", bots: trainingBots }] : []),
+      ];
+
       return (
-        <div className="overflow-hidden border-y border-line bg-canvas">
-          <table className="w-full border-collapse text-left">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-3 py-2.5 text-caption font-medium text-ink-2">Bot</th>
-                <th className="px-3 py-2.5 text-caption font-medium text-ink-2">Owner</th>
-                <th className="px-3 py-2.5 text-caption font-medium text-ink-2">Policy</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {audit.crawler_statuses.map((bot) => {
-                const blocked = bot.status === "blocked";
-                const allowed = bot.status === "allowed";
-                return (
-                  <tr key={bot.bot_name} className="h-[44px]">
-                    <td className="px-3 py-2 font-mono text-body-sm text-ink">{bot.bot_name}</td>
-                    <td className="px-3 py-2 text-body-sm text-ink-2">{bot.owner}</td>
-                    <td className="px-3 py-2 text-body-sm">
-                      <span
-                        className={`inline-flex items-center gap-1.5 ${
-                          blocked
-                            ? "font-medium text-error-ink"
-                            : allowed
-                              ? "text-success-ink"
-                              : "text-ink-2"
-                        }`}
-                      >
-                        {blocked ? (
-                          <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                        ) : (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-success-ink" aria-hidden />
-                        )}
-                        <span>
-                          {blocked ? "Blocked" : allowed ? "Allowed" : "Default (allowed)"}
-                        </span>
-                      </span>
-                    </td>
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <div key={group.label} className="overflow-hidden border-y border-line bg-canvas">
+              <div className="border-b border-line bg-subtle px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                {group.label}
+              </div>
+              <table className="w-full border-collapse text-left">
+                <thead className="border-b border-line bg-subtle/60">
+                  <tr>
+                    <th className="px-3 py-2 text-caption font-medium text-ink-2">Bot</th>
+                    <th className="px-3 py-2 text-caption font-medium text-ink-2">Owner</th>
+                    <th className="px-3 py-2 text-caption font-medium text-ink-2">Policy</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {group.bots.map((bot) => {
+                    const blocked = bot.status === "blocked";
+                    const allowed = bot.status === "allowed";
+                    const partial = !blocked && Boolean(bot.blocked_paths?.length);
+                    return (
+                      <tr key={bot.bot_name} className="h-[44px]">
+                        <td className="px-3 py-2 font-mono text-body-sm text-ink">{bot.bot_name}</td>
+                        <td className="px-3 py-2 text-body-sm text-ink-2">{bot.owner}</td>
+                        <td className="px-3 py-2 text-body-sm">
+                          <span
+                            className={`inline-flex items-center gap-1.5 ${
+                              blocked
+                                ? "font-medium text-error-ink"
+                                : partial
+                                  ? "font-medium text-warn-ink"
+                                  : allowed
+                                    ? "text-success-ink"
+                                    : "text-ink-2"
+                            }`}
+                          >
+                            {blocked ? (
+                              <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            ) : (
+                              <Check
+                                className={`h-3.5 w-3.5 shrink-0 ${partial ? "text-warn-ink" : "text-success-ink"}`}
+                                aria-hidden
+                              />
+                            )}
+                            <span>
+                              {blocked
+                                ? "Blocked"
+                                : partial
+                                  ? `Blocked on ${bot.blocked_paths?.slice(0, 2).join(", ")}`
+                                  : allowed
+                                    ? "Allowed"
+                                    : "Default (allowed)"}
+                            </span>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
         </div>
       );
     }

@@ -18,7 +18,7 @@ from app.models import (
     TechnicalAuditResult,
     VisibilityResult,
 )
-from app.services.auditor import AI_CRAWLERS
+from app.services.auditor import AI_SEARCH_CRAWLERS, AI_TRAINING_CRAWLERS
 
 
 class _RewriteList(BaseModel):
@@ -244,22 +244,28 @@ def generate_json_ld_snippets(
 
 
 def generate_robots_txt_snippet(notes: Notes | None = None) -> str:
-    """Allow block covering every crawler the audit checks, so following it earns full marks."""
+    """Allow block covering AI search bots, plus an optional commented section for training bots."""
     notes = notes if notes is not None else {}
     lines = ["# Allow AI search and answer engines"]
-    for bot_name, owner in AI_CRAWLERS:
+    for bot_name, owner in AI_SEARCH_CRAWLERS:
         lines.extend([f"# {owner}", f"User-agent: {bot_name}", "Allow: /", ""])
+    lines.extend([
+        "# Optional: AI model training bots (worth 0 search points).",
+        "# Uncomment to allow your content to be used for AI model training.",
+    ])
+    for bot_name, owner in AI_TRAINING_CRAWLERS:
+        lines.extend([f"# {owner}", f"# User-agent: {bot_name}", "# Allow: /", ""])
     _add_note(
         notes,
         "robots_txt_snippet",
-        "Remove any existing \"Disallow: /\" rules for these bots as well. An allow block "
+        "Remove any existing \"Disallow: /\" rules for search bots as well. An allow block "
         "doesn't reliably override them.",
     )
     _add_note(
         notes,
         "robots_txt_snippet",
-        "GPTBot collects training data for OpenAI models. Drop its lines if you'd rather opt "
-        "out of training (this audit will then count it as blocked).",
+        "Training bots (GPTBot, ClaudeBot, Google-Extended) are commented out by default; "
+        "opting out of model training does not affect AI search visibility.",
     )
     return "\n".join(lines).rstrip() + "\n"
 

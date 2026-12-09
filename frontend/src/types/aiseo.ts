@@ -11,6 +11,8 @@ export interface CrawlerRuleStatus {
   owner: string;
   status: CrawlerStatus;
   matched_rule: string;
+  purpose?: "search" | "training";
+  blocked_paths?: string[];
 }
 
 export interface RenderDiffResult {
@@ -63,6 +65,7 @@ export interface AnswerFirstMetrics {
   list_count: number;
   avg_paragraph_words: number;
   has_pricing_signals: boolean;
+  quotable_fact_count?: number;
 }
 
 export interface AuditFinding {
@@ -349,7 +352,7 @@ export interface QuickAuditResponse {
   final_url: string;
   readiness_score: number;
   score_breakdown: ScoreComponent[];
-  bots: Array<{ name: string; allowed: boolean }>;
+  bots: Array<{ name: string; allowed: boolean; purpose?: "search" | "training" }>;
   has_llms_txt: boolean;
   jsonld_types: string[];
   price_visible_in_html: boolean;

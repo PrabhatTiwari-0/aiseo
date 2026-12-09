@@ -68,9 +68,8 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
 
-        dashboard = client.get("/")
-        assert dashboard.status_code == 200
-        assert "OpticGEO" in dashboard.text
+        # Legacy static UI at / was removed (Next.js serves frontend on :3000)
+        assert client.get("/").status_code == 404
 
         scan_resp = client.post(
             "/api/scan",

@@ -1,4 +1,4 @@
-# AISEO — AI Search Visibility & GEO Audit Platform
+# OpticGEO — AI Search Visibility & GEO Audit Platform
 
 A modular Python + FastAPI + Gemini platform for **Generative Engine Optimization (GEO)** and **Answer Engine Optimization (AEO)**.
 
@@ -6,7 +6,7 @@ A modular Python + FastAPI + Gemini platform for **Generative Engine Optimizatio
 
 ```text
 app/
-├── main.py                     # FastAPI app factory, lifespan setup, static UI mount
+├── main.py                     # FastAPI app factory and lifespan setup
 ├── core/
 │   └── config.py               # Pydantic runtime settings (.env)
 ├── models/                     # Domain schemas (split by audit, visibility, fixes, scan)
@@ -25,7 +25,6 @@ app/
 ├── api/                        # Thin HTTP transport layer
 │   ├── dependencies.py         # FastAPI Depends() providers
 │   └── routes.py               # /api/* endpoints
-└── static/                     # Separated frontend assets (index.html, styles.css, app.js)
 ```
 
 ### Extending the Codebase
@@ -53,10 +52,33 @@ npm install
 npm run dev
 ```
 
-Then open [http://localhost:3000](http://localhost:3000) for the 3D Citation Constellation, 3D Site X-Ray Stack, and Fix Studio (or [http://localhost:8000](http://localhost:8000) for the lightweight static fallback UI).
+Then open [http://localhost:3000](http://localhost:3000) for the 3D Citation Constellation, 3D Site X-Ray Stack, and Fix Studio.
 
 ## Running Tests
 
 ```bash
 uv run pytest -v
+```
+
+## Deploy with Docker
+
+Copy `.env.example` to `.env` and fill in the required production variables before starting Compose:
+
+- `ENVIRONMENT=prod`
+- `AUTH_SECRET` — long random string (the server refuses to start in `prod` with the dev default)
+- `GEMINI_API_KEY` — Google Gemini API key for live Search grounding (plus optional `PERPLEXITY_API_KEY` and `OPENAI_API_KEY`)
+- `APP_BASE_URL` — public origin URL (e.g. `https://app.example.com`) used in password-reset links
+- Mailer settings (`RESEND_API_KEY` or `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_USE_TLS`, plus `EMAIL_FROM`)
+- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (optional; required only for Stripe checkout & billing webhooks)
+- `FORWARDED_ALLOW_IPS` — trusted internal proxy CIDR (`172.28.0.0/16` in Docker Compose)
+- `TRUST_CF_CONNECTING_IP` — `true` (default in `.env.example` & Compose for **Cloudflare** edge proxy)
+
+Run the stack behind **Cloudflare** (plus an origin Caddy or Nginx reverse proxy on `127.0.0.1:3000`). The browser sends same-origin `/api/*` requests, which Next.js rewrites to the backend container. **Important security requirement:** firewall ports `:80` and `:443` on the host strictly to Cloudflare's published IP ranges (https://www.cloudflare.com/ips/) and never expose `:3000` or `:8000` directly to the public internet—otherwise callers could spoof `CF-Connecting-IP` or `X-Forwarded-For` to bypass rate limits:
+
+- **Cloudflare (default):** keep `TRUST_CF_CONNECTING_IP=true` and allow inbound traffic only from Cloudflare IPs; Caddy/Nginx forwards `127.0.0.1:3000`.
+- **Direct Caddy/Nginx (no Cloudflare):** set `TRUST_CF_CONNECTING_IP=false`, use `reverse_proxy 127.0.0.1:3000` (Caddy) or `proxy_set_header X-Forwarded-For $remote_addr;` (Nginx).
+- **Local dev (no edge proxy):** run `uv run uvicorn app.main:app --reload --port 8000` without `--proxy-headers` so the raw socket peer address is used directly.
+
+```bash
+docker compose up --build -d
 ```

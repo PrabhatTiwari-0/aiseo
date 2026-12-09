@@ -69,7 +69,6 @@ export function ScanWizard({
 }) {
   const searchParams = useSearchParams();
   const scanPrefill = useAiseoStore((s) => s.scanPrefill);
-  const setScanPrefill = useAiseoStore((s) => s.setScanPrefill);
   const scanModalShowKeys = useAiseoStore((s) => s.scanModalShowKeys);
   const health = useAiseoStore((s) => s.health);
   const user = useAiseoStore((s) => s.user);
@@ -115,17 +114,16 @@ export function ScanWizard({
     }
   }, []);
 
-  // Sync URL/brand prefills from Hero -> Signup -> Workspace or direct ?url=...
+  // Sync URL/brand prefills from Hero -> Signup -> Workspace or sessionStorage across reloads.
   useEffect(() => {
     const fromStore = scanPrefill;
     const urlParam = searchParams.get("url");
-    if (fromStore) {
+    if (fromStore && !url) {
       setUrl(fromStore.url);
-      if (fromStore.brand) {
+      if (fromStore.brand && !brandTouched) {
         setBrandName(fromStore.brand);
         setBrandTouched(true);
       }
-      setScanPrefill(null);
       return;
     }
     if (urlParam && !url) {
@@ -133,7 +131,7 @@ export function ScanWizard({
       const guessed = guessBrand(urlParam);
       if (guessed && !brandTouched) setBrandName(guessed);
     }
-  }, [scanPrefill, setScanPrefill, searchParams, url, brandTouched]);
+  }, [scanPrefill, searchParams, url, brandTouched]);
 
   // If opened from "Connect engine", start on Step 4 with API key fields visible.
   useEffect(() => {

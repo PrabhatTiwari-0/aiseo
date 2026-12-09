@@ -113,12 +113,14 @@ const LENS_RADIUS = 104;
 const LOADING_STATUSES = ["Reading robots.txt…", "Checking raw HTML…", "Inspecting JSON-LD…"];
 
 export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] {
-  const blocked = audit.bots.filter((b) => !b.allowed);
+  const searchBots = audit.bots.filter((b) => b.purpose !== "training");
+  const pool = searchBots.length > 0 ? searchBots : audit.bots;
+  const blocked = pool.filter((b) => !b.allowed);
   const botTone: Tone = blocked.length > 0 ? "bad" : "good";
   const botLabel =
     blocked.length > 0
-      ? `${blocked.length} AI bot(s) blocked (${blocked.slice(0, 2).map((b) => b.name).join(", ")})`
-      : `All ${audit.bots.length} audited AI bots allowed`;
+      ? `${blocked.length} AI search ${blocked.length === 1 ? "bot" : "bots"} blocked (${blocked.slice(0, 2).map((b) => b.name).join(", ")})`
+      : `All ${pool.length} audited AI search bots allowed`;
   const botCode =
     blocked.length > 0
       ? `User-agent: ${blocked[0].name} · Disallow: /`

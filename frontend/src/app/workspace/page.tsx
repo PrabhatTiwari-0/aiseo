@@ -20,7 +20,7 @@ import { SkeletonTableRows, SkeletonTileRow } from "@/components/hud/ui/Skeleton
 import { ToastViewport } from "@/components/hud/ui/Toast";
 import { UpgradeModal } from "@/components/hud/UpgradeModal";
 import { EXAMPLE_SCAN_ID, fetchHealth, fetchHistory, fetchMe, fetchSandbox, fetchScanWithGraph, getStoredToken } from "@/lib/api";
-import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
+import { hydrateScanPrefillFromSession, useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 import type { ActionCategory } from "@/types/aiseo";
 
 const TAB_ALIASES: Record<string, ActiveWorkspace> = {
@@ -164,18 +164,27 @@ function WorkspaceShell() {
     };
   }, [scanParam, setReportAndGraph]);
 
-  // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...).
+  // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...),
+  // or restore any unsent sessionStorage prefill across page reloads.
   const urlParam = searchParams.get("url");
   useEffect(() => {
-    if (!urlParam) return;
-    setScanPrefill({ url: urlParam, brand: guessBrandFromUrl(urlParam) });
-    if (useAiseoStore.getState().report) {
-      setScanModalOpen(true);
+    if (urlParam) {
+      setScanPrefill({ url: urlParam, brand: guessBrandFromUrl(urlParam) });
+      if (useAiseoStore.getState().report) {
+        setScanModalOpen(true);
+      }
+      const params = new URLSearchParams(window.location.search);
+      params.delete("url");
+      const qs = params.toString();
+      router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+      return;
     }
-    const params = new URLSearchParams(window.location.search);
-    params.delete("url");
-    const qs = params.toString();
-    router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+    if (!useAiseoStore.getState().scanPrefill) {
+      const stored = hydrateScanPrefillFromSession();
+      if (stored) {
+        setScanPrefill(stored);
+      }
+    }
   }, [urlParam, setScanPrefill, setScanModalOpen, router]);
 
   // Keep the address bar in sync with what's on screen, so refresh and shared links work.

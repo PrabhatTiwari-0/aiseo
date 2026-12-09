@@ -44,29 +44,33 @@ async def run_due_schedules(
         if lock.locked():
             continue
         async with lock:
-            user_id = sched.get("user_id", "")
+            user_id = sched.get("user_id", "").strip()
             user = repository.get_user_by_id(user_id) if user_id else None
-            tier = user.get("plan_tier", "free") if user else "free"
+            if not user_id or user is None:
+                logger.info("Removing unowned or orphaned schedule %s", sid)
+                repository.delete_orphaned_schedule(sid)
+                continue
+
+            tier = user.get("plan_tier", "free")
             ent = get_entitlements(tier)
             engines = [e for e in ent.allowed_engines if e in ("gemini", "perplexity", "openai")] or ["gemini"]
 
-            if user is not None:
-                used_scans = repository.get_monthly_usage(user["id"])
-                used_probes = repository.get_monthly_probes(user["id"])
-                try:
-                    validate_scan_request(
-                        tier=tier,
-                        engines=engines,
-                        prompt_count=3,
-                        run_js_diff=False,
-                        scans_used_this_month=used_scans,
-                        probes_used_this_month=used_probes,
-                        has_byok=False,
-                    )
-                except EntitlementError:
-                    # Advance next_run_at so exhausted accounts don't spin every tick.
-                    repository.mark_schedule_ran(sid, sched.get("cadence", "weekly"), current)
-                    continue
+            used_scans = repository.get_monthly_usage(user["id"])
+            used_probes = repository.get_monthly_probes(user["id"])
+            try:
+                validate_scan_request(
+                    tier=tier,
+                    engines=engines,
+                    prompt_count=3,
+                    run_js_diff=False,
+                    scans_used_this_month=used_scans,
+                    probes_used_this_month=used_probes,
+                    has_byok=False,
+                )
+            except EntitlementError:
+                # Advance next_run_at so exhausted accounts don't spin every tick.
+                repository.mark_schedule_ran(sid, sched.get("cadence", "weekly"), current)
+                continue
 
             req = ScanRequest(
                 url=sched["url"],
@@ -76,9 +80,8 @@ async def run_due_schedules(
             )
             try:
                 report = await service.execute_scan(req)
-                if user_id:
-                    repository.assign_scan_owner(report.id, user_id)
-                    repository.increment_usage(user_id, probes=len(report.visibility.prompt_results))
+                repository.assign_scan_owner(report.id, user_id)
+                repository.increment_usage(user_id, probes=len(report.visibility.prompt_results))
                 repository.mark_schedule_ran(sid, sched.get("cadence", "weekly"), current)
                 executed += 1
                 # TODO(email): Send weekly change digest email when an email provider is configured.

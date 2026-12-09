@@ -14,6 +14,8 @@ class CrawlerRuleStatus(BaseModel):
     owner: str
     status: Literal["allowed", "blocked", "unspecified"]
     matched_rule: str = ""
+    purpose: Literal["search", "training"] = "search"
+    blocked_paths: list[str] = Field(default_factory=list)
 
 
 class RenderDiffResult(BaseModel):
@@ -76,6 +78,7 @@ class AnswerFirstMetrics(BaseModel):
     list_count: int = 0
     avg_paragraph_words: float = 0.0
     has_pricing_signals: bool = False
+    quotable_fact_count: int = 0
 
 
 class AuditFinding(BaseModel):
@@ -158,6 +161,7 @@ class QuickAuditBot(BaseModel):
 
     name: str
     allowed: bool
+    purpose: Literal["search", "training"] = "search"
 
 
 class QuickAuditIssue(BaseModel):

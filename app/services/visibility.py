@@ -27,7 +27,7 @@ from app.providers import (
 )
 
 
-_PRICE_NUM_RE = re.compile(r"[$€£₹]\s?(\d+(?:,\d{3})*(?:\.\d+)?)")
+_PRICE_NUM_RE = re.compile(r"([$€£₹])\s?(\d+(?:,\d{3})*(?:\.\d+)?)")
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -36,15 +36,15 @@ def check_pricing_hallucination(
     brand_name: str,
     price_snippets: list[str],
 ) -> PromptProbeResult:
-    """Compare numeric prices quoted near the brand in an AI answer against site HTML prices."""
+    """Compare currency + numeric prices quoted near the brand in an AI answer against site HTML."""
     if not price_snippets or not probe.raw_answer or not brand_name.strip():
         return probe
 
-    site_nums: set[str] = set()
+    site_prices: set[tuple[str, str]] = set()
     for snippet in price_snippets:
-        for m in _PRICE_NUM_RE.findall(snippet):
-            site_nums.add(m.replace(",", ""))
-    if not site_nums:
+        for symbol, num in _PRICE_NUM_RE.findall(snippet):
+            site_prices.add((symbol, num.replace(",", "")))
+    if not site_prices:
         return probe
 
     b_lower = brand_name.strip().lower()
@@ -52,10 +52,11 @@ def check_pricing_hallucination(
     for sentence in _SENTENCE_RE.split(probe.raw_answer):
         if b_lower not in sentence.lower():
             continue
-        for num in _PRICE_NUM_RE.findall(sentence):
+        for symbol, num in _PRICE_NUM_RE.findall(sentence):
             clean = num.replace(",", "")
-            if clean not in site_nums and f"${clean}" not in quoted_mismatch:
-                quoted_mismatch.append(f"${clean}")
+            formatted = f"{symbol}{clean}"
+            if (symbol, clean) not in site_prices and formatted not in quoted_mismatch:
+                quoted_mismatch.append(formatted)
 
     if quoted_mismatch and not probe.accuracy_notes:
         site_preview = ", ".join(price_snippets[:2])

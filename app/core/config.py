@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_use_tls: bool = True
+    trust_cf_connecting_ip: bool = False
 
     @model_validator(mode="after")
     def _resolve_environment_defaults(self) -> Settings:

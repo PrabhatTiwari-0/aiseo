@@ -48,16 +48,16 @@ export const LAYER_META: Record<ActionCategory, LayerMetaItem> = {
     name: "llms.txt guide",
     short: "llms.txt",
     icon: FileText,
-    max: 15,
-    describe: "A plain-text guide to your site written for AI.",
+    max: 5,
+    describe: "An optional plain-text guide for AI agents and coding tools.",
   },
   content: {
     category: "content",
     name: "Answer-ready content",
     short: "Content",
     icon: ListChecks,
-    max: 20,
-    describe: "Question headings, comparisons and FAQs AI can quote.",
+    max: 30,
+    describe: "Question headings, comparisons, quotable facts and FAQs AI can quote.",
   },
 };
 

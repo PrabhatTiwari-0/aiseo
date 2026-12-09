@@ -6,6 +6,7 @@ import {
   Command,
   Download,
   FileText,
+  Lock,
   Moon,
   Plus,
   Share2,
@@ -50,6 +51,8 @@ export function TopBar() {
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setCommandOpen = useAiseoStore((s) => s.setCommandOpen);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
+  const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
+  const user = useAiseoStore((s) => s.user);
   const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
   const isScanning = useAiseoStore((s) => s.isScanning);
   const scanTarget = useAiseoStore((s) => s.scanTarget);
@@ -92,12 +95,23 @@ export function TopBar() {
   const handleExport = async (format: "pdf" | "md") => {
     if (!report) return;
     setExportOpen(false);
+    if (format === "pdf" && !canPdfExport) {
+      setUpgradeModal({
+        open: true,
+        requiredPlan: "growth",
+        reason: "Client-ready PDF Gap Reports are included on Growth and Agency plans.",
+      });
+      return;
+    }
     try {
       await downloadScanReport(report.id, format);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Export failed", { tone: "error" });
     }
   };
+
+  const canPdfExport =
+    report?.id === EXAMPLE_SCAN_ID || user?.plan_tier === "growth" || user?.plan_tier === "agency";
 
   const selectScan = async (id: string) => {
     const data = id === EXAMPLE_SCAN_ID ? await fetchSandbox() : await fetchScanWithGraph(id);
@@ -237,7 +251,8 @@ export function TopBar() {
                   className="flex min-h-[32px] w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-body-sm text-ink hover:bg-neutral-subtle"
                 >
                   <FileText className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
-                  <span>Download PDF</span>
+                  <span>Export PDF</span>
+                  {!canPdfExport && <Lock className="ml-auto h-3 w-3 text-muted" aria-hidden />}
                 </button>
                 <button
                   type="button"

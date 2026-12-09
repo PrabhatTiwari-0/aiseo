@@ -5,19 +5,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
 from app.core.config import get_settings
 from app.repositories import SQLiteScanRepository
 from app.services.scheduler import scheduler_loop
-
-STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
@@ -53,14 +47,6 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     application.include_router(api_router)
-
-    if STATIC_DIR.exists():
-        application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-
-    @application.get("/", include_in_schema=False)
-    async def serve_dashboard() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
-
     return application
 
 

@@ -35,6 +35,26 @@ export interface ScanTarget {
   competitors: string[];
 }
 
+const SCAN_PREFILL_KEY = "aiseo.scanPrefill";
+
+function readStoredPrefill(): { url: string; brand: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SCAN_PREFILL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { url?: string; brand?: string };
+    return typeof parsed?.url === "string"
+      ? { url: parsed.url, brand: typeof parsed.brand === "string" ? parsed.brand : "" }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateScanPrefillFromSession(): { url: string; brand: string } | null {
+  return readStoredPrefill();
+}
+
 interface AiseoState {
   health: HealthStatus | null;
   report: ScanReport | null;
@@ -200,7 +220,20 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   setScanModalOpen: (scanModalOpen, showKeys = false) =>
     set({ scanModalOpen, scanModalShowKeys: scanModalOpen ? showKeys : false }),
-  setScanPrefill: (scanPrefill) => set({ scanPrefill }),
+  setScanPrefill: (scanPrefill) => {
+    if (typeof window !== "undefined") {
+      try {
+        if (scanPrefill) {
+          window.sessionStorage.setItem(SCAN_PREFILL_KEY, JSON.stringify(scanPrefill));
+        } else {
+          window.sessionStorage.removeItem(SCAN_PREFILL_KEY);
+        }
+      } catch {
+        // Ignore storage errors in private browsing or restricted frames.
+      }
+    }
+    return set({ scanPrefill });
+  },
   setMobileSidebarOpen: (mobileSidebarOpen) => set({ mobileSidebarOpen }),
   setAuthSession: (token, user) => {
     if (typeof window !== "undefined") {
@@ -216,8 +249,16 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   setSelectedXRayLayer: (selectedXRayLayer) => set({ selectedXRayLayer }),
   setOrbitTourStep: (orbitTourStep) => set({ orbitTourStep }),
 
-  startScanProgress: (scanTarget) =>
-    set({
+  startScanProgress: (scanTarget) => {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(SCAN_PREFILL_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    return set({
+      scanPrefill: null,
       liveScanOpen: true,
       isScanning: true,
       scanTarget,
@@ -232,7 +273,8 @@ export const useAiseoStore = create<AiseoState>((set) => ({
       scanTotalPrompts: 0,
       scanError: null,
       scanResult: null,
-    }),
+    });
+  },
   setScanStage: (scanStep, event) =>
     set((state) => ({
       scanStep,

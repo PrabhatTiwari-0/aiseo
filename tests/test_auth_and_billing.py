@@ -141,6 +141,12 @@ def test_ssrf_guard_blocks_private_and_metadata_urls() -> None:
         "http://127.0.0.1/admin",
         "http://169.254.169.254/latest/meta-data/",
         "http://10.0.0.5/internal",
+        "http://100.100.100.200/latest/meta-data/",
+        "http://100.64.0.1/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::ffff:100.64.0.1]/",
+        "http://[64:ff9b::7f00:1]/",
+        "http://224.0.0.1/",
         "ftp://example.com",
     ):
         with pytest.raises(ValueError):
@@ -504,4 +510,58 @@ def test_prod_reset_email_and_change_password_revokes_old_tokens(tmp_path: Path)
         new_token = changed.json()["access_token"]
         assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
         assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+
+
+def test_pdf_export_requires_growth_or_agency_plan(tmp_path: Path) -> None:
+    db_file = tmp_path / "pdf_entitlements.db"
+    prod_settings = Settings(
+        environment="prod",
+        gemini_api_key="",
+        database_path=str(db_file),
+        auth_secret="prod-pdf-secret-test",
+    )
+
+    with (
+        patch("app.api.dependencies.get_settings", return_value=prod_settings),
+        patch("app.main.get_settings", return_value=prod_settings),
+        patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())),
+    ):
+        app = create_app()
+        repo = SQLiteScanRepository(str(db_file))
+        app.state.repository = repo
+        client = TestClient(app)
+
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "freeuser@acme.dev", "password": "strongpassword123"},
+        )
+        assert reg.status_code == 201
+        tok = reg.json()["access_token"]
+        user_id = reg.json()["user"]["id"]
+
+        scan = client.post(
+            "/api/scan",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"url": "https://acme.dev", "brand_name": "Acme", "engines": ["gemini"], "allow_demo_fallback": True},
+        )
+        assert scan.status_code == 200
+        scan_id = scan.json()["id"]
+
+        # Free user gets 402 on report.pdf and 200 on report.md
+        pdf_free = client.get(f"/api/scans/{scan_id}/report.pdf", headers={"Authorization": f"Bearer {tok}"})
+        assert pdf_free.status_code == 402
+        assert pdf_free.json()["required_plan"] == "growth"
+
+        md_free = client.get(f"/api/scans/{scan_id}/report.md", headers={"Authorization": f"Bearer {tok}"})
+        assert md_free.status_code == 200
+
+        # Example kova-sandbox remains downloadable as PDF
+        assert client.get("/api/scans/kova-sandbox/report.pdf").status_code == 200
+
+        # Growth user gets 200 on both
+        repo.update_user_plan(user_id, "growth")
+        pdf_growth = client.get(f"/api/scans/{scan_id}/report.pdf", headers={"Authorization": f"Bearer {tok}"})
+        assert pdf_growth.status_code == 200
+        md_growth = client.get(f"/api/scans/{scan_id}/report.md", headers={"Authorization": f"Bearer {tok}"})
+        assert md_growth.status_code == 200
 

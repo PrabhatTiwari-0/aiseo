@@ -6,7 +6,7 @@ const FAQ_ITEMS: AccordionItem[] = [
     id: "llms-txt",
     question: "Is /llms.txt alone enough?",
     answer:
-      "No. /llms.txt is 15% of Readiness. AI engines also rely on server-rendered HTML, JSON-LD, and third-party citations like G2 and Reddit.",
+      "No. /llms.txt is 5% of Readiness. AI engines also rely on server-rendered HTML, JSON-LD, and third-party citations like G2 and Reddit.",
   },
   {
     id: "grounded-search",
