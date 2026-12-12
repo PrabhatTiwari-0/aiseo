@@ -119,7 +119,7 @@ const ILLUSTRATION: OrbitSource = {
   },
 };
 
-/** Homepage hero: an illustration of the Answer Orbit, explaining how AISEO shows AI visibility. */
+/** Homepage hero: an illustration of the Answer Orbit, explaining how OpticGEO shows AI visibility. */
 export function HeroOrbit() {
   const palette = useScenePalette("light");
   const reducedMotion = usePrefersReducedMotion();

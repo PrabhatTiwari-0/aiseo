@@ -26,7 +26,7 @@ def _latin(text: str) -> str:
     return out.encode("latin-1", "replace").decode("latin-1")
 
 
-class _AISEOPdf(FPDF):
+class _OpticGeoPdf(FPDF):
     def footer(self) -> None:
         self.set_y(-13)
         self.set_font("Helvetica", "I", 8)
@@ -36,7 +36,7 @@ class _AISEOPdf(FPDF):
 
 def render_pdf_report(report: ScanReport) -> bytes:
     """Render a client-ready PDF Gap Report for sales sprints and executive reviews."""
-    pdf = _AISEOPdf()
+    pdf = _OpticGeoPdf()
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -47,7 +47,7 @@ def render_pdf_report(report: ScanReport) -> bytes:
     pdf.set_xy(14, 10)
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_text_color(244, 244, 245)
-    pdf.cell(0, 8, _latin(f"OpticGEO / GEO Gap Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, _latin(f"AI Visibility & Readiness Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(14)
     pdf.set_font("Helvetica", "", 10)
@@ -64,7 +64,7 @@ def render_pdf_report(report: ScanReport) -> bytes:
     ta = report.technical_audit
     vis = report.visibility
     kpis = [
-        ("Overall OpticGEO", f"{report.overall_score}/100"),
+        ("Overall score", f"{report.overall_score}/100"),
         ("Tech Readiness", f"{ta.readiness_score}/100"),
         ("AI Visibility", f"{vis.visibility_score}/100"),
         ("Mention Rate", f"{vis.mention_rate_pct}%"),

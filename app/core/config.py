@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Runtime settings for AISEO."""
+    """Runtime settings for OpticGEO."""
 
     environment: Literal["dev", "prod"] = "dev"
     gemini_api_key: str = ""

@@ -18,7 +18,7 @@ from app.models import (
 
 
 class ScanRepository(Protocol):
-    """Persistence contract for AISEO scans, prompt cache, trends, and outreach CRM."""
+    """Persistence contract for OpticGEO scans, prompt cache, trends, and outreach CRM."""
 
     def save(self, report: ScanReport) -> None: ...
 

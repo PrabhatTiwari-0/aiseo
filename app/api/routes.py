@@ -77,7 +77,7 @@ from app.services.pdf_exporter import render_pdf_report
 from app.services.scan_service import SandboxReadOnlyError, ScanService
 from app.services.visibility import build_default_prompts
 
-router = APIRouter(prefix="/api", tags=["aiseo"])
+router = APIRouter(prefix="/api", tags=["opticgeo"])
 
 
 @router.get("/health")
@@ -719,7 +719,7 @@ async def list_scans(
     settings: Settings = Depends(get_app_settings),
     user: dict[str, str] | None = Depends(get_optional_user),
 ) -> list[ScanSummary]:
-    """List recent saved AISEO scans (scoped to user; unowned dev-only when signed out)."""
+    """List recent saved OpticGEO scans (scoped to user; unowned dev-only when signed out)."""
     clamped = max(1, min(limit, 100))
     if user and hasattr(repo, "list_recent_for_user"):
         return repo.list_recent_for_user(user["id"], limit=clamped)

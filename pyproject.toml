@@ -1,7 +1,7 @@
 [project]
 name = "aiseo"
 version = "0.1.0"
-description = "AISEO / GEO Audit, Gemini Visibility Scanner, and Auto-Fix Generator"
+description = "OpticGEO: AI search visibility audit, multi-engine visibility scanner, and auto-fix generator"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

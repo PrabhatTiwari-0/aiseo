@@ -1,4 +1,4 @@
-"""Public schema exports for the AISEO domain."""
+"""Public schema exports for the OpticGEO domain."""
 
 from app.models.actions import (
     ActionCategory,

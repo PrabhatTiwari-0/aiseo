@@ -94,7 +94,7 @@ class ScanService:
         return probe
 
     async def execute_scan(self, payload: ScanRequest) -> ScanReport:
-        """Run the full multi-engine AISEO pipeline and persist the resulting ScanReport."""
+        """Run the full multi-engine OpticGEO pipeline and persist the resulting ScanReport."""
         technical_audit = await audit_website(
             url=payload.url,
             timeout_seconds=self.settings.http_timeout_seconds,

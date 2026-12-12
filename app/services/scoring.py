@@ -1,4 +1,4 @@
-"""How the headline AISEO score combines its two halves."""
+"""How the headline OpticGEO score combines its two halves."""
 
 READINESS_WEIGHT = 0.45
 VISIBILITY_WEIGHT = 0.55

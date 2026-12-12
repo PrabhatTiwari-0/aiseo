@@ -1,4 +1,4 @@
-"""Background runner for scheduled recurring AISEO scans."""
+"""Background runner for scheduled recurring OpticGEO scans."""
 
 from __future__ import annotations
 

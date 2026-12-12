@@ -1,4 +1,4 @@
-"""Auto-Fix Generators for GEO / AISEO: /llms.txt, JSON-LD, robots.txt, rewrites, and reports."""
+"""Auto-fix generators for GEO: /llms.txt, JSON-LD, robots.txt, rewrites, and reports."""
 
 from __future__ import annotations
 
@@ -411,15 +411,15 @@ async def build_generated_fixes(
 
 
 def render_markdown_report(report: ScanReport) -> str:
-    """Export a client-ready Markdown AISEO Gap & Readiness Report."""
+    """Export a client-ready Markdown AI Visibility & Readiness Report."""
     ta = report.technical_audit
     vis = report.visibility
 
     lines = [
-        f"# OpticGEO / GEO Audit & Visibility Report: {report.brand_name}",
+        f"# AI Visibility & Readiness Report: {report.brand_name}",
         f"- **Website:** {report.url}",
         f"- **Scanned At:** {report.created_at}",
-        f"- **Overall OpticGEO Score:** {report.overall_score}/100",
+        f"- **Overall score:** {report.overall_score}/100",
         f"- **Technical AI-Readiness:** {ta.readiness_score}/100",
         f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate, mode: `{vis.mode}`)",
         "",

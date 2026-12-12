@@ -16,7 +16,7 @@ Marketing (1h/day) runs in parallel; see ../../ROADMAP.md.
 
 ## Week 1: unblock and verify
 **Wed Dec 9 (4h): decisions and Docker**
-- [ ] Decide product name: OpticGEO vs AISEO (FIX_SPEC section D.1)
+- [x] Decide product name: **OpticGEO** (decided 2026-12-12)
 - [ ] Confirm daily scans are Growth+ only (D.2)
 - [ ] Decide edge: Cloudflare + Caddy (D.3, recommended: README already assumes it)
 - [ ] Start Rancher Desktop; `cp .env.example .env`, set `AUTH_SECRET` (32+ chars: `python -c "import secrets; print(secrets.token_urlsafe(48))"`), `GEMINI_API_KEY`
@@ -30,8 +30,8 @@ Marketing (1h/day) runs in parallel; see ../../ROADMAP.md.
 - [ ] Optional 20 min: NAT64 nit from QA round 6 (`64:ff9b::/96` embedded IPv4 check)
 
 **Sat Dec 12 (2h): rename**
-- [ ] Apply the chosen name everywhere: site title, logo, nav, auth pages, PDF, Markdown report, Stripe product, docs
-- [ ] Re-run tests and tsc
+- [x] Apply the chosen name everywhere: site title, logo, nav, auth pages, PDF, Markdown report, Stripe checkout name, README (2026-12-12). Kept on purpose: `aiseo.db`, the `aiseo_data` volume, browser storage keys and the repo/package name, since renaming them loses data or settings
+- [x] Re-run tests and tsc (52 pass, tsc clean)
 
 ## Week 2: production
 **Wed Dec 16 (4h): infrastructure**

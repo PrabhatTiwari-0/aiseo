@@ -175,7 +175,7 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
 
         md_resp = client.get(f"/api/scans/{scan_id}/report.md")
         assert md_resp.status_code == 200
-        assert "# OpticGEO / GEO Audit & Visibility Report: Kova CRM" in md_resp.text
+        assert "# AI Visibility & Readiness Report: Kova CRM" in md_resp.text
 
         del_resp = client.delete(f"/api/scans/{scan_id}")
         assert del_resp.status_code == 204
