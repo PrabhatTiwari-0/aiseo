@@ -1,0 +1,84 @@
+# aiseo (OpticGEO) launch checklist
+
+Status on 2026-12-12: 52 backend tests pass on Python 3.12 (Docker/CI) and 3.14, `tsc` clean, QA rounds 1-6 closed. Auth, billing, scheduler, workspace UI done.
+Only open gate: **Docker compose end-to-end test** (Docker was not running). Schedule is ~3 days behind: week 1 decisions and Docker are still open.
+
+**Done 2026-12-12 (from the external review):**
+- Backend crashed at import on Python 3.12 (`-> Settings` annotation); fixed, and CI now pins Python 3.12 to match the Dockerfile.
+- Prod refuses to start with a placeholder or short `AUTH_SECRET` (< 32 chars); `.env.example` no longer ships `ENFORCE_ENTITLEMENTS=false` or a usable placeholder secret.
+- Tests no longer read the local `.env` (`tests/conftest.py`).
+- Hero quick check explains each failure; "site blocked us" is shown as a finding, not a user error.
+- Homepage cut to hero, example answer, how it works, pricing, FAQ, CTA; scroll story, SEO/AEO/GEO table and features moved to `/why-geo`.
+- Final CTA shows the example report's real before/after (69 to 100, 4 fixes) instead of the particle animation.
+- Scroll-story inactive steps readable; signup form first on mobile; workspace score no longer wraps; checklist outreach step only ticks after a real pitch.
+Target: public launch **Tue 2027-01-05**. aiseo sessions: Wed 4h, Fri 4h (weeks 1 and 3), Sat 2h.
+Marketing (1h/day) runs in parallel; see ../../ROADMAP.md.
+
+## Week 1: unblock and verify
+**Wed Dec 9 (4h): decisions and Docker**
+- [ ] Decide product name: OpticGEO vs AISEO (FIX_SPEC section D.1)
+- [ ] Confirm daily scans are Growth+ only (D.2)
+- [ ] Decide edge: Cloudflare + Caddy (D.3, recommended: README already assumes it)
+- [ ] Start Rancher Desktop; `cp .env.example .env`, set `AUTH_SECRET` (32+ chars: `python -c "import secrets; print(secrets.token_urlsafe(48))"`), `GEMINI_API_KEY`
+- [ ] `docker compose up --build`: backend health green, frontend up
+
+**Fri Dec 11 (4h): end-to-end in Docker**
+- [ ] Sign up, run a scan, view `/r/<id>`, export Markdown and PDF (PDF locked on lower plans)
+- [ ] `docker compose restart`: data persists in the `aiseo_data` volume
+- [ ] Forgot-password email works (Resend key or SMTP)
+- [ ] Fix whatever breaks; add a test for each bug
+- [ ] Optional 20 min: NAT64 nit from QA round 6 (`64:ff9b::/96` embedded IPv4 check)
+
+**Sat Dec 12 (2h): rename**
+- [ ] Apply the chosen name everywhere: site title, logo, nav, auth pages, PDF, Markdown report, Stripe product, docs
+- [ ] Re-run tests and tsc
+
+## Week 2: production
+**Wed Dec 16 (4h): infrastructure**
+- [ ] Buy domain, put it on Cloudflare
+- [ ] Choose a host for the compose stack (small VPS), install Docker and Caddy
+- [ ] Production `.env`: `ENVIRONMENT=prod`, `AUTH_SECRET`, `APP_BASE_URL`, mailer, `FORWARDED_ALLOW_IPS`, `TRUST_CF_CONNECTING_IP=true`
+- [ ] Firewall 80/443 to Cloudflare IP ranges only; never expose 3000/8000
+
+**Fri Dec 18: videogen close-out day** (see ../../videogen/docs/CLOSEOUT_CHECKLIST.md)
+
+**Sat Dec 19 (2h): deploy**
+- [ ] `docker compose up --build -d` on the host; smoke test: sign up, scan, export
+- [ ] Test two clients get separate rate-limit buckets and a forged X-Forwarded-For is ignored
+
+## Week 3: billing and ops
+**Wed Dec 23 (4h): billing**
+- [ ] Stripe in test mode: checkout, webhook, plan upgrade, PDF unlock, cancel
+- [ ] Decide: launch with paid plans live, or launch free first and turn billing on after feedback
+- [ ] Pricing page shows correct currency and limits
+
+**Fri Dec 25 (4h): operations**
+- [ ] Nightly backup of the `aiseo_data` volume, plus one tested restore
+- [ ] Uptime monitor (free tier) on `/` and the backend health URL
+- [ ] Error alerts (email on 5xx or container restart)
+- [ ] Privacy and terms pages reviewed; contact email works
+- [ ] Analytics (privacy-friendly) on landing page and signup funnel
+
+**Sat Dec 26 (2h): launch assets**
+- [ ] Open Graph image and share cards, sitemap, robots.txt for the marketing pages
+- [ ] 5-10 sample audits of well-known sites saved as public `/r/<id>` links (outreach and posts)
+- [ ] Short screen recording of scan to fix to report (30-60 s)
+
+## Week 4: private beta, then launch
+**Wed Dec 30 (4h): beta**
+- [ ] Invite 10 people (friends, agencies, founders); feedback form link in the app
+- [ ] Watch real scans, note failures, check cost per scan (Gemini quota). Needed before deciding paid plans: Growth includes 500 AI checks for $119/mo
+
+**Fri Jan 1: videogen close-out day**
+
+**Sat Jan 2 (2h): fixes**
+- [ ] Fix the top 3 beta issues
+- [ ] Final pass: `uv run pytest`, `npx tsc --noEmit`, CI green on GitHub
+
+**Tue Jan 5: launch**
+- [ ] Product Hunt, LinkedIn, X, relevant subreddits and communities, direct outreach with sample audits
+- [ ] Reply to every comment and signup the same day
+- [ ] After launch: log signups, scans, activation and first complaints in `docs/LAUNCH_LOG.md`
+
+## Not doing before launch
+Postgres or Redis, more AI engines, prompt libraries, shareable quick-audit links (FIX_SPEC "Not doing now"). Revisit after 15 customer conversations.
