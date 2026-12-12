@@ -3,23 +3,52 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router as api_router
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.repositories import SQLiteScanRepository
 from app.services.scheduler import scheduler_loop
+
+
+logger = logging.getLogger(__name__)
+
+# Secrets that have appeared in code or docs; anyone could forge tokens with them.
+_KNOWN_PLACEHOLDER_SECRETS = {
+    "dev-aiseo-secret-change-in-prod",
+    "change-me-to-a-long-random-secret",
+    "paste-your-generated-secret-here",
+}
+_MIN_AUTH_SECRET_LENGTH = 32
+
+
+def check_production_settings(settings: Settings) -> None:
+    """Refuse to run outside dev with an unsafe auth secret; warn if plan limits are off."""
+    if settings.environment == "dev":
+        return
+    secret = settings.auth_secret.strip()
+    if secret in _KNOWN_PLACEHOLDER_SECRETS or len(secret) < _MIN_AUTH_SECRET_LENGTH:
+        raise RuntimeError(
+            "Refusing to start outside dev: AUTH_SECRET must be a unique random value of at least "
+            f"{_MIN_AUTH_SECRET_LENGTH} characters (not a placeholder). Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+    if not settings.enforce_entitlements:
+        logger.warning(
+            "ENFORCE_ENTITLEMENTS is off in %s: every plan limit and paid feature is unlocked for all users.",
+            settings.environment,
+        )
 
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     """Initialize shared resources (database repository) on startup."""
     settings = get_settings()
-    if settings.environment != "dev" and settings.auth_secret == "dev-aiseo-secret-change-in-prod":
-        raise RuntimeError("Refusing to start in non-dev environment with default auth_secret.")
+    check_production_settings(settings)
     repo = SQLiteScanRepository(settings.database_path)
     app_instance.state.repository = repo
     task = asyncio.create_task(scheduler_loop(settings, repo, interval_seconds=300))

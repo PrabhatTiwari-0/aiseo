@@ -343,12 +343,42 @@ def test_prod_lockdown_billing_lists_and_default_secret(tmp_path: Path) -> None:
         )
         assert up.status_code == 403
 
-    # Lifespan refuses default auth_secret in prod
-    bad_prod = Settings(environment="prod", database_path=str(db_file))
-    with patch("app.main.get_settings", return_value=bad_prod):
-        with pytest.raises(RuntimeError, match="auth_secret"):
+    # Lifespan refuses default, placeholder and short auth secrets in prod
+    for bad_secret in (
+        None,  # code default
+        "change-me-to-a-long-random-secret",
+        "paste-your-generated-secret-here",
+        "short-but-not-a-placeholder",
+        "",
+    ):
+        overrides = {} if bad_secret is None else {"auth_secret": bad_secret}
+        bad_prod = Settings(environment="prod", database_path=str(db_file), **overrides)
+        with patch("app.main.get_settings", return_value=bad_prod):
+            with pytest.raises(RuntimeError, match="AUTH_SECRET"):
+                with TestClient(create_app()):
+                    pass
+
+    # A long random secret starts fine; dev still starts with the built-in default
+    good_prod = Settings(environment="prod", database_path=str(db_file), auth_secret="x" * 16 + "Q7v-9kLm2Rt8Zp4Wn")
+    dev = Settings(environment="dev", database_path=str(db_file))
+    for ok_settings in (good_prod, dev):
+        with patch("app.main.get_settings", return_value=ok_settings):
             with TestClient(create_app()):
                 pass
+
+
+def test_prod_warns_when_entitlements_disabled(tmp_path: Path, caplog) -> None:
+    from app.main import check_production_settings
+
+    open_prod = Settings(
+        environment="prod",
+        database_path=str(tmp_path / "w.db"),
+        auth_secret="a" * 40,
+        enforce_entitlements=False,
+    )
+    with caplog.at_level("WARNING", logger="app.main"):
+        check_production_settings(open_prod)
+    assert "ENFORCE_ENTITLEMENTS is off" in caplog.text
 
 
 def test_probe_preserves_ownership_and_anon_rate_limit_returns_429(tmp_path: Path) -> None:

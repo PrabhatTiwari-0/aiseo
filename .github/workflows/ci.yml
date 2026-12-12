@@ -11,6 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          # Keep in step with the Dockerfile base image (python:3.12-slim).
+          python-version: "3.12"
       - run: uv sync --frozen
       - run: uv run pytest -v
 

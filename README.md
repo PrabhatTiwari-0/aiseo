@@ -65,7 +65,8 @@ uv run pytest -v
 Copy `.env.example` to `.env` and fill in the required production variables before starting Compose:
 
 - `ENVIRONMENT=prod`
-- `AUTH_SECRET` — long random string (the server refuses to start in `prod` with the dev default)
+- `AUTH_SECRET` — at least 32 random characters, e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The server refuses to start in `prod` with a placeholder or shorter secret.
+- Leave `ENFORCE_ENTITLEMENTS` unset: plan limits are on automatically in `prod`. Setting it to `false` unlocks every paid feature for all users (the server logs a warning).
 - `GEMINI_API_KEY` — Google Gemini API key for live Search grounding (plus optional `PERPLEXITY_API_KEY` and `OPENAI_API_KEY`)
 - `APP_BASE_URL` — public origin URL (e.g. `https://app.example.com`) used in password-reset links
 - Mailer settings (`RESEND_API_KEY` or `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_USE_TLS`, plus `EMAIL_FROM`)
