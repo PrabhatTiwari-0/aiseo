@@ -45,6 +45,29 @@ export class PaymentRequiredError extends Error {
   }
 }
 
+/** Why the site itself could not be loaded (from the backend's `reason` code). */
+export type QuickAuditFetchReason =
+  | "blocked"
+  | "not_found"
+  | "server_error"
+  | "dns"
+  | "timeout"
+  | "redirects"
+  | "tls"
+  | "unreachable";
+
+export class QuickAuditFetchError extends Error {
+  reason: QuickAuditFetchReason | string;
+  status: number | null;
+
+  constructor(reason: string, status: number | null) {
+    super(reason);
+    this.name = "QuickAuditFetchError";
+    this.reason = reason;
+    this.status = status;
+  }
+}
+
 export class QuickAuditRateLimitError extends Error {
   retryAfter: number;
 
@@ -71,8 +94,15 @@ export async function quickAudit(url: string): Promise<QuickAuditResponse> {
     throw new QuickAuditRateLimitError(msg, retryAfter);
   }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: "Couldn't reach that site. Check the URL." }));
-    throw new Error(typeof err.detail === "string" ? err.detail : "Couldn't reach that site. Check the URL.");
+    const err = await res.json().catch(() => null);
+    const detail = err?.detail;
+    if (detail && typeof detail === "object" && typeof detail.reason === "string") {
+      throw new QuickAuditFetchError(detail.reason, typeof detail.status === "number" ? detail.status : null);
+    }
+    if (res.status === 400) {
+      throw new Error(detail === "not_a_url" ? "not_a_url" : "not_public");
+    }
+    throw new Error("service_unavailable");
   }
   return res.json();
 }

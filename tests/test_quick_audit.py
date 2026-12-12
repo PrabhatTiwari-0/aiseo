@@ -227,3 +227,51 @@ def test_quick_audit_blocks_cgnat_and_alibaba_metadata_urls(tmp_path: Path) -> N
         for target in ("http://100.100.100.200/", "http://100.64.0.1/"):
             resp = client.post("/api/audit/quick", json={"url": target})
             assert resp.status_code == 400
+
+
+def test_classify_fetch_failure_reason_codes() -> None:
+    from app.api.routes import _classify_fetch_failure
+
+    cases = [
+        (403, "HTTP 403 returned for https://x.dev/", "blocked"),
+        (429, "HTTP 429 returned for https://x.dev/", "blocked"),
+        (503, "HTTP 503 returned for https://x.dev/", "blocked"),
+        (404, "HTTP 404 returned for https://x.dev/", "not_found"),
+        (500, "HTTP 500 returned for https://x.dev/", "server_error"),
+        (None, "ConnectError: [Errno 8] nodename nor servname provided, or not known", "dns"),
+        (None, "ConnectError: [Errno -2] Name or service not known", "dns"),
+        (None, "ConnectTimeout: timed out", "timeout"),
+        (None, "ReadTimeout: ", "timeout"),
+        (None, "Too many redirects (exceeded 5 hops).", "redirects"),
+        (None, "Redirected to a non-public address.", "redirects"),
+        (None, "ConnectError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", "tls"),
+        (None, "ConnectError: [Errno 61] Connection refused", "unreachable"),
+    ]
+    for status, err, expected in cases:
+        assert _classify_fetch_failure(status, err) == {"reason": expected, "status": status}, err
+
+
+def test_quick_audit_unreachable_site_returns_reason_code(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.models.audit import RenderCheck
+
+    routes._QUICK_AUDIT_CACHE.clear()
+    db_file = tmp_path / "reason.db"
+    test_settings = Settings(gemini_api_key="", database_path=str(db_file))
+
+    failed = AsyncMock()
+    failed.return_value.render_check = RenderCheck(
+        status_code=403, final_url="https://blocks-bots.dev/", fetch_error="HTTP 403 returned for https://blocks-bots.dev/"
+    )
+    with (
+        patch("app.api.dependencies.get_settings", return_value=test_settings),
+        patch("app.main.get_settings", return_value=test_settings),
+        patch("app.api.routes._ensure_public_url", new=AsyncMock(return_value=None)),
+        patch("app.api.routes.audit_website", new=failed),
+    ):
+        app = create_app()
+        app.state.repository = SQLiteScanRepository(str(db_file))
+        resp = TestClient(app).post("/api/audit/quick", json={"url": "blocks-bots.dev"})
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == {"reason": "blocked", "status": 403}

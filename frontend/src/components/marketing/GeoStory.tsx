@@ -285,13 +285,32 @@ export function GeoStory() {
                 stepRefs.current[i] = el;
               }}
               aria-current={!reducedMotion && i === active ? "step" : undefined}
-              className={`py-6 transition-opacity duration-300 ${
+              className={`py-6 ${
                 reducedMotion ? "" : "lg:flex lg:min-h-[38vh] lg:flex-col lg:justify-center"
-              } ${isActive ? "opacity-100" : "lg:opacity-40"}`}
+              }`}
             >
-              <div className="font-mono text-[12px] uppercase tracking-wider text-accent">{step.kicker}</div>
-              <h3 className="mt-2 text-[24px] font-medium leading-tight text-ink">{step.title}</h3>
-              <p className="mt-2 hidden text-[15px] leading-relaxed text-ink-2 lg:block">{step.body}</p>
+              {/* Inactive steps step down a colour tier instead of fading, so they stay readable (≥4.5:1). */}
+              <div
+                className={`font-mono text-[12px] uppercase tracking-wider transition-colors duration-300 ${
+                  isActive ? "text-accent" : "text-accent lg:text-muted"
+                }`}
+              >
+                {step.kicker}
+              </div>
+              <h3
+                className={`mt-2 text-[24px] font-medium leading-tight transition-colors duration-300 ${
+                  isActive ? "text-ink" : "text-ink lg:text-ink-2"
+                }`}
+              >
+                {step.title}
+              </h3>
+              <p
+                className={`mt-2 hidden text-[15px] leading-relaxed transition-colors duration-300 lg:block ${
+                  isActive ? "text-ink-2" : "text-muted"
+                }`}
+              >
+                {step.body}
+              </p>
               {/* Still frame under each step on phones (and everywhere with reduced motion). */}
               <div className={`mt-5 h-[310px] ${reducedMotion ? "" : "lg:hidden"}`} aria-hidden>
                 <Scene />

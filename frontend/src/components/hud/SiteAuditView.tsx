@@ -212,7 +212,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
                               blocked
                                 ? "font-medium text-error-ink"
                                 : partial
-                                  ? "font-medium text-warn-ink"
+                                  ? "font-medium text-warning-ink"
                                   : allowed
                                     ? "text-success-ink"
                                     : "text-ink-2"
@@ -222,7 +222,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
                               <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
                             ) : (
                               <Check
-                                className={`h-3.5 w-3.5 shrink-0 ${partial ? "text-warn-ink" : "text-success-ink"}`}
+                                className={`h-3.5 w-3.5 shrink-0 ${partial ? "text-warning-ink" : "text-success-ink"}`}
                                 aria-hidden
                               />
                             )}

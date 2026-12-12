@@ -28,12 +28,6 @@ export function AuthShell({
               <BrandWordmark />
             </Link>
 
-            {aside && (
-              <div className="mt-6 rounded-[12px] border border-white/15 bg-[#090D0B] p-4 text-[#F4F5F4] lg:hidden">
-                {aside}
-              </div>
-            )}
-
             <div className="mt-8 max-w-md sm:mt-10">
               <h1 className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[36px]">
                 {title}
@@ -42,6 +36,13 @@ export function AuthShell({
 
               <div className="mt-6">{children}</div>
             </div>
+
+            {/* Below the form on phones: the form is the task, the aside is context. */}
+            {aside && (
+              <div className="mt-10 rounded-[12px] border border-white/15 bg-[#090D0B] p-4 text-[#F4F5F4] lg:hidden">
+                {aside}
+              </div>
+            )}
           </div>
 
           <p className="mx-auto mt-8 w-full max-w-md text-[12px] text-muted lg:mx-0 lg:ml-auto lg:mr-8">

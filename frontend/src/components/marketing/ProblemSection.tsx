@@ -1,14 +1,14 @@
 import { Container } from "@/components/layout/Container";
 import { GeoStory } from "@/components/marketing/GeoStory";
 
-export function ProblemSection() {
+export function ProblemSection({ headingAs: Heading = "h2" }: { headingAs?: "h1" | "h2" } = {}) {
   return (
     <section id="problem" className="border-t border-line py-16 sm:py-20">
       <Container>
         <div className="max-w-2xl">
-          <h2 className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[40px]">
+          <Heading className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[40px]">
             Ranking on Google no longer guarantees being recommended.
-          </h2>
+          </Heading>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
             Blocked bots, heavy JavaScript, and missing citations quietly erase you from AI shortlists.
           </p>

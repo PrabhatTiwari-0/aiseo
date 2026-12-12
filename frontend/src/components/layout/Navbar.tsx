@@ -19,6 +19,7 @@ const PRODUCT_MENU = [
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
+  { href: "/why-geo", label: "Why GEO" },
   { href: "/pricing", label: "Pricing" },
   { href: "/workspace?scan=kova-sandbox", label: "Example report" },
 ];

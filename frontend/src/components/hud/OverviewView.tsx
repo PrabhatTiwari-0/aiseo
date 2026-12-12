@@ -114,7 +114,8 @@ export function OverviewView() {
     if (report.id !== EXAMPLE_SCAN_ID) {
       fetchOutreach(report.brand_name)
         .then((rows) => {
-          if (!cancelled) setHasOutreach(rows.length > 0);
+          // Scans auto-add cited sources as "discovered"; only a pitch is the user's own step.
+          if (!cancelled) setHasOutreach(rows.some((r) => r.status === "pitched" || r.status === "featured"));
         })
         .catch(() => {});
       fetchSchedules()
@@ -267,14 +268,17 @@ export function OverviewView() {
             </span>
           </div>
           <div className="mt-2 flex items-center gap-3.5">
-            <OverallProgressRing score={shownOverall} />
+            {/* The ring repeats the number; on phones the two-up tile is too narrow for both. */}
+            <div className="hidden sm:block">
+              <OverallProgressRing score={shownOverall} />
+            </div>
             <div>
               <div className="flex items-baseline gap-1">
                 <span className="font-mono text-hero tabular-nums text-ink">
                   {shownOverall}
                 </span>
                 {!visMeasured && (
-                  <span className="font-sans text-body-sm text-muted">/ 100</span>
+                  <span className="whitespace-nowrap font-sans text-body-sm text-muted">/ 100</span>
                 )}
               </div>
               {!visMeasured && (
@@ -309,7 +313,7 @@ export function OverviewView() {
               <div className="mt-2 space-y-2.5">
                 <div className="flex items-baseline gap-1">
                   <span className="font-mono text-kpi tabular-nums text-ink">{readiness}</span>
-                  <span className="font-mono text-body-sm text-muted">/ 100</span>
+                  <span className="whitespace-nowrap font-mono text-body-sm text-muted">/ 100</span>
                 </div>
                 <Meter value={readiness} max={100} />
               </div>
@@ -362,8 +366,8 @@ export function OverviewView() {
       {/* Getting-started checklist (real user scans only, dismissible) */}
       {report.id !== EXAMPLE_SCAN_ID && !checklistDismissed && (
         <section className="rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Getting started checklist">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-body font-semibold text-ink">Getting started</h2>
               <p className="text-caption text-ink-2">
                 Complete the 5-step loop to measure and improve how AI assistants recommend you.
@@ -380,7 +384,7 @@ export function OverviewView() {
                 }
               }}
               aria-label="Dismiss getting started checklist"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:bg-neutral-subtle hover:text-ink"
+              className="-mr-1.5 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:bg-neutral-subtle hover:text-ink"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
@@ -407,7 +411,7 @@ export function OverviewView() {
                 onClick: () => openFixItem(topCat),
               },
               {
-                label: "Add your first outreach target",
+                label: "Pitch your first cited source",
                 done: hasOutreach,
                 onClick: () => setActiveWorkspace("outreach"),
               },

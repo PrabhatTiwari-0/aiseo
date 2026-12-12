@@ -8,7 +8,7 @@ import { Container } from "@/components/layout/Container";
 import { mapQuickAuditToRegions, XRayHero } from "@/components/marketing/XRayHero";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { getStoredToken, quickAudit, QuickAuditRateLimitError } from "@/lib/api";
+import { getStoredToken, quickAudit, QuickAuditFetchError, QuickAuditRateLimitError } from "@/lib/api";
 import type { QuickAuditResponse } from "@/types/aiseo";
 
 const ISSUE_CODE_LABELS: Record<string, string> = {
@@ -30,11 +30,76 @@ function shortIssueLabel(label: string, code?: string): string {
   return label.split(" ").slice(0, 4).join(" ");
 }
 
+type HeroNotice = {
+  text: string;
+  /** "finding": the failure says something about the site's AI visibility, not about the visitor's input. */
+  tone: "error" | "finding";
+  signupCta?: boolean;
+};
+
+function hostFromInput(input: string): string {
+  try {
+    const withScheme = /^https?:\/\//i.test(input) ? input : `https://${input}`;
+    return new URL(withScheme).hostname.replace(/^www\./, "") || input;
+  } catch {
+    return input;
+  }
+}
+
+function noticeForError(err: unknown, input: string): HeroNotice {
+  const site = hostFromInput(input);
+  if (err instanceof QuickAuditRateLimitError) {
+    return { text: "You've used today's free checks. Sign up to keep going.", tone: "error", signupCta: true };
+  }
+  if (err instanceof QuickAuditFetchError) {
+    const code = err.status ? ` (HTTP ${err.status})` : "";
+    switch (err.reason) {
+      case "blocked":
+        return {
+          text: `${site} turned our checker away${code}. Sites that block automated visitors often block ChatGPT, Perplexity and Gemini too, which would keep you out of their answers.`,
+          tone: "finding",
+        };
+      case "timeout":
+        return {
+          text: `${site} took more than 8 seconds to respond. AI crawlers give up on slow pages quickly too, so this is worth checking.`,
+          tone: "finding",
+        };
+      case "redirects":
+        return {
+          text: `${site} sent us through too many redirects, so we stopped. AI crawlers stop on long redirect chains too.`,
+          tone: "finding",
+        };
+      case "tls":
+        return {
+          text: `${site}'s security certificate didn't check out, so we couldn't load it safely. AI crawlers may skip it for the same reason.`,
+          tone: "finding",
+        };
+      case "unreachable":
+        return {
+          text: `We couldn't connect to ${site}. If it blocks automated visitors, it may be blocking AI crawlers too.`,
+          tone: "finding",
+        };
+      case "dns":
+        return { text: `We couldn't find ${site}. Check the spelling of the address.`, tone: "error" };
+      case "not_found":
+        return { text: `${site} returned "page not found" (404). Try the homepage address instead.`, tone: "error" };
+      case "server_error":
+        return { text: `${site} returned a server error${code}. Try again in a minute.`, tone: "error" };
+    }
+  }
+  if (err instanceof Error && err.message === "not_a_url") {
+    return { text: "That doesn't look like a web address. Try something like linear.app.", tone: "error" };
+  }
+  if (err instanceof Error && err.message === "not_public") {
+    return { text: "That address isn't a public website, so we can't check it.", tone: "error" };
+  }
+  return { text: "Our checker is having trouble right now. Try again in a minute.", tone: "error" };
+}
+
 export function Hero() {
   const [urlInput, setUrlInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [rateLimited, setRateLimited] = useState(false);
+  const [notice, setNotice] = useState<HeroNotice | null>(null);
   const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
@@ -47,22 +112,14 @@ export function Hero() {
     const trimmed = urlInput.trim();
     if (!trimmed || loading) return;
     setLoading(true);
-    setError(null);
-    setRateLimited(false);
+    setNotice(null);
     setResult(null);
 
     try {
       const data = await quickAudit(trimmed);
       setResult(data);
     } catch (err) {
-      if (err instanceof QuickAuditRateLimitError) {
-        setRateLimited(true);
-        setError("You've used today's free checks. Sign up to keep going.");
-      } else if (err instanceof Error && err.message === "not_a_url") {
-        setError("That doesn't look like a web address.");
-      } else {
-        setError("Couldn't reach that site. Check the URL.");
-      }
+      setNotice(noticeForError(err, trimmed));
     } finally {
       setLoading(false);
     }
@@ -111,10 +168,15 @@ export function Hero() {
               </Button>
             </form>
 
-            {error && (
-              <p className="mt-2.5 text-[13px] text-error">
-                {error}{" "}
-                {rateLimited && (
+            {notice && (
+              <p
+                role={notice.tone === "error" ? "alert" : "status"}
+                className={`mt-2.5 max-w-lg text-[13px] leading-relaxed ${
+                  notice.tone === "finding" ? "text-warning-ink" : "text-error"
+                }`}
+              >
+                {notice.text}{" "}
+                {notice.signupCta && (
                   <Link href="/signup" className="font-medium underline">
                     Create a free account →
                   </Link>

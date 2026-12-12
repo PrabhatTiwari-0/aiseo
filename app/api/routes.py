@@ -212,6 +212,35 @@ def _check_quick_audit_rate_limit(ip: str, now_ts: float) -> None:
     _QUICK_AUDIT_DAILY_HITS[day_key] = daily_used + 1
 
 
+_BLOCKING_STATUSES = {401, 403, 406, 429, 451, 503}
+
+
+def _classify_fetch_failure(status_code: int | None, fetch_error: str) -> dict[str, object]:
+    """Turn a failed page fetch into a stable reason code the UI can explain.
+
+    `blocked` matters most: a site that turns our checker away usually turns
+    AI crawlers away too, so the UI frames it as a finding, not a user error.
+    """
+    text = fetch_error.lower()
+    if status_code in _BLOCKING_STATUSES:
+        reason = "blocked"
+    elif status_code == 404:
+        reason = "not_found"
+    elif status_code is not None and status_code >= 400:
+        reason = "server_error"
+    elif any(s in text for s in ("nodename nor servname", "name or service not known", "getaddrinfo", "name resolution", "no address associated")):
+        reason = "dns"
+    elif "timeout" in text or "timed out" in text:
+        reason = "timeout"
+    elif "redirect" in text:
+        reason = "redirects"
+    elif "ssl" in text or "certificate" in text:
+        reason = "tls"
+    else:
+        reason = "unreachable"
+    return {"reason": reason, "status": status_code}
+
+
 @router.post("/audit/quick", response_model=QuickAuditResponse)
 async def quick_audit(
     payload: QuickAuditRequest,
@@ -235,7 +264,10 @@ async def quick_audit(
 
     audit = await audit_website(normalized_url, timeout_seconds=min(settings.http_timeout_seconds, 8.0), check_js_diff=False)
     if audit.render_check.fetch_error:
-        raise HTTPException(status_code=502, detail=audit.render_check.fetch_error)
+        raise HTTPException(
+            status_code=502,
+            detail=_classify_fetch_failure(audit.render_check.status_code, audit.render_check.fetch_error),
+        )
 
     loss_by_cat = {c.category: max(0, c.max_points - c.earned) for c in audit.score_breakdown}
     issues: list[QuickAuditIssue] = []

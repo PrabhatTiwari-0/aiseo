@@ -34,6 +34,7 @@ export function Footer() {
               Resources
             </h3>
             <ul className="space-y-2 text-[13px] text-ink-2">
+              <li><Link href="/why-geo" className="hover:text-ink">Why GEO matters</Link></li>
               <li><Link href="/#faq" className="hover:text-ink">Technical FAQ</Link></li>
               <li><Link href="/workspace?tab=plan" className="hover:text-ink">Action plan &amp; generated fixes</Link></li>
             </ul>
