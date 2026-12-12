@@ -1,7 +1,7 @@
 # aiseo (OpticGEO) launch checklist
 
 Status on 2026-12-12: 52 backend tests pass on Python 3.12 (Docker/CI) and 3.14, `tsc` clean, QA rounds 1-6 closed. Auth, billing, scheduler, workspace UI done.
-Only open gate: **Docker compose end-to-end test** (Docker was not running). Schedule is ~3 days behind: week 1 decisions and Docker are still open.
+Docker compose end-to-end test **passed on 2026-12-12** (Rancher Desktop, arm64). Remaining week 1 items: confirm D.2/D.3 and a real reset email.
 
 **Done 2026-12-12 (from the external review):**
 - Backend crashed at import on Python 3.12 (`-> Settings` annotation); fixed, and CI now pins Python 3.12 to match the Dockerfile.
@@ -20,13 +20,13 @@ Marketing (1h/day) runs in parallel; see ../../ROADMAP.md.
 - [ ] Confirm daily scans are Growth+ only (D.2)
 - [ ] Decide edge: Cloudflare + Caddy (D.3, recommended: README already assumes it)
 - [ ] Start Rancher Desktop; `cp .env.example .env`, set `AUTH_SECRET` (32+ chars: `python -c "import secrets; print(secrets.token_urlsafe(48))"`), `GEMINI_API_KEY`
-- [ ] `docker compose up --build`: backend health green, frontend up
+- [x] `docker compose up --build`: backend health green, frontend up (2026-12-12)
 
 **Fri Dec 11 (4h): end-to-end in Docker**
-- [ ] Sign up, run a scan, view `/r/<id>`, export Markdown and PDF (PDF locked on lower plans)
-- [ ] `docker compose restart`: data persists in the `aiseo_data` volume
-- [ ] Forgot-password email works (Resend key or SMTP)
-- [ ] Fix whatever breaks; add a test for each bug
+- [x] Sign up, run a scan, view `/r/<id>`, export Markdown and PDF (PDF locked on lower plans) (2026-12-12, API and browser)
+- [x] `docker compose restart`: data persists in the `aiseo_data` volume (restart and full down/up, 2026-12-12)
+- [ ] Forgot-password email works (Resend key or SMTP). Endpoint answers correctly in Docker; no mailer key yet, so no email was sent
+- [x] Fix whatever breaks: added `.dockerignore` files (frontend build was uploading ~1 GB and copying macOS `node_modules` over the image's)
 - [ ] Optional 20 min: NAT64 nit from QA round 6 (`64:ff9b::/96` embedded IPv4 check)
 
 **Sat Dec 12 (2h): rename**
@@ -43,7 +43,7 @@ Marketing (1h/day) runs in parallel; see ../../ROADMAP.md.
 **Fri Dec 18: videogen close-out day** (see ../../videogen/docs/CLOSEOUT_CHECKLIST.md)
 
 **Sat Dec 19 (2h): deploy**
-- [ ] `docker compose up --build -d` on the host; smoke test: sign up, scan, export
+- [ ] `docker compose up --build -d` on the host; smoke test: sign up, scan, export. Build on the server itself: images built on the Mac are arm64, most VPSs are amd64
 - [ ] Test two clients get separate rate-limit buckets and a forged X-Forwarded-For is ignored
 
 ## Week 3: billing and ops
