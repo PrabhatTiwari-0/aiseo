@@ -11,7 +11,7 @@ services:
       - ENVIRONMENT=prod
       - DATABASE_PATH=/app/data/aiseo.db
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-172.28.0.0/16}
-      - TRUST_CF_CONNECTING_IP=${TRUST_CF_CONNECTING_IP:-true}
+      - TRUST_CF_CONNECTING_IP=${TRUST_CF_CONNECTING_IP:-false}
     volumes:
       - aiseo_data:/app/data
     networks:

@@ -77,24 +77,16 @@ uv run pytest -v
 
 ## Deploy with Docker
 
-Copy `.env.example` to `.env` and fill in the required production variables before starting Compose:
+Production runs as **Cloudflare → Caddy → Next.js → FastAPI** on one small server. Step-by-step setup, the Caddy config and a production settings template are in [deploy/](deploy/README.md).
 
-- `ENVIRONMENT=prod`
-- `AUTH_SECRET` — at least 32 random characters, e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The server refuses to start in `prod` with a placeholder or shorter secret.
-- Leave `ENFORCE_ENTITLEMENTS` unset: plan limits are on automatically in `prod`. Setting it to `false` unlocks every paid feature for all users (the server logs a warning).
-- `GEMINI_API_KEY` — Google Gemini API key for live Search grounding (plus optional `PERPLEXITY_API_KEY` and `OPENAI_API_KEY`)
-- `APP_BASE_URL` — public origin URL (e.g. `https://app.example.com`) used in password-reset links
-- Mailer settings (`RESEND_API_KEY` or `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_USE_TLS`, plus `EMAIL_FROM`)
-- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (optional; required only for Stripe checkout & billing webhooks)
-- `FORWARDED_ALLOW_IPS` — trusted internal proxy CIDR (`172.28.0.0/16` in Docker Compose)
-- `TRUST_CF_CONNECTING_IP` — `true` (default in `.env.example` & Compose for **Cloudflare** edge proxy)
+Key rules:
 
-Run the stack behind **Cloudflare** (plus an origin Caddy or Nginx reverse proxy on `127.0.0.1:3000`). The browser sends same-origin `/api/*` requests, which Next.js rewrites to the backend container. **Important security requirement:** firewall ports `:80` and `:443` on the host strictly to Cloudflare's published IP ranges (https://www.cloudflare.com/ips/) and never expose `:3000` or `:8000` directly to the public internet—otherwise callers could spoof `CF-Connecting-IP` or `X-Forwarded-For` to bypass rate limits:
-
-- **Cloudflare (default):** keep `TRUST_CF_CONNECTING_IP=true` and allow inbound traffic only from Cloudflare IPs; Caddy/Nginx forwards `127.0.0.1:3000`.
-- **Direct Caddy/Nginx (no Cloudflare):** set `TRUST_CF_CONNECTING_IP=false`, use `reverse_proxy 127.0.0.1:3000` (Caddy) or `proxy_set_header X-Forwarded-For $remote_addr;` (Nginx).
-- **Local dev (no edge proxy):** run `uv run uvicorn app.main:app --reload --port 8000` without `--proxy-headers` so the raw socket peer address is used directly.
+- Use [deploy/production.env.example](deploy/production.env.example) as `.env`. `AUTH_SECRET` must be at least 32 random characters (the server refuses to start in `prod` otherwise). Leave `ENFORCE_ENTITLEMENTS` unset: plan limits are on automatically in `prod`.
+- Visitor IPs drive the rate limits. Caddy resolves them (trusting Cloudflare's header only from Cloudflare's ranges); the backend trusts `X-Forwarded-For` only from the Docker network (`FORWARDED_ALLOW_IPS=172.28.0.0/16`) with `TRUST_CF_CONNECTING_IP=false`.
+- Never expose `:3000` or `:8000` publicly (Compose binds them to `127.0.0.1`), and firewall `:80`/`:443` to Cloudflare's ranges.
+- Local dev has no proxy in front: run `uv run uvicorn app.main:app --reload --port 8000 --no-proxy-headers` if you want the raw socket address.
 
 ```bash
+cp deploy/production.env.example .env   # then fill it in
 docker compose up --build -d
 ```
