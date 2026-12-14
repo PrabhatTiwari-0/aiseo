@@ -95,8 +95,9 @@ function CitationOrbitScene() {
     if (rigRef.current) {
       const targetX = state.pointer.y * 0.22;
       const targetY = state.pointer.x * 0.28;
-      rigRef.current.rotation.x = THREE.MathUtils.lerp(rigRef.current.rotation.x, targetX, 0.06);
-      rigRef.current.rotation.y = THREE.MathUtils.lerp(rigRef.current.rotation.y, targetY, 0.06);
+      // damp() uses frame time, so the tilt eases at the same speed on 60Hz and 120Hz screens.
+      rigRef.current.rotation.x = THREE.MathUtils.damp(rigRef.current.rotation.x, targetX, 3.7, delta);
+      rigRef.current.rotation.y = THREE.MathUtils.damp(rigRef.current.rotation.y, targetY, 3.7, delta);
     }
   });
 

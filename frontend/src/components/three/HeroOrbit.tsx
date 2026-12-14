@@ -150,6 +150,7 @@ export function HeroOrbit() {
         frameloop={reducedMotion ? "demand" : "always"}
         backgroundColor={palette.bg}
         fallback={<HeroOrbitFallback />}
+        label="Illustration: AI answers to buyer questions arranged in rings. Brands closer to the centre were ranked higher; your brand is shown in green."
       >
         <HeroScene model={model} hover={hover} onHover={setHover} labels={labels} labelRefs={labelRefs} />
       </SceneShell>

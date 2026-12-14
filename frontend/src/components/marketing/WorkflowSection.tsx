@@ -38,6 +38,17 @@ export function WorkflowSection() {
   const progressRef = useRef(0);
   const invalidateRef = useRef<(() => void) | null>(null);
   const [active, setActive] = useState(0);
+  // The scene is desktop-only. Don't mount it on phones at all: CSS-hiding it would still
+  // download three.js and open a WebGL context nobody sees.
+  const [showScene, setShowScene] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    setShowScene(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setShowScene(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (reducedMotion || !listRef.current) {
@@ -86,11 +97,13 @@ export function WorkflowSection() {
           {/* Scene: sticky isometric flyover on desktop */}
           <div className="hidden md:block lg:order-2 lg:col-span-6">
             <div className="lg:sticky lg:top-24">
-              <DynamicScrollWorkflowScene
-                activeStep={active}
-                progressRef={progressRef}
-                invalidateRef={invalidateRef}
-              />
+              {showScene && (
+                <DynamicScrollWorkflowScene
+                  activeStep={active}
+                  progressRef={progressRef}
+                  invalidateRef={invalidateRef}
+                />
+              )}
               <ol className="mt-3 flex items-center justify-center gap-2" aria-hidden>
                 {STEPS.map((item, i) => (
                   <li

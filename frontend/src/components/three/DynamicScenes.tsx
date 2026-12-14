@@ -38,8 +38,8 @@ export const DynamicSiteXRayStack = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center font-mono text-xs text-muted">
-        Initializing 3D Site X-Ray…
+      <div className="flex h-full w-full items-center justify-center text-[13px] text-muted">
+        Loading 3D view…
       </div>
     ),
   },

@@ -145,6 +145,7 @@ export function ScrollWorkflowScene({
         frameloop="demand"
         backgroundColor={palette.bg}
         fallback={<ScrollWorkflowFallback />}
+        label="Illustration: five stacked layers that spread apart as you scroll through the three workflow steps."
       >
         <InvalidateBridge invalidateRef={invalidateRef} />
         <WorkflowLayers progressRef={progressRef} activeStep={activeStep} />

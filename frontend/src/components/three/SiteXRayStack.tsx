@@ -444,7 +444,8 @@ function StackScene({
       <ambientLight intensity={palette.theme === "light" ? 0.95 : 0.6} />
       <directionalLight position={[10, 14, 12]} intensity={1.1} />
       <directionalLight position={[-10, -6, -8]} intensity={0.35} color={palette.accent} />
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={48} />
+      {/* No wheel zoom or pan: the mouse wheel must keep scrolling the workspace. The camera auto-fits. */}
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} enableZoom={false} enablePan={false} />
       <Director
         layers={layers}
         refs={refs}
@@ -516,9 +517,10 @@ export function SiteXRayStack({ report }: { report: ScanReport }) {
         camera={{ position: [9.5, 6.2, 20.5], fov: 38 }}
         frameloop="demand"
         backgroundColor={palette.bg}
+        label={`3D view of the five site audit layers. Site readiness ${report.technical_audit.readiness_score} out of 100. The List view shows the same scores as text.`}
         fallback={
           <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
-            3D isn&apos;t available in this browser. Switch to 2D to see the checklist.
+            3D isn&apos;t available in this browser. Switch to List to see the same scores.
           </div>
         }
       >

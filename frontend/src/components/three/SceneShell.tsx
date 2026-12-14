@@ -21,6 +21,8 @@ export interface SceneShellProps {
   /** Optional background color passed to WebGL clear color. */
   backgroundColor?: string;
   onPointerMissed?: CanvasProps["onPointerMissed"];
+  /** Describes the scene for screen readers (role="img"). Omit for decorative scenes. */
+  label?: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export function SceneShell({
   enablePostprocessing = false,
   backgroundColor,
   onPointerMissed,
+  label,
 }: SceneShellProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(true);
@@ -66,6 +69,14 @@ export function SceneShell({
     return () => observer.disconnect();
   }, []);
 
+  // Hover handlers set a pointer cursor on <body>; don't leave it behind if the scene unmounts mid-hover.
+  useEffect(
+    () => () => {
+      document.body.style.cursor = "";
+    },
+    [],
+  );
+
   useEffect(() => {
     const onVisibility = () => setTabVisible(document.visibilityState === "visible");
     onVisibility();
@@ -84,7 +95,15 @@ export function SceneShell({
   const showEffects = enablePostprocessing && !isMobile && gpuTier === "high" && !reducedMotion;
 
   return (
-    <div ref={containerRef} className={className}>
+    // OrbitControls sets touch-action: none (on R3F's wrapper div around the canvas), which
+    // stops phones scrolling the page over it. pan-y hands vertical swipes back to the
+    // browser; sideways drags still rotate.
+    <div
+      ref={containerRef}
+      className={`${className} [&_*]:![touch-action:pan-y]`}
+      role={label ? "img" : undefined}
+      aria-label={label}
+    >
       <WebGLGuard fallback={fallback}>
         <Canvas
           dpr={[1, maxDpr]}
