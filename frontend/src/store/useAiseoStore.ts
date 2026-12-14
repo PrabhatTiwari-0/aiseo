@@ -25,7 +25,6 @@ export type ActiveWorkspace =
   | "fixes";
 export type RenderDimension = "3d" | "2d";
 export type EngineFilter = "all" | "gemini" | "perplexity" | "openai";
-export type CameraPreset = "iso" | "top" | "reset";
 export type ThemeMode = "light" | "dark";
 export type ScanStep = "audit" | "visibility" | "fixes" | "done";
 
@@ -65,8 +64,6 @@ interface AiseoState {
   activeWorkspace: ActiveWorkspace;
   renderDimension: RenderDimension;
   engineFilter: EngineFilter;
-  cameraPreset: CameraPreset;
-  cameraPresetTick: number;
   pullBackRevealTick: number;
   reducedMotion: boolean;
   commandOpen: boolean;
@@ -82,8 +79,6 @@ interface AiseoState {
   hoveredNodeId: string | null;
   selectedXRayLayer: number;
   requestedFixItem: ActionCategory | null;
-  /** Current step of the Answer Orbit guided tour (null = not touring). */
-  orbitTourStep: number | null;
 
   /** Live scan theatre state (see components/hud/LiveScanView). */
   liveScanOpen: boolean;
@@ -112,7 +107,6 @@ interface AiseoState {
   openFixItem: (cat: ActionCategory | null) => void;
   setRenderDimension: (dim: RenderDimension) => void;
   setEngineFilter: (filter: EngineFilter) => void;
-  triggerCameraPreset: (preset: CameraPreset) => void;
   triggerPullBackReveal: () => void;
   setReducedMotion: (val: boolean) => void;
   setCommandOpen: (open: boolean) => void;
@@ -125,7 +119,6 @@ interface AiseoState {
   setSelectedNodeId: (id: string | null) => void;
   setHoveredNodeId: (id: string | null) => void;
   setSelectedXRayLayer: (layerIdx: number) => void;
-  setOrbitTourStep: (step: number | null) => void;
 
   startScanProgress: (target: ScanTarget) => void;
   setScanStage: (step: ScanStep, event: ScanStageEvent) => void;
@@ -146,8 +139,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   activeWorkspace: "overview",
   renderDimension: "2d",
   engineFilter: "all",
-  cameraPreset: "iso",
-  cameraPresetTick: 0,
   pullBackRevealTick: 0,
   reducedMotion: false,
   commandOpen: false,
@@ -163,7 +154,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   hoveredNodeId: null,
   selectedXRayLayer: 0,
   requestedFixItem: null,
-  orbitTourStep: null,
 
   liveScanOpen: false,
   isScanning: false,
@@ -208,12 +198,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   openFixItem: (requestedFixItem) => set({ activeWorkspace: "fixes", requestedFixItem }),
   setRenderDimension: (renderDimension) => set({ renderDimension }),
   setEngineFilter: (engineFilter) => set({ engineFilter }),
-  triggerCameraPreset: (cameraPreset) =>
-    set((s) => ({
-      cameraPreset,
-      cameraPresetTick: s.cameraPresetTick + 1,
-      ...(cameraPreset === "reset" ? { selectedNodeId: s.graph?.nodes[0]?.id ?? null } : {}),
-    })),
   triggerPullBackReveal: () =>
     set((s) => ({ pullBackRevealTick: s.pullBackRevealTick + 1 })),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
@@ -247,7 +231,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
   setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),
   setSelectedXRayLayer: (selectedXRayLayer) => set({ selectedXRayLayer }),
-  setOrbitTourStep: (orbitTourStep) => set({ orbitTourStep }),
 
   startScanProgress: (scanTarget) => {
     if (typeof window !== "undefined") {

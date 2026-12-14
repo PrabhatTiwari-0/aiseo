@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 
-import { AnswerSpoke, DomainNode, EngineLevel, describeFocus, type Focus } from "@/components/three/AnswerOrbit";
+import { AnswerSpoke, DomainNode, EngineLevel, describeFocus, type Focus } from "@/components/three/OrbitParts";
 import { LabelLayer, LabelProjector, type ProjectedLabel, useLabelRefs } from "@/components/three/SceneLabels";
 import { HeroOrbitFallback } from "@/components/three/HeroOrbitFallback";
 import { SceneShell } from "@/components/three/SceneShell";
