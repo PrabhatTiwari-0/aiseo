@@ -154,7 +154,7 @@ export function ScrollWorkflowScene({
         className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-[#222722] bg-[#121512]/90 px-4 py-2.5 text-[12px] backdrop-blur-sm"
         aria-live="polite"
       >
-        <span className="font-mono text-[#10B981]">{stage.code}</span>
+        <span className="font-medium tabular-nums text-[#10B981]">{stage.code}</span>
         <span className="font-medium text-[#F4F5F4]">{stage.label}</span>
       </div>
     </div>

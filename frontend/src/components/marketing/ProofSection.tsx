@@ -50,7 +50,7 @@ export function ProofSection() {
                 <div className="text-[13px] font-medium text-ink">
                   “What&apos;s the best CRM for a 10-person startup?”
                 </div>
-                <span className="rounded-full border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-2">
+                <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] text-ink-2">
                   Example answer
                 </span>
               </div>
@@ -95,7 +95,7 @@ export function ProofSection() {
                         Excluded · blocked crawler or hidden pricing
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-error-ink">Missing</span>
+                    <span className="shrink-0 text-[11px] text-error-ink">Missing</span>
                   </div>
                 </div>
 

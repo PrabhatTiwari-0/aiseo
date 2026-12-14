@@ -143,6 +143,18 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         assert sandbox.status_code == 200
         assert sandbox.json()["report"]["brand_name"] == "Kova CRM"
         assert len(sandbox.json()["graph"]["links"]) > 0
+        sandbox_readiness = sandbox.json()["report"]["technical_audit"]["readiness_score"]
+
+        # The example report shows every feature: read-only outreach rows and a short history.
+        example_outreach = client.get("/api/demo/sandbox/outreach").json()
+        assert 3 <= len(example_outreach) <= 6
+        assert {r["status"] for r in example_outreach} == {"discovered", "pitched", "featured"}
+        assert all("kovacrm.com" not in r["domain"] for r in example_outreach)
+        example_trends = client.get("/api/demo/sandbox/trends").json()
+        assert len(example_trends) == 3
+        scores = [p["readiness_score"] for p in example_trends]
+        assert scores == sorted(scores) and scores[-1] == sandbox_readiness
+        assert example_trends[-1]["scan_id"] == "kova-sandbox"
 
         followup_sandbox = client.post(
             "/api/scans/kova-sandbox/probe",

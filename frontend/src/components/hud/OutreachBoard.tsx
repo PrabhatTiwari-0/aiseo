@@ -89,12 +89,16 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
   const [newUrl, setNewUrl] = useState("");
   const [newNotes, setNewNotes] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // The example report shows sample rows; nothing on it can be changed.
+  const isExample = report.id === EXAMPLE_SCAN_ID;
+  const readOnlyToast = () =>
+    pushToast("Example report is read-only. Run your own scan to track outreach.", { tone: "info" });
 
   const loadTargets = useCallback(async () => {
     setLoading(true);
     try {
-      // The example report is read-only and never has saved outreach targets.
-      const data = report.id === EXAMPLE_SCAN_ID ? [] : await fetchOutreach(report.brand_name);
+      // The example report gets read-only sample rows from the sandbox endpoint.
+      const data = await fetchOutreach(report.brand_name, report.id);
       const savedUrls = new Set(data.map((d) => d.url));
       const seen = new Set<string>(savedUrls);
       let brandHost = "";
@@ -162,6 +166,10 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
 
   const changeStatus = async (target: OutreachTarget, nextStatus: OutreachStatus) => {
     setStatusMenuId(null);
+    if (isExample) {
+      readOnlyToast();
+      return;
+    }
     const prevStatus = target.status;
     if (prevStatus === nextStatus) return;
 
@@ -200,7 +208,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
   };
 
   const handleSaveNotes = async () => {
-    if (!activeTarget || activeTarget.id.startsWith("sandbox-")) return;
+    if (!activeTarget || isExample || activeTarget.id.startsWith("sandbox-")) return;
     if (drawerNotes === activeTarget.notes) return;
     try {
       const updated = await updateOutreach(activeTarget.id, { notes: drawerNotes });
@@ -212,6 +220,10 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
   };
 
   const handleDeleteTarget = async (target: OutreachTarget) => {
+    if (isExample) {
+      readOnlyToast();
+      return;
+    }
     if (target.id.startsWith("sandbox-")) {
       setTargets((prev) => prev.filter((t) => t.id !== target.id));
       setActiveTargetId(null);
@@ -248,6 +260,10 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
   };
 
   const handleBulkStatus = async (status: OutreachStatus) => {
+    if (isExample) {
+      readOnlyToast();
+      return;
+    }
     const chosen = targets.filter((t) => selectedIds.has(t.id));
     for (const t of chosen) {
       await changeStatus(t, status);
@@ -295,7 +311,6 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
     });
   }, [filterCategory, filterStatus, search, targets]);
 
-  const isExample = report.id === EXAMPLE_SCAN_ID;
   const isOutreachLocked = !isExample && user?.plan_tier === "free";
   const maxCitations = Math.max(1, ...targets.map((t) => t.citation_count));
   const pitchedCount = targets.filter((t) => t.status === "pitched").length;
@@ -731,13 +746,15 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
         footer={
           activeTarget && (
             <>
-              <button
-                type="button"
-                onClick={() => void handleDeleteTarget(activeTarget)}
-                className="min-h-[36px] rounded-btn border border-line bg-canvas px-3 text-body-sm font-medium text-error-ink hover:bg-error-subtle"
-              >
-                Remove
-              </button>
+              {!isExample && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteTarget(activeTarget)}
+                  className="min-h-[36px] rounded-btn border border-line bg-canvas px-3 text-body-sm font-medium text-error-ink hover:bg-error-subtle"
+                >
+                  Remove
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void copyPitch(activeTarget)}
@@ -787,6 +804,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
                 value={drawerNotes}
                 onChange={(e) => setDrawerNotes(e.target.value)}
                 onBlur={() => void handleSaveNotes()}
+                readOnly={isExample}
                 placeholder="Contact email, status update, or pitch date..."
                 className="w-full rounded-control border border-line bg-canvas p-3 text-body-sm text-ink placeholder:text-muted"
               />

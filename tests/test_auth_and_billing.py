@@ -111,6 +111,11 @@ def test_auth_lifecycle_and_tier_enforcement(tmp_path: Path) -> None:
         me = client.get("/api/auth/me", headers=headers)
         assert me.status_code == 200
         assert me.json()["scans_used_this_month"] == 1
+        # Settings shows usage meters, so the profile carries every limit and its reset date.
+        assert me.json()["monthly_probe_quota"] > 0
+        assert me.json()["max_brands"] >= 1
+        assert me.json()["scheduled_brands"] == 0
+        assert me.json()["usage_resets_at"].endswith("-01")
 
         # 5. Upgrade to Growth unlocks OpenAI + JS diff
         up = client.post("/api/billing/upgrade", headers=headers, json={"plan_tier": "growth"})

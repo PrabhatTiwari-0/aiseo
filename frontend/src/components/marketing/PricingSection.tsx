@@ -133,7 +133,7 @@ function CellValue({ val }: { val: string | boolean }) {
   if (val === false) {
     return <Minus className="mx-auto h-4 w-4 text-muted/60" aria-label="Not included" />;
   }
-  return <span className="font-mono text-[12px] text-ink-2">{val}</span>;
+  return <span className="text-[12px] text-ink-2">{val}</span>;
 }
 
 export function PricingSection({
@@ -190,27 +190,27 @@ export function PricingSection({
 
     return [
       {
-        feature: "Site AI-Readiness Audit & Copy-Paste Fixes",
+        feature: "Site AI-readiness audit and copy-paste fixes",
         values: [true, true, true, true],
       },
       {
-        feature: "Workspaces / Brands",
+        feature: "Workspaces / brands",
         values: tuple((p) => (p.max_brands === 1 ? "1 brand" : `${p.max_brands} brands`)),
       },
       {
-        feature: "Monthly Scans",
+        feature: "Scans per month",
         values: tuple((p) => `${p.monthly_scan_quota.toLocaleString()}/mo`),
       },
       {
-        feature: "Monthly AI Visibility Checks",
+        feature: "AI checks per month",
         values: tuple((p) => `${p.monthly_probe_quota.toLocaleString()}/mo${p.allow_byok ? " + BYOK" : ""}`),
       },
       {
-        feature: "Questions per Scan",
+        feature: "Questions per scan",
         values: tuple((p) => `Up to ${p.max_prompts_per_scan}`),
       },
       {
-        feature: "AI Search Engines",
+        feature: "AI search engines",
         values: tuple((p) =>
           p.allowed_engines.length >= 3
             ? p.allow_byok
@@ -220,15 +220,15 @@ export function PricingSection({
         ),
       },
       {
-        feature: "Live Browser vs Raw HTML Diff",
+        feature: "Live browser vs raw HTML diff",
         values: tuple((p) => p.allow_js_diff),
       },
       {
-        feature: "Citation Outreach Board",
+        feature: "Citation outreach board",
         values: tuple((p) => p.allow_outreach),
       },
       {
-        feature: "Executive PDF Gap Reports",
+        feature: "Executive PDF gap reports",
         values: tuple((p) => p.allow_pdf_export),
       },
     ];
@@ -262,10 +262,10 @@ export function PricingSection({
                   annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
                 }`}
               >
-                Annual <span className="font-mono text-[11px] text-accent">-20%</span>
+                Annual <span className="text-[11px] text-accent">-20%</span>
               </button>
             </div>
-            <span className="font-mono text-[11px] text-muted">
+            <span className="text-[11px] text-muted">
               {annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
             </span>
           </div>
@@ -288,8 +288,8 @@ export function PricingSection({
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-[17px] font-semibold text-ink">{card.name}</h3>
                     {card.featured && (
-                      <Badge tone="accent" mono>
-                        Most Popular
+                      <Badge tone="accent">
+                        Most popular
                       </Badge>
                     )}
                   </div>
@@ -297,7 +297,7 @@ export function PricingSection({
 
                   <div className="mt-5">
                     <div className="flex items-baseline gap-1">
-                      <span className="font-mono text-[34px] font-semibold tabular-nums text-ink">
+                      <span className="text-[34px] font-semibold tabular-nums text-ink">
                         ${price}
                       </span>
                       <span className="text-[13px] text-muted">/month</span>
@@ -356,7 +356,7 @@ export function PricingSection({
               <button
                 type="button"
                 onClick={() => setShowMatrix((v) => !v)}
-                className="rounded-[8px] border border-line bg-surface px-4 py-2 font-mono text-[12px] text-ink-2 transition-colors hover:border-accent/40 hover:text-ink"
+                className="rounded-[8px] border border-line bg-surface px-4 py-2 text-[12px] text-ink-2 transition-colors hover:border-accent/40 hover:text-ink"
               >
                 {showMatrix ? "Hide capability comparison" : "Compare all capabilities"}
               </button>
@@ -377,7 +377,17 @@ export function PricingSection({
                   <tbody className="divide-y divide-line">
                     {comparisonRows.map((row) => (
                       <tr key={row.feature} className="hover:bg-subtle/30">
-                        <td className="px-5 py-3 text-ink">{row.feature}</td>
+                        <td className="px-5 py-3 text-ink">
+                          {row.feature}
+                          {row.feature === "AI checks per month" && (
+                            <span
+                              className="ml-1.5 cursor-help text-muted underline decoration-dotted underline-offset-2"
+                              title="1 question × 1 engine × 1 run = 1 check"
+                            >
+                              What&apos;s an AI check?
+                            </span>
+                          )}
+                        </td>
                         {row.values.map((val, idx) => (
                           <td key={`${row.feature}-${idx}`} className="px-4 py-3 text-center">
                             <CellValue val={val} />

@@ -266,7 +266,7 @@ export function AppSidebar() {
               {!collapsed && <span className="truncate">{label}</span>}
             </span>
             {!collapsed && badge !== null && (
-              <span className="rounded-control bg-neutral-subtle px-1.5 py-0.5 font-mono text-caption tabular-nums text-ink-2">
+              <span className="rounded-control bg-neutral-subtle px-1.5 py-0.5 text-caption tabular-nums text-ink-2">
                 {badge}
               </span>
             )}
@@ -399,7 +399,7 @@ export function AppSidebar() {
                   className="flex min-h-[32px] w-full items-center justify-between rounded-control px-2 py-1 text-left text-body-sm text-accent-ink hover:bg-neutral-subtle"
                 >
                   <span>Load example report</span>
-                  <span className="font-mono text-caption text-muted">Kova</span>
+                  <span className="text-caption text-muted">Kova</span>
                 </button>
               </div>
             </div>

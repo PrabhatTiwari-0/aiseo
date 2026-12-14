@@ -157,7 +157,7 @@ export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] 
       human: (
         <div className="flex h-full items-center justify-between gap-3 px-4">
           <span className="truncate text-[13px] font-semibold text-ink">{hostname}</span>
-          <span className={`shrink-0 font-mono text-[13px] font-semibold ${blocked.length > 0 ? "text-error" : "text-success"}`}>
+          <span className={`shrink-0 text-[13px] font-semibold ${blocked.length > 0 ? "text-error" : "text-success"}`}>
             {blocked.length > 0 ? `✕ ${blocked.length} blocked` : "✓ Bots allowed"}
           </span>
         </div>
@@ -189,7 +189,7 @@ export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] 
       human: (
         <div className="flex h-full min-w-0 items-center justify-between gap-3 px-4">
           <span className="truncate text-[13px] text-ink-2">Pricing in raw HTML</span>
-          <span className={`shrink-0 font-mono text-[13px] font-semibold ${audit.price_visible_in_html ? "text-success" : "text-error"}`}>
+          <span className={`shrink-0 text-[13px] font-semibold ${audit.price_visible_in_html ? "text-success" : "text-error"}`}>
             {audit.price_visible_in_html ? "✓ Visible" : "✕ Hidden"}
           </span>
         </div>
@@ -206,7 +206,7 @@ export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] 
       human: (
         <div className="flex h-full min-w-0 items-center justify-between gap-3 px-4">
           <span className="shrink-0 text-[13px] text-ink-2">Structured entities</span>
-          <span className={`min-w-0 truncate font-mono text-[13px] font-semibold ${audit.jsonld_types.length ? "text-success" : "text-error"}`}>
+          <span className={`min-w-0 truncate text-[13px] font-semibold ${audit.jsonld_types.length ? "text-success" : "text-error"}`}>
             {audit.jsonld_types.length ? `✓ ${audit.jsonld_types.slice(0, 2).join(", ")}` : "✕ None"}
           </span>
         </div>
@@ -223,7 +223,7 @@ export function mapQuickAuditToRegions(audit: QuickAuditResponse): XRayRegion[] 
       human: (
         <div className="flex h-full items-center justify-between gap-3 border-t border-line px-4">
           <span className="text-[13px] text-ink-2">/llms.txt</span>
-          <span className={`shrink-0 font-mono text-[13px] font-semibold ${audit.has_llms_txt ? "text-success" : "text-error"}`}>
+          <span className={`shrink-0 text-[13px] font-semibold ${audit.has_llms_txt ? "text-success" : "text-error"}`}>
             {audit.has_llms_txt ? "✓ Present" : "✕ Missing"}
           </span>
         </div>
@@ -432,7 +432,7 @@ export function XRayHero({
           {loading && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0A0C0A]/80 backdrop-blur-[1px]">
               <div className="h-0.5 w-3/4 animate-pulse rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
-              <span className="mt-3 font-mono text-[12px] text-accent">
+              <span className="mt-3 text-[12px] text-accent">
                 {LOADING_STATUSES[statusIdx]}
               </span>
             </div>

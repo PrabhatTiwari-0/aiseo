@@ -12,20 +12,16 @@ const TONE_CLASSES: Record<Tone, string> = {
 
 export function Badge({
   tone = "neutral",
-  mono = false,
   className = "",
   children,
 }: {
   tone?: Tone;
-  mono?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium leading-tight ${
-        mono ? "font-mono uppercase tracking-wider" : ""
-      } ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium leading-tight ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>

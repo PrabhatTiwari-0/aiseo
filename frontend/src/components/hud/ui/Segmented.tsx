@@ -41,7 +41,7 @@ export function Segmented<T extends string>({
           >
             <span>{opt.label}</span>
             {opt.count !== undefined && (
-              <span className="font-mono text-caption tabular-nums text-ink-2">{opt.count}</span>
+              <span className="text-caption tabular-nums text-ink-2">{opt.count}</span>
             )}
           </button>
         );

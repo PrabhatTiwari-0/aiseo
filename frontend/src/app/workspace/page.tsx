@@ -293,7 +293,7 @@ function WorkspaceShell() {
 
             {activeWorkspace === "constellation" && (
               <div key="constellation" className="flex-1 overflow-y-auto bg-canvas">
-                <AnswersView report={report} graph={graph} />
+                <AnswersView report={report} />
               </div>
             )}
 
@@ -334,7 +334,7 @@ export default function WorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas font-mono text-xs text-muted">
+        <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted">
           Initializing workspace...
         </div>
       }

@@ -7,7 +7,7 @@ import hmac
 import json
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 import httpx
@@ -71,7 +71,12 @@ from app.services.auditor import audit_website, validate_public_url, validate_pu
 
 _DEFAULT_SYNC_URL_VALIDATOR = validate_public_url
 from app.services.generators import render_markdown_report
-from app.services.graph import build_citation_graph, build_kova_sandbox_report
+from app.services.graph import (
+    build_citation_graph,
+    build_kova_sandbox_outreach,
+    build_kova_sandbox_report,
+    build_kova_sandbox_trends,
+)
 from app.services.mailer import send_password_reset_email
 from app.services.pdf_exporter import render_pdf_report
 from app.services.scan_service import SandboxReadOnlyError, ScanService
@@ -102,10 +107,26 @@ async def get_demo_sandbox() -> dict[str, object]:
     return {"report": report.model_dump(), "graph": graph.model_dump()}
 
 
+@router.get("/demo/sandbox/outreach", response_model=list[OutreachTarget])
+async def get_demo_sandbox_outreach() -> list[OutreachTarget]:
+    """Return read-only example outreach rows for the Kova CRM example report."""
+    return build_kova_sandbox_outreach()
+
+
+@router.get("/demo/sandbox/trends", response_model=list[BrandTrendPoint])
+async def get_demo_sandbox_trends() -> list[BrandTrendPoint]:
+    """Return a labelled example score history for the Kova CRM example report."""
+    return build_kova_sandbox_trends()
+
+
 def _to_user_profile(row: dict[str, str], repo: ScanRepository) -> UserProfile:
     tier = row.get("plan_tier", "free")
     ent = get_entitlements(tier)
     used = repo.get_monthly_usage(row["id"]) if hasattr(repo, "get_monthly_usage") else 0
+    probes = repo.get_monthly_probes(row["id"]) if hasattr(repo, "get_monthly_probes") else 0
+    schedules = repo.list_schedules(row["id"]) if hasattr(repo, "list_schedules") else []
+    now = datetime.now(UTC)
+    resets = (now.replace(day=1) + timedelta(days=32)).replace(day=1).date().isoformat()
     return UserProfile(
         id=row["id"],
         email=row["email"],
@@ -113,6 +134,11 @@ def _to_user_profile(row: dict[str, str], repo: ScanRepository) -> UserProfile:
         plan_tier=ent.tier,
         scans_used_this_month=used,
         monthly_scan_quota=ent.monthly_scan_quota,
+        probes_used_this_month=probes,
+        monthly_probe_quota=ent.monthly_probe_quota,
+        scheduled_brands=len(schedules),
+        max_brands=ent.max_brands,
+        usage_resets_at=resets,
         created_at=row["created_at"],
     )
 
@@ -843,25 +869,61 @@ async def verify_actions(
 async def get_public_scorecard(
     scan_id: str,
     repo: ScanRepository = Depends(get_scan_repository),
+    service: ScanService = Depends(get_scan_service),
 ) -> dict[str, object]:
-    """Return compact scorecard data for an explicitly shared scan."""
+    """Return compact scorecard data for an explicitly shared scan.
+
+    Simulated answers never reach this public page: engines are listed only when they
+    returned real answers, and visibility counts only when it was actually measured.
+    """
     if not hasattr(repo, "is_scan_public") or not repo.is_scan_public(scan_id):
         raise HTTPException(status_code=404, detail="Scorecard not found or not public.")
     report = repo.get(scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
+
     engines: dict[str, bool] = {}
     for p in report.visibility.prompt_results:
+        if p.mode == "demo" or p.error:
+            continue
         engines[p.engine] = engines.get(p.engine, False) or p.brand_mentioned
+    visibility_measured = report.visibility.visibility_score is not None and bool(engines)
+    readiness = report.technical_audit.readiness_score
+
+    plan = service.get_action_plan(scan_id)
+    open_fixes = sorted(
+        (i for i in (plan.items if plan else []) if i.status != "verified" and i.readiness_points > 0),
+        key=lambda i: i.readiness_points,
+        reverse=True,
+    )[:3]
+
     return {
         "scan_id": report.id,
         "brand_name": report.brand_name,
         "url": report.url,
-        "overall_score": report.overall_score,
-        "readiness_score": report.technical_audit.readiness_score,
-        "visibility_score": report.visibility.visibility_score,
-        "engines": engines,
         "created_at": report.created_at,
+        "visibility_measured": visibility_measured,
+        # One headline number: Overall only when it actually blends measured visibility.
+        "headline_label": "Overall score" if visibility_measured else "Site readiness",
+        "headline_score": report.overall_score if visibility_measured else readiness,
+        "overall_score": report.overall_score if visibility_measured else None,
+        "readiness_score": readiness,
+        "visibility_score": report.visibility.visibility_score if visibility_measured else None,
+        "engines": engines,
+        "areas": [
+            {
+                "category": c.category,
+                "label": c.label,
+                "earned": c.earned,
+                "max_points": c.max_points,
+                "summary": c.summary,
+            }
+            for c in report.technical_audit.score_breakdown
+        ],
+        "top_fixes": [
+            {"title": i.title, "effort": i.effort, "readiness_points": i.readiness_points}
+            for i in open_fixes
+        ],
     }
 
 

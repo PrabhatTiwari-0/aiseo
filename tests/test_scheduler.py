@@ -109,7 +109,34 @@ def test_opt_in_public_scorecard_sharing(tmp_path: Path) -> None:
         assert client.post(f"/api/scans/{scan_id}/share", headers={"Authorization": f"Bearer {tok_a}"}).status_code == 200
         pub = client.get(f"/api/scans/{scan_id}/public")
         assert pub.status_code == 200
-        assert pub.json()["brand_name"] == "Acme"
+        card = pub.json()
+        assert card["brand_name"] == "Acme"
+
+        # Simulated answers never appear on the public page
+        assert card["visibility_measured"] is False
+        assert card["engines"] == {}
+        assert card["visibility_score"] is None and card["overall_score"] is None
+        assert card["headline_label"] == "Site readiness"
+        assert card["headline_score"] == card["readiness_score"]
+        # Breakdown and teaser fixes (titles only, no code)
+        assert [a["category"] for a in card["areas"]] == ["crawlers", "rendering", "schema", "llms_txt", "content"]
+        assert 0 < len(card["top_fixes"]) <= 3
+        assert set(card["top_fixes"][0]) == {"title", "effort", "readiness_points"}
+        gains = [f["readiness_points"] for f in card["top_fixes"]]
+        assert gains == sorted(gains, reverse=True)
+
+        # Once answers are real, the engine and the blended Overall appear
+        repo = app.state.repository
+        report = repo.get(scan_id)
+        for p in report.visibility.prompt_results:
+            p.mode = "gemini_grounded"
+        report.visibility.visibility_score = 40
+        repo.save(report)
+        live = client.get(f"/api/scans/{scan_id}/public").json()
+        assert live["visibility_measured"] is True
+        assert set(live["engines"]) == {"gemini"}
+        assert live["headline_label"] == "Overall score"
+        assert live["headline_score"] == live["overall_score"] == report.overall_score
 
 
 async def test_schedules_require_auth_ownership_and_cleanup_unowned(tmp_path: Path) -> None:

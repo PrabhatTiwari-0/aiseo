@@ -93,7 +93,7 @@ export function DemoSection() {
             <ol className="mt-4 space-y-4">
               {AUDIT_STEPS.map((step, i) => (
                 <li key={step.title} className="flex gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface font-mono text-[11px] text-accent">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-[11px] text-accent">
                     {i + 1}
                   </span>
                   <div>
@@ -183,11 +183,11 @@ export function DemoSection() {
               <div className="mt-4 space-y-3 rounded-[10px] border border-line bg-surface p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-semibold text-ink">{liveReport.brand_name}</span>
-                  <Badge tone={liveReport.visibility.mode === "demo" ? "neutral" : "success"} mono>
-                    {liveReport.visibility.mode === "demo" ? "Demo Visibility" : "Live Grounded"}
+                  <Badge tone={liveReport.visibility.mode === "demo" ? "neutral" : "success"}>
+                    {liveReport.visibility.mode === "demo" ? "Demo visibility" : "Live grounded"}
                   </Badge>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-center font-mono">
+                <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-[6px] border border-line bg-canvas p-2">
                     <div className="text-[10px] text-muted">OVERALL</div>
                     <div className="text-[15px] font-semibold text-ink">{liveReport.overall_score}</div>

@@ -18,7 +18,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted">
+            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Product
             </h3>
             <ul className="space-y-2 text-[13px] text-ink-2">
@@ -30,7 +30,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted">
+            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Resources
             </h3>
             <ul className="space-y-2 text-[13px] text-ink-2">
@@ -41,7 +41,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted">
+            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Company
             </h3>
             <ul className="space-y-2 text-[13px] text-ink-2">

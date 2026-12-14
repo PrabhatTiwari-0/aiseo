@@ -22,17 +22,27 @@ export async function GET(
   const data = (await res.json()) as {
     brand_name: string;
     url: string;
-    overall_score: number;
-    readiness_score: number;
-    visibility_score: number;
-    engines: Record<string, boolean>;
     created_at: string;
+    visibility_measured: boolean;
+    headline_label: string;
+    headline_score: number;
+    readiness_score: number;
+    visibility_score: number | null;
+    engines: Record<string, boolean>;
   };
 
-  const engineEntries = ["gemini", "perplexity", "openai"].map((name) => ({
-    name,
-    ok: Boolean(data.engines?.[name]),
-  }));
+  const engineNames: Record<string, string> = {
+    gemini: "Gemini",
+    perplexity: "Perplexity",
+    openai: "OpenAI Search",
+  };
+  // Only engines that returned real answers come back from the API; simulated runs list none.
+  const engineEntries = data.visibility_measured
+    ? Object.entries(data.engines ?? {}).map(([name, mentioned]) => ({
+        name: engineNames[name] ?? name,
+        mentioned,
+      }))
+    : [];
 
   return new ImageResponse(
     (
@@ -55,18 +65,24 @@ export async function GET(
             <span style={{ color: "#059669" }}>OpticGEO</span>
             <span style={{ color: "#71717A", fontWeight: 400 }}>· Scorecard</span>
           </div>
-          <div style={{ fontSize: "20px", color: "#71717A" }}>{data.created_at.slice(0, 10)}</div>
+          <div style={{ display: "flex", fontSize: "20px", color: "#71717A" }}>{data.created_at.slice(0, 10)}</div>
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxWidth: "700px" }}>
-            <div style={{ fontSize: "52px", fontWeight: 700, lineHeight: 1.05 }}>{data.brand_name}</div>
-            <div style={{ fontSize: "24px", color: "#52525B" }}>{data.url}</div>
-            <div style={{ display: "flex", gap: "20px", marginTop: "18px", fontSize: "22px" }}>
-              <span>Readiness: {data.readiness_score}/100</span>
-              <span>·</span>
-              <span>Visibility: {data.visibility_score}/100</span>
-            </div>
+            <div style={{ display: "flex", fontSize: "52px", fontWeight: 700, lineHeight: 1.05 }}>{data.brand_name}</div>
+            <div style={{ display: "flex", fontSize: "24px", color: "#52525B" }}>{data.url}</div>
+            {data.visibility_measured && data.visibility_score !== null ? (
+              <div style={{ display: "flex", gap: "20px", marginTop: "18px", fontSize: "22px" }}>
+                <span>{`Readiness ${data.readiness_score}`}</span>
+                <span>·</span>
+                <span>{`Visibility ${data.visibility_score}`}</span>
+              </div>
+            ) : (
+              <div style={{ display: "flex", marginTop: "18px", fontSize: "22px", color: "#52525B" }}>
+                Site check only
+              </div>
+            )}
           </div>
 
           <div
@@ -82,14 +98,14 @@ export async function GET(
               backgroundColor: "#FFFFFF",
             }}
           >
-            <div style={{ fontSize: "84px", fontWeight: 800, color: "#059669", lineHeight: 1 }}>
-              {data.overall_score}
+            <div style={{ display: "flex", fontSize: "84px", fontWeight: 800, color: "#059669", lineHeight: 1 }}>
+              {data.headline_score}
             </div>
-            <div style={{ fontSize: "20px", color: "#71717A", marginTop: "8px" }}>OVERALL GEO</div>
+            <div style={{ display: "flex", fontSize: "20px", color: "#71717A", marginTop: "8px" }}>{data.headline_label}</div>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "18px" }}>
+        <div style={{ display: "flex", gap: "18px", minHeight: "50px" }}>
           {engineEntries.map((eng) => (
             <div
               key={eng.name}
@@ -102,13 +118,19 @@ export async function GET(
                 border: "1px solid #E4E4E7",
                 backgroundColor: "#FFFFFF",
                 fontSize: "20px",
-                textTransform: "capitalize",
               }}
             >
-              <span style={{ color: eng.ok ? "#059669" : "#EF4444", fontWeight: 700 }}>
-                {eng.ok ? "✓" : "✕"}
-              </span>
+              <div
+                style={{
+                  display: "flex",
+                  width: "12px",
+                  height: "12px",
+                  borderRadius: "6px",
+                  backgroundColor: eng.mentioned ? "#059669" : "#A1A1AA",
+                }}
+              />
               <span>{eng.name}</span>
+              <span style={{ color: "#71717A" }}>{eng.mentioned ? "mentioned" : "not mentioned"}</span>
             </div>
           ))}
         </div>

@@ -28,6 +28,43 @@ const BYOK_SESSION_KEYS = {
   openai: "aiseo.byok.openai",
 } as const;
 
+function tierLabel(tier: string): string {
+  return tier.charAt(0).toUpperCase() + tier.slice(1);
+}
+
+function formatResetDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** "3 of 5" with a bar; turns amber near the limit and red at it. */
+function UsageMeter({ label, used, limit, note }: { label: string; used: number; limit: number; note?: string }) {
+  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+  const tone = pct >= 100 ? "bg-error" : pct >= 80 ? "bg-warning" : "bg-accent-solid";
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-caption text-muted">{label}</span>
+        <span className="text-body-sm tabular-nums text-ink">
+          <span className="font-semibold">{used.toLocaleString()}</span>
+          <span className="text-ink-2"> of {limit.toLocaleString()}</span>
+        </span>
+      </div>
+      <div
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={limit}
+        aria-valuenow={used}
+      >
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      {note && <div className="mt-1.5 text-caption text-ink-2">{note}</div>}
+    </div>
+  );
+}
+
 export default function WorkspaceSettingsPage() {
   const user = useAiseoStore((s) => s.user);
   const health = useAiseoStore((s) => s.health);
@@ -195,7 +232,7 @@ export default function WorkspaceSettingsPage() {
             <div>
               <h2 className="flex items-center gap-2 text-title-sm text-ink">
                 <KeyRound className="h-4 w-4 text-accent-ink" aria-hidden />
-                <span>AI Engines &amp; BYOK Keys</span>
+                <span>AI engines and API keys</span>
               </h2>
               <p className="mt-1 text-body-sm text-ink-2">
                 Connected keys run live grounded retrieval. Optional personal keys entered here stay in this browser session only and are forwarded when you launch a scan.
@@ -237,7 +274,7 @@ export default function WorkspaceSettingsPage() {
               <div className="flex items-center gap-2 text-ink-2">
                 <Lock className="h-4 w-4 shrink-0 text-muted" aria-hidden />
                 <span>
-                  Bring Your Own Key (BYOK) is available on <strong className="font-medium text-ink">Growth</strong> and{" "}
+                  Using your own API keys is available on <strong className="font-medium text-ink">Growth</strong> and{" "}
                   <strong className="font-medium text-ink">Agency</strong> plans.
                 </span>
               </div>
@@ -296,12 +333,14 @@ export default function WorkspaceSettingsPage() {
             <div>
               <h2 className="flex items-center gap-2 text-title-sm text-ink">
                 <Sparkles className="h-4 w-4 text-accent-ink" aria-hidden />
-                <span>Plan &amp; Monthly Quota</span>
+                <span>Plan and usage</span>
               </h2>
               <p className="mt-1 text-body-sm text-ink-2">
                 {user
-                  ? `You are on the ${activeTier.toUpperCase()} plan (${user.scans_used_this_month} of ${user.monthly_scan_quota} monthly scans used).`
-                  : "Sign in to sync plan entitlements and usage across devices."}
+                  ? `You're on the ${tierLabel(activeTier)} plan.${
+                      user.usage_resets_at ? ` Monthly counts reset on ${formatResetDate(user.usage_resets_at)}.` : ""
+                    }`
+                  : "Sign in to see your plan and usage."}
               </p>
             </div>
             <Link href="/pricing" className="text-body-sm font-medium text-accent-ink hover:underline">
@@ -309,27 +348,44 @@ export default function WorkspaceSettingsPage() {
             </Link>
           </div>
 
-          {currentPlan && (
-            <div className="grid gap-3 rounded-btn border border-line bg-canvas p-4 sm:grid-cols-3">
-              <div>
-                <div className="text-caption text-muted">Monthly scans</div>
-                <div className="mt-0.5 font-sans text-body font-semibold tabular-nums text-ink">
-                  {currentPlan.monthly_scan_quota.toLocaleString()} / mo
-                </div>
-              </div>
-              <div>
-                <div className="text-caption text-muted">Monthly AI checks</div>
-                <div className="mt-0.5 font-sans text-body font-semibold tabular-nums text-ink">
-                  {currentPlan.monthly_probe_quota.toLocaleString()} / mo{currentPlan.allow_byok ? " + BYOK" : ""}
-                </div>
-              </div>
-              <div>
-                <div className="text-caption text-muted">Questions per scan</div>
-                <div className="mt-0.5 font-sans text-body font-semibold tabular-nums text-ink">
-                  Up to {currentPlan.max_prompts_per_scan}
-                </div>
-              </div>
+          {user ? (
+            <div className="grid gap-4 rounded-btn border border-line bg-canvas p-4 sm:grid-cols-3">
+              <UsageMeter label="Scans this month" used={user.scans_used_this_month} limit={user.monthly_scan_quota} />
+              <UsageMeter
+                label="AI checks this month"
+                used={user.probes_used_this_month ?? 0}
+                limit={user.monthly_probe_quota ?? currentPlan?.monthly_probe_quota ?? 0}
+                note={currentPlan?.allow_byok ? "Plus unlimited with your own API keys" : undefined}
+              />
+              <UsageMeter
+                label="Brands on a schedule"
+                used={user.scheduled_brands ?? schedules.length}
+                limit={user.max_brands ?? currentPlan?.max_brands ?? 1}
+              />
             </div>
+          ) : (
+            currentPlan && (
+              <div className="grid gap-3 rounded-btn border border-line bg-canvas p-4 sm:grid-cols-3">
+                <div>
+                  <div className="text-caption text-muted">Scans per month</div>
+                  <div className="mt-0.5 text-body font-semibold tabular-nums text-ink">
+                    {currentPlan.monthly_scan_quota.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-caption text-muted">AI checks per month</div>
+                  <div className="mt-0.5 text-body font-semibold tabular-nums text-ink">
+                    {currentPlan.monthly_probe_quota.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-caption text-muted">Questions per scan</div>
+                  <div className="mt-0.5 text-body font-semibold tabular-nums text-ink">
+                    Up to {currentPlan.max_prompts_per_scan}
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {user && activeTier !== "agency" && (
@@ -346,7 +402,7 @@ export default function WorkspaceSettingsPage() {
                     onClick={() => void handleUpgrade(tier)}
                   >
                     {checkoutLoading === tier && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span className="capitalize">Upgrade to {tier}</span>
+                    <span>Upgrade to {tierLabel(tier)}</span>
                   </Button>
                 ))}
             </div>
@@ -359,7 +415,7 @@ export default function WorkspaceSettingsPage() {
           <div>
             <h2 className="flex items-center gap-2 text-title-sm text-ink">
               <CalendarClock className="h-4 w-4 text-accent-ink" aria-hidden />
-              <span>Scheduled Scans</span>
+              <span>Scheduled scans</span>
             </h2>
             <p className="mt-1 text-body-sm text-ink-2">
               Recurring checks managed from Trends. Pause or remove schedules below.

@@ -8,8 +8,8 @@ export const STAGE_LABELS = [
 export function ScrollWorkflowFallback() {
   return (
     <div className="flex h-full w-full flex-col justify-between bg-canvas p-5">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-        PIPELINE ARCHITECTURE
+      <div className="text-[11px] font-medium text-muted">
+        How a scan runs
       </div>
       <div className="space-y-2.5">
         {STAGE_LABELS.map((item) => (
@@ -17,13 +17,13 @@ export function ScrollWorkflowFallback() {
             key={item.code}
             className="flex items-center justify-between rounded-[8px] border border-line bg-surface px-3 py-2"
           >
-            <span className="font-mono text-[11px] text-accent">{item.code}</span>
+            <span className="text-[11px] font-medium tabular-nums text-accent">{item.code}</span>
             <span className="text-[12px] font-medium text-ink">{item.label}</span>
           </div>
         ))}
       </div>
-      <div className="font-mono text-[11px] text-ink-2">
-        Deterministic Audit → Grounded Probe → Deployable Artifacts
+      <div className="text-[11px] text-ink-2">
+        Site audit → AI answer check → Ready-to-paste fixes
       </div>
     </div>
   );

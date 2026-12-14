@@ -321,17 +321,22 @@ export async function fetchScanWithGraph(
   return { report, graph };
 }
 
-export async function fetchBrandTrends(brandName: string): Promise<BrandTrendPoint[]> {
-  const res = await fetch(`/api/brands/${encodeURIComponent(brandName)}/trends`, {
-    headers: authHeaders(),
-  });
+export async function fetchBrandTrends(brandName: string, scanId?: string): Promise<BrandTrendPoint[]> {
+  // The example report has its own labelled history, never a real brand's scans.
+  const url =
+    scanId === EXAMPLE_SCAN_ID
+      ? "/api/demo/sandbox/trends"
+      : `/api/brands/${encodeURIComponent(brandName)}/trends`;
+  const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load brand trends");
   return res.json();
 }
 
-export async function fetchOutreach(brandName?: string): Promise<OutreachTarget[]> {
+export async function fetchOutreach(brandName?: string, scanId?: string): Promise<OutreachTarget[]> {
   const query = brandName ? `?brand_name=${encodeURIComponent(brandName)}` : "";
-  const res = await fetch(`/api/outreach${query}`, { headers: authHeaders() });
+  // The example report shows read-only sample rows instead of anyone's saved targets.
+  const url = scanId === EXAMPLE_SCAN_ID ? "/api/demo/sandbox/outreach" : `/api/outreach${query}`;
+  const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load outreach targets");
   return res.json();
 }

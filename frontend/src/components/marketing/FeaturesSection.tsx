@@ -63,7 +63,7 @@ export function FeaturesSection() {
         {/* 1. Interactive 3D Citation Orbit */}
         <div className="grid gap-6 rounded-[14px] border border-line bg-surface p-6 sm:p-7 lg:grid-cols-12 lg:items-center">
           <div className="space-y-3 lg:col-span-5">
-            <Badge tone="neutral" mono>01 · See every AI answer</Badge>
+            <Badge tone="neutral">01 · See every AI answer</Badge>
             <h3 className="text-[22px] font-medium leading-tight text-ink">
               See every AI answer.
             </h3>
@@ -74,7 +74,7 @@ export function FeaturesSection() {
               {ANSWER_CHIPS.map((chip) => (
                 <span
                   key={chip}
-                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 font-mono text-[11px] text-ink-2"
+                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 text-[11px] text-ink-2"
                 >
                   {chip}
                 </span>
@@ -91,7 +91,7 @@ export function FeaturesSection() {
           {/* Card 1: Interactive 5-layer X-ray checklist */}
           <div className="rounded-[14px] border border-line bg-surface p-6">
             <div className="flex items-center justify-between">
-              <Badge tone="neutral" mono>02 · Find what blocks AI</Badge>
+              <Badge tone="neutral">02 · Find what blocks AI</Badge>
               <span className="font-mono text-[13px] font-semibold tabular-nums text-accent">
                 {readinessScore}/100
               </span>
@@ -113,7 +113,7 @@ export function FeaturesSection() {
                     }`}
                   >
                     <span className="flex items-center gap-2">
-                      <span className={`font-mono text-[11px] ${on ? "text-success" : "text-error"}`}>
+                      <span className={`text-[11px] ${on ? "text-success" : "text-error"}`}>
                         {on ? "✓" : "✕"}
                       </span>
                       <span className="font-medium">{layer.name}</span>
@@ -129,7 +129,7 @@ export function FeaturesSection() {
           <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <Badge tone="neutral" mono>03 · Action Plan</Badge>
+                <Badge tone="neutral">03 · Action plan</Badge>
                 <div className="inline-flex rounded-[6px] border border-line bg-canvas p-0.5 text-[11px]">
                   {(["code", "ai"] as const).map((tab) => (
                     <button
@@ -137,7 +137,7 @@ export function FeaturesSection() {
                       type="button"
                       aria-pressed={actionView === tab}
                       onClick={() => setActionView(tab)}
-                      className={`rounded-[4px] px-2 py-0.5 font-mono transition-colors ${
+                      className={`rounded-[4px] px-2 py-0.5 transition-colors ${
                         actionView === tab ? "bg-surface font-medium text-ink shadow-quiet" : "text-ink-2"
                       }`}
                     >
@@ -179,7 +179,7 @@ export function FeaturesSection() {
                 type="button"
                 aria-pressed={verified}
                 onClick={() => setVerified((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-[11px] font-medium transition-colors ${
                   verified
                     ? "border-success/40 bg-success/10 text-success"
                     : "border-line bg-canvas text-ink hover:border-accent/40"
@@ -195,7 +195,7 @@ export function FeaturesSection() {
           <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
             <div>
               <div className="flex items-center justify-between">
-                <Badge tone="neutral" mono>04 · Outreach &amp; Trends</Badge>
+                <Badge tone="neutral">04 · Outreach &amp; trends</Badge>
                 <div className="flex gap-1.5 text-accent">
                   <Globe className="h-4 w-4" aria-hidden />
                   <LineChart className="h-4 w-4" aria-hidden />

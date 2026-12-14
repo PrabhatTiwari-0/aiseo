@@ -2,6 +2,7 @@
 
 import { ArrowRight, Check, X } from "lucide-react";
 
+import { ContentChecklist } from "@/components/hud/ContentChecklist";
 import { Meter, PageHeader, Segmented, StatusPill } from "@/components/hud/ui";
 import { DynamicSiteXRayStack } from "@/components/three/DynamicScenes";
 import { WebGLGuard } from "@/components/three/WebGLGuard";
@@ -78,25 +79,59 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
   const renderLayerEvidence = () => {
     if (activeCategory === "rendering") {
       const diff = audit.render_check.js_diff;
-      const h1Ok = audit.answer_first.h1_count > 0;
+      const checked = Boolean(diff?.checked);
+      const rawWords = checked && diff ? diff.raw_word_count : audit.answer_first.word_count;
+      const renderedWords = checked && diff ? diff.rendered_word_count : null;
+      const maxWords = Math.max(300, rawWords, renderedWords ?? 0);
       const pricingOk = audit.answer_first.has_pricing_signals && !diff?.pricing_hidden_in_js;
+      const checks = [
+        {
+          label: "Readable without JavaScript",
+          pass: audit.render_check.ssr_extractable,
+          value: audit.render_check.ssr_extractable ? "Server-rendered" : "Needs JavaScript",
+        },
+        {
+          label: "Main heading (H1) in the HTML",
+          pass: audit.answer_first.h1_count > 0,
+          value: audit.answer_first.h1_count > 0 ? "Found" : "Missing",
+        },
+        {
+          label: "Pricing visible in the HTML",
+          pass: pricingOk,
+          value: pricingOk ? "Found" : diff?.pricing_hidden_in_js ? "Hidden behind JavaScript" : "Not found",
+        },
+      ];
+      const bar = (label: string, words: number, fill: string) => (
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-3 text-body-sm">
+            <span className="text-ink">{label}</span>
+            <span className="tabular-nums text-ink">{words.toLocaleString()} words</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-surface">
+            <div className={`h-full rounded-full ${fill}`} style={{ width: `${(words / maxWords) * 100}%` }} />
+          </div>
+        </div>
+      );
 
-      if (!diff?.checked) {
-        const rawWords = audit.answer_first.word_count;
-        return (
-          <div className="space-y-4">
-            <div className="space-y-2 rounded-btn bg-subtle p-4">
-              <div className="flex items-center justify-between text-body-sm">
-                <span className="font-medium text-ink">Words in raw HTML</span>
-                <span className="font-sans tabular-nums text-ink-2">
-                  <strong className="font-medium text-ink">{rawWords.toLocaleString()} words</strong> · target 300+
-                </span>
-              </div>
-              <Meter value={Math.min(rawWords, 300)} max={300} showLost={false} tone="accent" />
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <span className="text-body-sm text-ink-2">
-                  Run a headless browser pass to check if JavaScript hides extra copy.
-                </span>
+      return (
+        <div className="space-y-4">
+          <div className="space-y-3 rounded-btn bg-subtle p-4">
+            {bar("What AI bots read (raw HTML)", rawWords, "bg-accent-solid")}
+            {renderedWords !== null ? (
+              <>
+                {bar("What a browser shows (after JavaScript)", renderedWords, "bg-competitor")}
+                <p className="text-caption text-ink-2">
+                  {diff && diff.hidden_pct > 0
+                    ? `${diff.hidden_pct}% of the page only appears after JavaScript runs, so AI bots miss it.`
+                    : "AI bots see the same content as a browser."}
+                </p>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                <div className="text-body-sm">
+                  <div className="text-ink">What a browser shows (after JavaScript)</div>
+                  <div className="text-caption text-ink-2">Not checked yet. Aim for 300+ words in the raw HTML.</div>
+                </div>
                 <button
                   type="button"
                   disabled={isScanning || isExample}
@@ -115,61 +150,27 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
                       : "Compare (Growth plan)"}
                 </button>
               </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill tone={h1Ok ? "success" : "error"}>
-                {h1Ok ? "H1 readable in HTML" : "H1 missing in raw HTML"}
-              </StatusPill>
-              <StatusPill tone={audit.render_check.ssr_extractable ? "success" : "error"}>
-                {audit.render_check.ssr_extractable ? "Server-rendered HTML" : "Content needs JavaScript"}
-              </StatusPill>
-            </div>
-            {!pricingOk && (
-              <p className="text-body-sm text-warning-ink">
-                No pricing text found in the fetched page&apos;s raw HTML.
-              </p>
             )}
           </div>
-        );
-      }
 
-      const rawWords = diff.raw_word_count;
-      const renderedWords = diff.rendered_word_count;
-      const maxWords = Math.max(1, renderedWords, rawWords);
-      const faqOk = audit.schema_check.found_types.some((t) => /faq/i.test(t)) || audit.answer_first.question_headings.length > 0;
-
-      return (
-        <div className="space-y-4">
-          <div className="space-y-2.5 rounded-btn bg-subtle p-4">
-            <div className="flex items-center justify-between text-body-sm">
-              <span className="font-medium text-ink">Raw HTML words</span>
-              <span className="font-mono tabular-nums text-ink">{rawWords.toLocaleString()} words</span>
-            </div>
-            <Meter value={rawWords} max={maxWords} showLost={false} tone="accent" />
-
-            <div className="flex items-center justify-between pt-1 text-body-sm">
-              <span className="font-medium text-ink">Rendered page DOM</span>
-              <span className="font-mono tabular-nums text-ink-2">{renderedWords.toLocaleString()} words</span>
-            </div>
-            <Meter value={renderedWords} max={maxWords} showLost={false} tone="competitor" />
-
-            <p className="pt-1 text-caption text-ink-2">
-              {rawWords.toLocaleString()} vs {renderedWords.toLocaleString()} words ({diff.hidden_pct}% hidden behind JavaScript)
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <StatusPill tone={h1Ok ? "success" : "error"}>
-              {h1Ok ? "H1 readable in HTML" : "H1 missing in HTML"}
-            </StatusPill>
-            <StatusPill tone={pricingOk ? "success" : "warning"}>
-              {pricingOk ? "Pricing visible in HTML" : "Pricing hidden behind JavaScript"}
-            </StatusPill>
-            <StatusPill tone={faqOk ? "success" : "neutral"}>
-              {faqOk ? "FAQ signals present" : "No FAQ headings in HTML"}
-            </StatusPill>
-          </div>
+          <ul className="divide-y divide-line" aria-label="Rendering checks">
+            {checks.map((c) => (
+              <li
+                key={c.label}
+                className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+              >
+                <span className="inline-flex items-center gap-2 text-body-sm text-ink">
+                  {c.pass ? (
+                    <Check className="h-4 w-4 shrink-0 text-success-ink" aria-label="Pass" />
+                  ) : (
+                    <X className="h-4 w-4 shrink-0 text-error-ink" aria-label="Missing" />
+                  )}
+                  {c.label}
+                </span>
+                <span className="pl-6 text-body-sm text-ink-2 sm:pl-0">{c.value}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       );
     }
@@ -315,31 +316,9 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
     }
 
     // content
-    const af = audit.answer_first;
-    const qPct = Math.round(af.question_heading_ratio * 100);
     return (
-      <div className="space-y-3 rounded-btn bg-subtle p-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-body-sm">
-            <span className="text-ink">Question headings</span>
-            <span className="font-mono tabular-nums text-ink">{qPct}%</span>
-          </div>
-          <Meter value={qPct} max={100} />
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-body-sm">
-            <span className="text-ink">Comparison tables</span>
-            <span className="font-mono tabular-nums text-ink">{af.table_count}</span>
-          </div>
-          <Meter value={Math.min(af.table_count, 3)} max={3} />
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-body-sm">
-            <span className="text-ink">Structured lists</span>
-            <span className="font-mono tabular-nums text-ink">{af.list_count}</span>
-          </div>
-          <Meter value={Math.min(af.list_count, 5)} max={5} />
-        </div>
+      <div className="rounded-btn bg-subtle p-4">
+        <ContentChecklist metrics={audit.answer_first} />
       </div>
     );
   };

@@ -286,7 +286,7 @@ export function ScanWizard({
                     : "border-line bg-canvas text-ink-2 hover:text-ink"
               }`}
             >
-              <span className="flex items-center justify-between font-mono text-[10px] text-muted">
+              <span className="flex items-center justify-between text-[10px] text-muted">
                 <span>0{s.step}</span>
                 {done && <Check className="h-3 w-3 text-success" aria-hidden />}
               </span>
@@ -534,16 +534,16 @@ export function ScanWizard({
                         {opt.label}
                       </span>
                       {info.state === "locked" ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-muted">
                           <Lock className="h-3 w-3" aria-hidden />
                           {info.requiredPlan}
                         </span>
                       ) : info.state === "connected" || info.state === "session" ? (
-                        <span className="font-mono text-[10px] text-success">{info.label}</span>
+                        <span className="text-[10px] text-success">{info.label}</span>
                       ) : info.state === "simulated" ? (
-                        <span className="font-mono text-[10px] text-warning">{info.label}</span>
+                        <span className="text-[10px] text-warning">{info.label}</span>
                       ) : (
-                        <span className="font-mono text-[10px] text-muted">{info.label}</span>
+                        <span className="text-[10px] text-muted">{info.label}</span>
                       )}
                     </div>
                     <span className="text-[11px] text-ink-2">
@@ -621,7 +621,7 @@ export function ScanWizard({
           ) : (
             <div className="flex items-center gap-2 rounded-[8px] border border-dashed border-line bg-canvas px-3 py-2 text-[12px] text-ink-2">
               <Lock className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
-              <span>Bring Your Own Key (BYOK) is available on Growth and Agency plans.</span>
+              <span>Using your own API keys is available on Growth and Agency plans.</span>
             </div>
           )}
         </div>

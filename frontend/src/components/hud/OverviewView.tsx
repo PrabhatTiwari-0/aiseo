@@ -4,23 +4,23 @@ import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Circle, X } from "lucide-
 import { useEffect, useMemo, useState } from "react";
 
 import { PromptBrandGrid } from "@/components/hud/PromptBrandGrid";
+import { AnswerDrawer } from "@/components/hud/AnswerDrawer";
 import { ScoreBreakdown } from "@/components/hud/ScoreBreakdown";
 import { ShareOfVoice } from "@/components/hud/ShareOfVoice";
 import {
-  DataTable,
-  type DataTableColumn,
   EngineLogo,
   engineDisplayName,
   KpiTile,
-  Meter,
   PageHeader,
+  SimulatedBanner,
   StatusPill,
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
 import { EXAMPLE_SCAN_ID, fetchActionPlan, fetchBrandTrends, fetchOutreach, fetchSchedules } from "@/lib/api";
+import { cleanAnswerText, competitorNamesFor, excerptWords, highlightReply } from "@/lib/answerText";
 import { actionGain, visibilityState } from "@/lib/layers";
 import { useAiseoStore } from "@/store/useAiseoStore";
-import type { ActionItem, BrandTrendPoint } from "@/types/aiseo";
+import type { ActionItem, BrandTrendPoint, PromptProbeResult } from "@/types/aiseo";
 
 function OverallProgressRing({ score }: { score: number }) {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
@@ -67,6 +67,7 @@ export function OverviewView() {
   const [readAnswers, setReadAnswers] = useState(false);
   const [hasOutreach, setHasOutreach] = useState(false);
   const [hasSchedule, setHasSchedule] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState<PromptProbeResult | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -105,7 +106,7 @@ export function OverviewView() {
         }
       });
 
-    fetchBrandTrends(report.brand_name)
+    fetchBrandTrends(report.brand_name, report.id)
       .then((pts) => {
         if (!cancelled) setTrends(pts);
       })
@@ -147,7 +148,6 @@ export function OverviewView() {
   const overallDelta = prevPoint
     ? shownOverall - (visMeasured ? prevPoint.overall_score : prevPoint.readiness_score)
     : null;
-  const readinessDelta = prevPoint ? readiness - prevPoint.readiness_score : null;
 
   const prompts = report.visibility.prompt_results;
   const mentionedCount = prompts.filter((p) => p.brand_mentioned).length;
@@ -155,71 +155,11 @@ export function OverviewView() {
     (a, b) => b.share_pct - a.share_pct || b.mentions - a.mentions,
   );
   const sovPosition = shares.findIndex((s) => s.is_target_brand) + 1;
+  const openKeysModal = () => setScanModalOpen(true, true);
   const mentionSpark = trends
     .filter((t) => t.visibility_score !== null && t.mode !== "demo")
     .map((t) => t.mention_rate_pct);
 
-  const top3Wins = openActions.slice(0, 3);
-  // Shared scale for the gain bars (same as the Action plan), so +25 draws longer than +17.
-  const maxWinGain = Math.max(1, ...openActions.map((a) => actionGain(a, visMeasured)));
-  const openKeysModal = () => setScanModalOpen(true, true);
-
-  const winColumns: Array<DataTableColumn<ActionItem>> = [
-    {
-      key: "title",
-      header: "Fix",
-      render: (item) => (
-        <span className="text-body font-medium text-ink">{item.title}</span>
-      ),
-    },
-    {
-      key: "effort",
-      header: "Effort",
-      width: "96px",
-      render: (item) => (
-        <span className="inline-flex min-h-[22px] items-center rounded-control bg-neutral-subtle px-2 py-0.5 text-caption text-ink-2">
-          {item.effort}
-        </span>
-      ),
-    },
-    {
-      key: "gain",
-      header: "Gain",
-      width: "120px",
-      render: (item) => {
-        const g = actionGain(item, visMeasured);
-        return (
-          <div className="flex items-center gap-2">
-            <div className="w-12">
-              <Meter value={g} max={maxWinGain} showLost={false} tone="accent" />
-            </div>
-            <span className="font-mono text-body-sm font-medium tabular-nums text-success-ink">
-              +{g}
-            </span>
-          </div>
-        );
-      },
-    },
-    {
-      key: "action",
-      header: "",
-      width: "76px",
-      align: "right",
-      render: (item) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openFixItem(item.category);
-          }}
-          className="inline-flex min-h-[32px] items-center gap-1 rounded-control px-2 text-body-sm font-medium text-accent-ink hover:bg-neutral-subtle"
-        >
-          <span>Fix</span>
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-        </button>
-      ),
-    },
-  ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
@@ -228,39 +168,26 @@ export function OverviewView() {
         tooltip="Combined summary of site readiness and AI engine visibility."
       />
 
-      {/* Single slim banner when visibility is simulated or not configured */}
+      {/* The one page-level notice when visibility is simulated or not configured */}
       {!visMeasured && (
-        <div className="flex min-h-[48px] flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2">
-          <div className="flex items-center gap-2.5 text-body-sm text-ink-2">
-            <span className="flex items-center gap-1.5" aria-hidden>
-              <EngineLogo engine="gemini" size={16} />
-              <EngineLogo engine="perplexity" size={16} />
-              <EngineLogo engine="openai" size={16} />
-            </span>
-            <span>
-              {visState === "simulated"
-                ? "Visibility is simulated — connect an engine to measure real answers."
-                : "Connect an AI engine to measure real answers alongside site readiness."}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={openKeysModal}
-            className="inline-flex min-h-[32px] items-center rounded-btn border border-line bg-canvas px-3 text-body-sm font-medium text-ink transition-colors hover:bg-neutral-subtle"
-          >
-            Connect engine
-          </button>
-        </div>
+        <SimulatedBanner
+          text={
+            visState === "simulated"
+              ? "AI answers on this page are simulated. Connect an engine to see real ones."
+              : "Connect an AI engine to measure real answers alongside site readiness."
+          }
+          onConnect={openKeysModal}
+        />
       )}
 
-      {/* Row 1: Number strip (4 tiles when measured, 2 tiles when simulated/unconfigured) */}
+      {/* Row 1: one headline score card, then mention metrics (3 tiles measured, 2 simulated) */}
       <section
         className={`grid gap-4 sm:gap-6 ${
-          visMeasured ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2"
+          visMeasured ? "grid-cols-2 lg:grid-cols-3" : "grid-cols-2"
         }`}
         aria-label="Key metrics"
       >
-        {/* Tile 1: Overall score when measured, or single Site readiness tile when simulated */}
+        {/* Tile 1: the only headline number. Overall (with its two parts) when measured, else Site readiness. */}
         <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-caption text-muted">
@@ -277,13 +204,16 @@ export function OverviewView() {
                 <span className="font-mono text-hero tabular-nums text-ink">
                   {shownOverall}
                 </span>
-                {!visMeasured && (
-                  <span className="whitespace-nowrap font-sans text-body-sm text-muted">/ 100</span>
-                )}
+                <span className="whitespace-nowrap font-sans text-body-sm text-muted">/ 100</span>
               </div>
-              {!visMeasured && (
-                <div className="mt-1 text-caption text-muted">
-                  Overall uses readiness only
+              {visMeasured && report.visibility.visibility_score !== null && (
+                <div className="mt-1 text-caption text-ink-2">
+                  Readiness <span className="tabular-nums text-ink">{readiness}</span>
+                  {" · "}
+                  Visibility{" "}
+                  <span className="tabular-nums text-ink">
+                    {report.visibility.visibility_score}
+                  </span>
                 </div>
               )}
               {overallDelta !== null && (
@@ -308,28 +238,6 @@ export function OverviewView() {
 
         {visMeasured ? (
           <>
-            <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5">
-              <div className="text-caption text-muted">Site readiness</div>
-              <div className="mt-2 space-y-2.5">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-kpi tabular-nums text-ink">{readiness}</span>
-                  <span className="whitespace-nowrap font-mono text-body-sm text-muted">/ 100</span>
-                </div>
-                <Meter value={readiness} max={100} />
-              </div>
-              {readinessDelta !== null && (
-                <div className="mt-2 text-caption">
-                  {readinessDelta > 0 ? (
-                    <span className="font-mono tabular-nums text-success-ink">+{readinessDelta}</span>
-                  ) : readinessDelta < 0 ? (
-                    <span className="font-mono tabular-nums text-error-ink">{readinessDelta}</span>
-                  ) : (
-                    <span className="text-muted">No change</span>
-                  )}
-                </div>
-              )}
-            </div>
-
             <KpiTile
               label="Mentioned in"
               value={`${mentionedCount} of ${prompts.length}`}
@@ -346,7 +254,6 @@ export function OverviewView() {
           <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption text-muted">Mentioned in</span>
-              {visState === "simulated" && <StatusPill tone="simulated">Simulated</StatusPill>}
             </div>
             <div className="mt-2 font-sans text-kpi font-semibold tabular-nums text-ink">
               {visState === "simulated" ? `${mentionedCount} of ${prompts.length}` : "0 answers"}
@@ -458,11 +365,13 @@ export function OverviewView() {
               .filter((p) => !p.brand_mentioned)
               .sort((a, b) => b.mentioned_brands.length - a.mentioned_brands.length)[0];
             const featured = excludedMostCompetitive ?? prompts[0];
-            const excerpt = (featured.raw_answer || "")
-              .replace(/^\s*\[(?:GEMINI|PERPLEXITY|OPENAI)?\s*DEMO\]\s*/i, "")
-              .replace(/\*\*|__/g, "")
-              .trim()
-              .slice(0, 180);
+            const cleaned = cleanAnswerText(featured.raw_answer || "");
+            const excerpt = excerptWords(cleaned.replace(/\s+/g, " "), 70);
+            const quoteCompetitors = competitorNamesFor(report.brand_name, [
+              featured.mentioned_brands,
+              featured.competitors_mentioned,
+              report.competitors,
+            ]);
             const otherCompetitors = featured.mentioned_brands.filter(
               (b) => b.trim().toLowerCase() !== report.brand_name.trim().toLowerCase(),
             );
@@ -472,7 +381,6 @@ export function OverviewView() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-title-sm text-ink">What AI says about you</h2>
                     <div className="flex items-center gap-2">
-                      {featured.mode === "demo" && <StatusPill tone="simulated">Simulated</StatusPill>}
                       <span className="inline-flex items-center gap-1.5 text-caption text-ink-2">
                         <EngineLogo engine={featured.engine} size={14} />
                         <span>{engineDisplayName(featured.engine)}</span>
@@ -482,11 +390,18 @@ export function OverviewView() {
                   <div className="text-body-sm font-medium text-ink">
                     &ldquo;{featured.prompt}&rdquo;
                   </div>
-                  {excerpt && (
-                    <p className="text-body-sm leading-relaxed text-ink-2">
-                      {excerpt}
-                      {featured.raw_answer && featured.raw_answer.length > 180 ? "…" : ""}
-                    </p>
+                  {excerpt.text && (
+                    <blockquote className="border-l-2 border-line pl-3 text-body-sm leading-relaxed text-ink-2">
+                      {highlightReply(excerpt.text, report.brand_name, quoteCompetitors)}
+                      {excerpt.truncated && "…"}{" "}
+                      <button
+                        type="button"
+                        onClick={() => setQuoteOpen(featured)}
+                        className="font-medium text-accent-ink hover:underline"
+                      >
+                        Read full answer
+                      </button>
+                    </blockquote>
                   )}
                 </div>
 
@@ -558,93 +473,33 @@ export function OverviewView() {
         </div>
       )}
 
-      {/* Row 2: Biggest wins + Share of voice (or single collapsed preview row when simulated) */}
-      {visMeasured ? (
-        <>
-          <div className="grid items-start gap-6 lg:grid-cols-12">
-            <section className="space-y-3 lg:col-span-8">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-title-sm text-ink">Biggest wins</h2>
-                {openActions.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveWorkspace("fixes")}
-                    className="inline-flex min-h-[32px] items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
-                  >
-                    <span>View all {openActions.length} in Action plan</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                )}
-              </div>
+      {/* Readiness by area merged with the fix for each area (one table, worst first) */}
+      <ScoreBreakdown
+        report={report}
+        actions={openActions}
+        loading={actionsLoading}
+        error={actionsError}
+        visMeasured={visMeasured}
+      />
 
-              <DataTable<ActionItem>
-                rows={top3Wins}
-                columns={winColumns}
-                rowKey={(item) => item.category}
-                loading={actionsLoading}
-                onSelectRow={(item) => openFixItem(item.category)}
-                enableKeyboardNav={false}
-                emptyState={
-                  actionsError ? (
-                    <div className="rounded-card border border-error/30 bg-error-subtle p-5 text-body-sm text-error-ink">
-                      Couldn&apos;t load the action plan: {actionsError}
-                    </div>
-                  ) : (
-                    <div className="rounded-card border border-line bg-surface p-5 text-body-sm text-ink-2">
-                      All technical readiness checks are passing.
-                    </div>
-                  )
-                }
-              />
-            </section>
-
-            <div className="lg:col-span-4">
-              <ShareOfVoice report={report} />
-            </div>
+      {visMeasured && (
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-8">
+            <PromptBrandGrid report={report} />
           </div>
-
-          <PromptBrandGrid report={report} />
-        </>
-      ) : (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-title-sm text-ink">Biggest wins</h2>
-            {openActions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setActiveWorkspace("fixes")}
-                className="inline-flex min-h-[32px] items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
-              >
-                <span>View all {openActions.length} in Action plan</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            )}
+          <div className="lg:col-span-4">
+            <ShareOfVoice report={report} />
           </div>
-
-          <DataTable<ActionItem>
-            rows={top3Wins}
-            columns={winColumns}
-            rowKey={(item) => item.category}
-            loading={actionsLoading}
-            onSelectRow={(item) => openFixItem(item.category)}
-            enableKeyboardNav={false}
-            emptyState={
-              actionsError ? (
-                <div className="rounded-card border border-error/30 bg-error-subtle p-5 text-body-sm text-error-ink">
-                  Couldn&apos;t load the action plan: {actionsError}
-                </div>
-              ) : (
-                <div className="rounded-card border border-line bg-surface p-5 text-body-sm text-ink-2">
-                  All technical readiness checks are passing.
-                </div>
-              )
-            }
-          />
-        </section>
+        </div>
       )}
 
-      {/* Site readiness by area */}
-      <ScoreBreakdown report={report} />
+      <AnswerDrawer
+        probe={quoteOpen}
+        brandName={report.brand_name}
+        brandUrl={report.url}
+        extraCompetitors={report.competitors}
+        onClose={() => setQuoteOpen(null)}
+      />
     </div>
   );
 }

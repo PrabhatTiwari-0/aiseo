@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from app.models import (
     AnswerFirstMetrics,
+    BrandTrendPoint,
     AnswerFirstRewrite,
     AuditFinding,
     CitedSource,
@@ -19,6 +20,7 @@ from app.models import (
     GraphNode,
     GraphPayload,
     LlmsTxtCheck,
+    OutreachTarget,
     PromptProbeResult,
     RenderCheck,
     ScanReport,
@@ -307,6 +309,7 @@ def build_kova_sandbox_report() -> ScanReport:
     prompts = [
         PromptProbeResult(
             prompt="Best CRM under $50/month for a 10-person remote team?",
+            web_search_queries=["best crm under $50 per user", "crm for small remote teams 2026", "affordable crm comparison"],
             engine="gemini",
             mode="demo",
             raw_answer=(
@@ -327,6 +330,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="Lightweight CRM for startups with 15-minute setup",
+            web_search_queries=["easy setup crm for startups", "lightweight crm reddit"],
             engine="perplexity",
             mode="demo",
             raw_answer=(
@@ -346,6 +350,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="How much does Kova CRM cost for 10 users?",
+            web_search_queries=["kova crm pricing", "kova crm price per user"],
             engine="openai",
             mode="demo",
             raw_answer=(
@@ -365,6 +370,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="Kova CRM vs Pipedrive for B2B sales teams",
+            web_search_queries=["kova crm vs pipedrive", "pipedrive alternatives b2b"],
             engine="gemini",
             mode="demo",
             raw_answer=(
@@ -480,3 +486,77 @@ def build_kova_sandbox_report() -> ScanReport:
         visibility=visibility,
         fixes=fixes,
     )
+
+
+# Read-only pipeline stages shown on the example report, keyed by cited URL.
+_KOVA_OUTREACH_STAGES: dict[str, tuple[str, str]] = {
+    "https://www.g2.com/categories/crm": ("featured", "Example: listing updated with the new pricing tier."),
+    "https://www.reddit.com/r/SaaS/": ("featured", "Example: founder answered the thread with a demo link."),
+    "https://www.forbes.com/advisor/business/software/best-crm/": ("pitched", "Example: pitched the editor for the 2027 update."),
+    "https://www.capterra.com/customer-relationship-management-software/": ("pitched", "Example: review request sent to 20 customers."),
+}
+
+
+def build_kova_sandbox_outreach() -> list[OutreachTarget]:
+    """Return read-only outreach rows for the example report, built from its cited sources."""
+    report = build_kova_sandbox_report()
+    own_host = "kovacrm.com"
+    counts: dict[str, int] = defaultdict(int)
+    first_seen: dict[str, CitedSource] = {}
+    for probe in report.visibility.prompt_results:
+        for src in probe.cited_sources:
+            if src.domain.removeprefix("www.") == own_host:
+                continue
+            counts[src.url] += 1
+            first_seen.setdefault(src.url, src)
+    stage_order = {"featured": 0, "pitched": 1, "discovered": 2}
+
+    def rank(url: str) -> tuple[int, int, str]:
+        stage = _KOVA_OUTREACH_STAGES.get(url, ("discovered", ""))[0]
+        return (stage_order[stage], -counts[url], url)
+
+    rows: list[OutreachTarget] = []
+    for i, url in enumerate(sorted(counts, key=rank)[:6]):
+        count = counts[url]
+        src = first_seen[url]
+        status, notes = _KOVA_OUTREACH_STAGES.get(url, ("discovered", ""))
+        rows.append(
+            OutreachTarget(
+                id=f"kova-example-{i + 1}",
+                brand_name=report.brand_name,
+                domain=src.domain,
+                url=url,
+                title=src.title,
+                status=status,  # type: ignore[arg-type]
+                notes=notes,
+                citation_count=count,
+                last_scan_id=report.id,
+                updated_at=report.created_at,
+                source="answers",
+            )
+        )
+    return rows
+
+
+def build_kova_sandbox_trends() -> list[BrandTrendPoint]:
+    """Return a labelled three-scan history for the example report, ending at today's readiness."""
+    report = build_kova_sandbox_report()
+    current = report.technical_audit.readiness_score
+    history = [
+        ("kova-example-scan-1", "2026-11-13T12:00:00+00:00", max(0, current - 17)),
+        ("kova-example-scan-2", "2026-11-20T12:00:00+00:00", max(0, current - 8)),
+        (report.id, report.created_at, current),
+    ]
+    return [
+        BrandTrendPoint(
+            scan_id=scan_id,
+            created_at=created_at,
+            url=report.url,
+            overall_score=score,
+            readiness_score=score,
+            visibility_score=None,
+            mention_rate_pct=0.0,
+            mode="demo",
+        )
+        for scan_id, created_at, score in history
+    ]

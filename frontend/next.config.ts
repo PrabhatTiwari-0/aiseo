@@ -10,12 +10,18 @@ const nextConfig: NextConfig = {
   transpilePackages: ["three"],
   async rewrites() {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000";
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${apiBase}/api/:path*`,
-      },
-    ];
+    // "fallback" runs after Next's own routes, including dynamic ones such as
+    // /api/scorecard/[id] (the share image). A plain rewrite list would send that to FastAPI.
+    return {
+      beforeFiles: [],
+      afterFiles: [],
+      fallback: [
+        {
+          source: "/api/:path*",
+          destination: `${apiBase}/api/:path*`,
+        },
+      ],
+    };
   },
 };
 

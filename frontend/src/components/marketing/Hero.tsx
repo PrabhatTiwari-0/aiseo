@@ -207,7 +207,7 @@ export function Hero() {
                     <span
                       key={issue.label}
                       title={issue.label}
-                      className={`rounded-[6px] border px-2 py-0.5 font-mono text-[11px] ${
+                      className={`rounded-[6px] border px-2 py-0.5 text-[11px] ${
                         issue.severity === "bad"
                           ? "border-error/30 bg-error/10 text-error"
                           : "border-warning/30 bg-warning/10 text-warning"
@@ -224,7 +224,7 @@ export function Hero() {
                       ? `/workspace?url=${encodeURIComponent(result.url || result.final_url)}`
                       : `/signup?url=${encodeURIComponent(result.url || result.final_url)}`
                   }
-                  className="inline-flex items-center gap-1 font-mono text-[12px] font-medium text-accent hover:underline"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
                 >
                   <span>{signedIn ? "Open fixes in workspace" : "Get the full fix list — free"}</span>
                   <ArrowRight className="h-3.5 w-3.5" />

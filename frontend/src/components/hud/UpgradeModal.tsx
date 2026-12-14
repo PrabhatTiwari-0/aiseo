@@ -98,9 +98,9 @@ export function UpgradeModal() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-semibold text-ink">{item.name}</span>
-                  <span className="font-mono text-[13px] text-accent">{item.price}</span>
+                  <span className="text-[13px] text-accent">{item.price}</span>
                   {isRecommended && (
-                    <Badge tone="accent" mono>
+                    <Badge tone="accent">
                       <Sparkles className="mr-1 h-3 w-3" />
                       Required
                     </Badge>

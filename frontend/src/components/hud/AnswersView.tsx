@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AnswerDrawer } from "@/components/hud/AnswerDrawer";
-import { Citation2DFallback } from "@/components/hud/Citation2DFallback";
+import { CompetitorTable } from "@/components/hud/CompetitorTable";
 import { PromptSimulatorBar } from "@/components/hud/PromptSimulatorBar";
 import {
   DataTable,
@@ -16,17 +16,16 @@ import {
   type KpiTileProps,
   PageHeader,
   Segmented,
+  SimulatedBanner,
   StatusPill,
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
-import { DynamicAnswerOrbit } from "@/components/three/DynamicScenes";
-import { WebGLGuard } from "@/components/three/WebGLGuard";
 import { visibilityState } from "@/lib/layers";
 import { useAiseoStore, type EngineFilter } from "@/store/useAiseoStore";
-import type { GraphPayload, PromptProbeResult, ScanReport } from "@/types/aiseo";
+import type { PromptProbeResult, ScanReport } from "@/types/aiseo";
 
 type MentionFilter = "all" | "mentioned" | "absent";
-type ViewMode = "grid" | "table" | "orbit";
+type ViewMode = "grid" | "table";
 
 interface AnswerRow {
   id: string;
@@ -34,24 +33,15 @@ interface AnswerRow {
   probe: PromptProbeResult;
 }
 
-export function AnswersView({
-  report,
-  graph,
-}: {
-  report: ScanReport;
-  graph: GraphPayload;
-}) {
+export function AnswersView({ report }: { report: ScanReport }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const renderDimension = useAiseoStore((s) => s.renderDimension);
-  const setRenderDimension = useAiseoStore((s) => s.setRenderDimension);
   const engineFilter = useAiseoStore((s) => s.engineFilter);
   const setEngineFilter = useAiseoStore((s) => s.setEngineFilter);
-  const triggerCameraPreset = useAiseoStore((s) => s.triggerCameraPreset);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
 
   const [mentionFilter, setMentionFilter] = useState<MentionFilter>("all");
-  const [twoDMode, setTwoDMode] = useState<"grid" | "table">("grid");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
   const itemParam = searchParams.get("item");
@@ -269,25 +259,21 @@ export function AnswersView({
     return Array.from(byPrompt.entries()).map(([prompt, cells]) => ({ prompt, cells }));
   }, [rows]);
 
-  const viewMode: ViewMode = renderDimension === "3d" ? "orbit" : twoDMode;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="AI answers"
-        badge={
-          isSimulated ? (
-            <StatusPill
-              tone="simulated"
-              title="Simulated answers preview what AI engines look for when no live API key is connected. Add a Gemini, Perplexity, or OpenAI key in Scan settings for measured results."
-            >
-              Simulated
-            </StatusPill>
-          ) : undefined
-        }
         tooltip="Buyer questions probed across configured AI search engines."
         kpis={kpis}
       />
+
+      {isSimulated && (
+        <SimulatedBanner
+          text="Answers on this page are simulated. Connect an engine to see real ones."
+          onConnect={() => setScanModalOpen(true, true)}
+        />
+      )}
 
       {/* Toolbar (one row) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -338,23 +324,17 @@ export function AnswersView({
           )}
         </div>
 
-        <Segmented<ViewMode>
-          ariaLabel="Answers view mode"
-          value={viewMode}
-          onChange={(mode) => {
-            if (mode === "orbit") {
-              setRenderDimension("3d");
-            } else {
-              setTwoDMode(mode);
-              setRenderDimension("2d");
-            }
-          }}
-          options={[
-            { id: "grid", label: "Grid" },
-            { id: "table", label: "Table" },
-            { id: "orbit", label: "Orbit" },
-          ]}
-        />
+        <div className="hidden md:block">
+          <Segmented<ViewMode>
+            ariaLabel="Answers view mode"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { id: "grid", label: "Grid" },
+              { id: "table", label: "Table" },
+            ]}
+          />
+        </div>
       </div>
 
       {isUnconfigured ? (
@@ -365,31 +345,8 @@ export function AnswersView({
           onCta={() => setScanModalOpen(true, true)}
           showEngines
         />
-      ) : viewMode === "orbit" ? (
-        <div className="relative h-[560px] overflow-hidden rounded-card border border-line bg-surface">
-          <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
-            <DynamicAnswerOrbit report={report} />
-          </WebGLGuard>
-
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2 sm:inset-x-4 sm:bottom-4 sm:gap-3">
-            <div className="pointer-events-auto flex items-center gap-1 rounded-btn border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md">
-              {(["iso", "top", "reset"] as const).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => triggerCameraPreset(preset)}
-                  className="min-h-[32px] rounded-control px-2.5 py-1 text-caption capitalize text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <PromptSimulatorBar />
-          </div>
-        </div>
       ) : viewMode === "grid" ? (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+        <div className="hidden overflow-x-auto rounded-card border border-line bg-surface md:block">
           {gridQuestions.length === 0 ? (
             <div className="p-6 text-center text-body-sm text-ink-2">
               No buyer questions matched this filter.
@@ -472,13 +429,73 @@ export function AnswersView({
           )}
         </div>
       ) : (
-        <DataTable<AnswerRow>
-          rows={rows}
-          columns={columns}
-          rowKey={(r) => r.id}
-          selectedKey={selectedRowId}
-          onSelectRow={(r) => setSelectedWithUrl(r.id)}
-        />
+        <div className="hidden md:block">
+          <DataTable<AnswerRow>
+            rows={rows}
+            columns={columns}
+            rowKey={(r) => r.id}
+            selectedKey={selectedRowId}
+            onSelectRow={(r) => setSelectedWithUrl(r.id)}
+          />
+        </div>
+      )}
+
+      {/* Phones: one card per question, one chip per engine */}
+      {!isUnconfigured && (
+        <ul className="space-y-3 md:hidden" aria-label="Answers by question">
+          {gridQuestions.length === 0 ? (
+            <li className="rounded-card border border-line bg-surface p-5 text-center text-body-sm text-ink-2">
+              No buyer questions matched this filter.
+            </li>
+          ) : (
+            gridQuestions.map(({ prompt, cells }) => (
+              <li key={prompt} className="rounded-card border border-line bg-surface p-4">
+                <div className="text-body font-medium text-ink">{prompt}</div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {gridEngines.map((eng) => {
+                    const cell = cells[eng];
+                    if (!cell) return null;
+                    const p = cell.probe;
+                    return (
+                      <button
+                        key={eng}
+                        type="button"
+                        onClick={() => setSelectedWithUrl(cell.id)}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-control border px-2.5 text-body-sm font-medium ${
+                          p.error
+                            ? "border-warning/40 bg-warning-subtle/40 text-warning-ink"
+                            : p.brand_mentioned
+                              ? "border-success/40 bg-success-subtle/40 text-success-ink"
+                              : "border-line bg-canvas text-ink-2"
+                        }`}
+                      >
+                        <EngineLogo engine={eng} size={14} />
+                        <span>
+                          {p.error
+                            ? "Failed"
+                            : p.brand_mentioned
+                              ? p.brand_rank
+                                ? `Mentioned #${p.brand_rank}`
+                                : "Mentioned"
+                              : "Not mentioned"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+
+      {!isUnconfigured && <CompetitorTable brandName={report.brand_name} probes={allProbes} />}
+
+      {!isUnconfigured && (
+        <div className="space-y-2">
+          <h2 className="text-title-sm text-ink">Ask another buyer question</h2>
+          <PromptSimulatorBar />
+        </div>
       )}
 
       <AnswerDrawer

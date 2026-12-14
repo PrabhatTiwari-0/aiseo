@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, Wrench } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Drawer } from "@/components/hud/ui/Drawer";
 import { EngineLogo, engineDisplayName } from "@/components/hud/ui/EngineLogo";
@@ -9,60 +9,11 @@ import { SiteIcon } from "@/components/hud/ui/SiteIcon";
 import { StatusPill } from "@/components/hud/ui/StatusPill";
 import { pushToast } from "@/components/hud/ui/Toast";
 import { createOutreach } from "@/lib/api";
+import { SENTIMENT_LABEL, cleanAnswerText, highlightReply } from "@/lib/answerText";
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { PromptProbeResult } from "@/types/aiseo";
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function cleanAnswerText(raw: string): string {
-  return raw
-    .replace(/^\s*\[(?:GEMINI|PERPLEXITY|OPENAI)?\s*DEMO\]\s*/i, "")
-    .replace(/\*\*|__/g, "")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*]\s+/gm, "• ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function highlightReply(text: string, brandName: string, competitors: string[]): ReactNode[] {
-  const names = [brandName, ...competitors].filter((n) => n.trim().length > 1);
-  if (!names.length) return [text];
-
-  const pattern = new RegExp(
-    `(?<![\\w])(${names
-      .sort((a, b) => b.length - a.length)
-      .map(escapeRegExp)
-      .join("|")})(?![\\w])(?!\\s+(?:CRM|Starter|Plus|Pro|Free|Enterprise|Cloud|Suite|Analytics)\\b)`,
-    "gi",
-  );
-
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    const start = match.index ?? 0;
-    if (start > last) nodes.push(text.slice(last, start));
-    const isTarget = sameName(match[0], brandName);
-    nodes.push(
-      <mark
-        key={`${start}-${match[0]}`}
-        className={
-          isTarget
-            ? "rounded-[3px] bg-success-subtle px-0 font-medium text-success-ink shadow-[inset_0_0_0_1px_rgba(22,163,74,0.25)] [box-decoration-clone]"
-            : "rounded-[3px] bg-neutral-subtle px-0 font-medium text-ink shadow-[inset_0_0_0_1px_var(--border)] [box-decoration-clone]"
-        }
-      >
-        {match[0]}
-      </mark>,
-    );
-    last = start + match[0].length;
-  }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
-}
 
 export function AnswerDrawer({
   probe,
@@ -195,6 +146,11 @@ export function AnswerDrawer({
             ) : (
               <StatusPill tone="error">Not mentioned</StatusPill>
             )}
+            {probe.brand_mentioned && SENTIMENT_LABEL[probe.sentiment] && (
+              <StatusPill tone={SENTIMENT_LABEL[probe.sentiment].tone} icon={null}>
+                {SENTIMENT_LABEL[probe.sentiment].label}
+              </StatusPill>
+            )}
             {probe.mode === "demo" && <StatusPill tone="simulated">Simulated</StatusPill>}
           </>
         )
@@ -255,6 +211,25 @@ export function AnswerDrawer({
               )}
             </div>
           </div>
+
+          {probe.web_search_queries.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-caption text-muted">What the AI searched for</div>
+              <ul className="flex flex-wrap gap-1.5">
+                {probe.web_search_queries.map((q) => (
+                  <li
+                    key={q}
+                    className="rounded-control border border-line bg-surface px-2 py-1 text-body-sm text-ink"
+                  >
+                    {q}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-caption text-ink-2">
+                Pages that answer these searches are the ones AI can cite.
+              </p>
+            </div>
+          )}
 
           {probe.cited_sources.length > 0 && (
             <div className="space-y-2">

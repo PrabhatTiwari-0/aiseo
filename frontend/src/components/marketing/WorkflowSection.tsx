@@ -120,10 +120,10 @@ export function WorkflowSection() {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-baseline gap-3">
-                      <span className="font-mono text-[13px] font-semibold text-accent">{item.step}</span>
+                      <span className="text-[13px] font-semibold text-accent">{item.step}</span>
                       <h3 className="text-[20px] font-medium text-ink">{item.title}</h3>
                     </div>
-                    <span className="rounded-[6px] border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-2">
+                    <span className="rounded-[6px] border border-line bg-canvas px-2 py-0.5 text-[11px] text-ink-2">
                       {item.badge}
                     </span>
                   </div>

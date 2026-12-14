@@ -323,6 +323,12 @@ export interface UserProfile {
   plan_tier: PlanTier;
   scans_used_this_month: number;
   monthly_scan_quota: number;
+  probes_used_this_month?: number;
+  monthly_probe_quota?: number;
+  scheduled_brands?: number;
+  max_brands?: number;
+  /** First day of next UTC month (ISO date), when monthly counts reset. */
+  usage_resets_at?: string;
   created_at: string;
 }
 

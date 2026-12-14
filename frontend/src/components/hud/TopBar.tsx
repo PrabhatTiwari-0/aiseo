@@ -195,16 +195,6 @@ export function TopBar() {
           </div>
         )}
 
-        {!showingLiveScan && report && report.id !== EXAMPLE_SCAN_ID && report.visibility.mode === "demo" && (
-          <div className="hidden lg:flex">
-            <StatusPill
-              tone="simulated"
-              title="AI answers in this scan came from the demo engine because no API key was configured."
-            >
-              Simulated
-            </StatusPill>
-          </div>
-        )}
       </div>
 
       {/* Right: theme, Command+K, Export menu, primary New scan CTA */}

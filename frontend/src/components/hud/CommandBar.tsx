@@ -169,18 +169,11 @@ export function CommandBar() {
       icon: Send,
       run: () => setActiveWorkspace("outreach"),
     },
-    ...(activeWorkspace === "constellation" || activeWorkspace === "xray"
+    ...(activeWorkspace === "xray"
       ? [
           {
             id: "toggle-dim",
-            label:
-              activeWorkspace === "constellation"
-                ? renderDimension === "3d"
-                  ? "Show answers table"
-                  : "Show 3D orbit"
-                : renderDimension === "3d"
-                  ? "Show audit list"
-                  : "Show 3D stack",
+            label: renderDimension === "3d" ? "Show audit list" : "Show 3D stack",
             shortcut: "",
             icon: Box,
             run: () => setRenderDimension(renderDimension === "3d" ? "2d" : "3d"),

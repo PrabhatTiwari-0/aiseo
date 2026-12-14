@@ -15,7 +15,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Meter,
   PageHeader,
-  ScoreRing,
   SkeletonTableRows,
   StatusPill,
   pushToast,
@@ -444,7 +443,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Action plan"
-        tooltip="Fixes ordered by point impact. Tick Planned to preview gains, then Verify after shipping."
+        tooltip="Fixes ordered by point impact. Ticked fixes count toward the projected score; Verify re-checks a fix on your live site."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -511,53 +510,53 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
         <SkeletonTableRows rows={5} />
       ) : (
         <>
-          {/* Projected score meter header */}
-          <section className="flex flex-wrap items-center justify-between gap-6 rounded-card border border-line bg-surface p-5">
-            <div className="flex items-center gap-4">
-              <ScoreRing
-                score={currentScore}
-                projectedScore={projectedScore}
-                size={84}
-                strokeWidth={8}
-                subLabel="now"
-                label={`Readiness ${currentScore} now, projected ${projectedScore} of 100`}
-              />
-              <div>
-                <div className="text-caption text-muted">Projected site readiness</div>
-                <div className="mt-1 font-mono text-title-sm tabular-nums text-ink">
-                  {currentScore} → {projectedScore}{" "}
-                  <span className="font-sans text-body-sm font-normal text-ink-2">
-                    if you ship {plannedItems.length}
-                  </span>
-                </div>
+          {/* Projected score header: the readiness number appears once, as "now → projected". */}
+          <section className="flex flex-wrap items-end justify-between gap-6 rounded-card border border-line bg-surface p-5">
+            <div className="min-w-[240px] flex-1">
+              <div className="text-caption text-muted">Site readiness</div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                <span className="font-mono text-kpi tabular-nums text-ink">
+                  {plannedItems.length > 0 ? `${currentScore} → ${projectedScore}` : currentScore}
+                </span>
+                <span className="text-body-sm text-ink-2">
+                  {plannedItems.length > 0
+                    ? `if you ship ${plannedItems.length} fix${plannedItems.length === 1 ? "" : "es"}`
+                    : "Tick fixes “In plan” to see your projected score"}
+                </span>
+              </div>
+              <div
+                className="relative mt-3 h-2 max-w-md overflow-hidden rounded-full bg-subtle"
+                role="img"
+                aria-label={`Readiness ${currentScore} now, projected ${projectedScore} of 100`}
+              >
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-success/35"
+                  style={{ width: `${projectedScore}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-accent-solid"
+                  style={{ width: `${currentScore}%` }}
+                />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6">
-              <div>
-                <div className="text-caption text-muted">Fixes verified</div>
-                <div className="mt-0.5 font-sans text-kpi font-semibold tabular-nums text-ink">
-                  {verifiedCount} of {items.length}
-                </div>
-              </div>
-              <div>
-                <div className="text-caption text-muted">Readiness gain</div>
-                <div className="mt-0.5 font-mono text-kpi tabular-nums text-success-ink">
-                  +{plannedReadinessGain}
-                </div>
+            <div>
+              <div className="text-caption text-muted">Fixes verified</div>
+              <div className="mt-0.5 font-sans text-kpi font-semibold tabular-nums text-ink">
+                {verifiedCount} of {items.length}
               </div>
             </div>
           </section>
 
           {/* Linear-style collapsible fix rows (single grid template on desktop, two-line list on mobile) */}
           <section className="overflow-hidden rounded-card border border-line bg-surface">
-            <div className="hidden md:grid md:grid-cols-[40px_minmax(0,1fr)_104px_124px_116px_170px] md:items-center md:gap-3 border-b border-line px-4 py-2.5 text-caption text-muted">
-              <span title="Include in projection">Plan</span>
+            <div className="hidden md:grid md:grid-cols-[56px_minmax(0,1fr)_104px_116px_190px_84px] md:items-center md:gap-3 border-b border-line px-4 py-2.5 text-caption text-muted">
+              <span title="Ticked fixes count toward the projected score above">In plan</span>
               <span>Fix</span>
               <span>Effort</span>
               <span>Gain</span>
               <span>Status</span>
-              <span className="text-right">Actions</span>
+              <span className="sr-only">Actions</span>
             </div>
 
             <div className="divide-y divide-line">
@@ -584,7 +583,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
                           : ""
                     }`}
                   >
-                    <div className="group flex flex-col gap-2 px-3 py-2.5 md:grid md:min-h-[52px] md:grid-cols-[40px_minmax(0,1fr)_104px_124px_116px_170px] md:items-center md:gap-3 md:px-4 md:py-2">
+                    <div className="group flex flex-col gap-2 px-3 py-2.5 md:grid md:min-h-[52px] md:grid-cols-[56px_minmax(0,1fr)_104px_116px_190px_84px] md:items-center md:gap-3 md:px-4 md:py-2">
                       {/* Line 1 on phone / Col 1-2 on desktop: Checkbox + Title */}
                       <div className="flex min-w-0 items-center gap-2 md:contents">
                         <label className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center">
@@ -627,8 +626,32 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
                             </div>
                           </div>
 
-                          <div>
-                            <StatusBadge item={item} />
+                          <div className="flex items-center gap-2">
+                            {item.status === "verified" ? (
+                              <StatusPill tone="success">Verified</StatusPill>
+                            ) : !plan.can_verify ? (
+                              <StatusBadge item={item} />
+                            ) : (
+                              <>
+                                {failReason ? (
+                                  <StatusPill tone="error">Not yet</StatusPill>
+                                ) : item.status !== "todo" ? (
+                                  <StatusBadge item={item} />
+                                ) : null}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void verify([item.category])}
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-line bg-canvas px-2.5 text-caption font-medium text-ink hover:bg-neutral-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                                  ) : (
+                                    <span>{failReason || item.status === "improved" ? "Verify again" : "Verify"}</span>
+                                  )}
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -643,18 +666,6 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
                               <span>Copy</span>
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={!plan.can_verify || isBusy}
-                            onClick={() => void verify([item.category])}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-line bg-canvas px-2.5 text-caption text-ink transition-opacity hover:bg-neutral-subtle disabled:cursor-not-allowed disabled:opacity-45 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                            ) : (
-                              <span>Verify</span>
-                            )}
-                          </button>
                           <button
                             type="button"
                             onClick={() => toggleExpanded(item.category)}

@@ -291,7 +291,7 @@ export function GeoStory() {
             >
               {/* Inactive steps step down a colour tier instead of fading, so they stay readable (≥4.5:1). */}
               <div
-                className={`font-mono text-[12px] uppercase tracking-wider transition-colors duration-300 ${
+                className={`text-[12px] uppercase tracking-wider transition-colors duration-300 ${
                   isActive ? "text-accent" : "text-accent lg:text-muted"
                 }`}
               >

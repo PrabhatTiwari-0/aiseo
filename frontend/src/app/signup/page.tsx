@@ -88,7 +88,7 @@ function SignupContent() {
   const aside = urlParam ? (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[12px] text-[#A1A8A1]">Your X-ray for {urlParam}</span>
+        <span className="text-[12px] text-[#A1A8A1]">Your X-ray for {urlParam}</span>
         {xray && (
           <span className="font-mono text-[13px] font-semibold tabular-nums text-[#34D399]">
             Readiness {xray.readiness_score}/100
