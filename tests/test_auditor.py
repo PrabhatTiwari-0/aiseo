@@ -561,3 +561,20 @@ def test_js_diff_passes_loopback_proxy_flag_and_blocks_loopback_redirect() -> No
         secret_srv.shutdown()
         landing_srv.server_close()
         secret_srv.server_close()
+
+
+def test_content_finding_lists_missing_checks_in_plain_words() -> None:
+    from app.models import AnswerFirstMetrics
+    from app.services.auditor import _missing_content_signals
+
+    weak = AnswerFirstMetrics(
+        word_count=400, h2_h3_count=8, question_headings=["How much?"], question_heading_ratio=0.125,
+        table_count=0, list_count=2, avg_paragraph_words=40, has_pricing_signals=False, quotable_fact_count=0,
+    )
+    # Same rules as the workspace checklist: lists pass (2+), short answers pass (10-65 words).
+    assert _missing_content_signals(weak) == ["question-style headings", "pricing in the HTML", "quotable facts"]
+
+    strong = weak.model_copy(update={
+        "question_heading_ratio": 0.5, "has_pricing_signals": True, "quotable_fact_count": 3,
+    })
+    assert _missing_content_signals(strong) == []

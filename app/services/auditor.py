@@ -478,6 +478,19 @@ def _extract_price_snippets(chunks: list[str]) -> list[str]:
     return snippets
 
 
+def _missing_content_signals(answer_first: AnswerFirstMetrics) -> list[str]:
+    """Content checks that fall short of full points (same rules as the workspace checklist)."""
+    avg = answer_first.avg_paragraph_words
+    checks = [
+        ("question-style headings", answer_first.question_heading_ratio >= 0.25),
+        ("tables or lists", answer_first.table_count > 0 or answer_first.list_count >= 2),
+        ("pricing in the HTML", answer_first.has_pricing_signals),
+        ("short direct answers", 10 <= avg <= 65),
+        ("quotable facts", answer_first.quotable_fact_count >= 2),
+    ]
+    return [name for name, ok in checks if not ok]
+
+
 def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, int, int]:
     """Points for question headings (10), tables/lists (8), pricing/concise copy (8), and quotable facts (4)."""
     if answer_first.question_heading_ratio >= 0.25:
@@ -666,9 +679,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="rendering",
                 severity="critical",
-                title="Target URL could not be fetched",
+                title="We couldn't load this page",
                 detail=render_check.fetch_error,
-                recommendation="Verify the URL is publicly accessible over HTTPS and returns HTTP 200.",
+                recommendation="Check the URL opens publicly over HTTPS and returns a normal page (HTTP 200).",
             )
         )
     elif render_check.ssr_extractable:
@@ -676,9 +689,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="rendering",
                 severity="pass",
-                title="Content is extractable from raw HTML (SSR/SSG)",
-                detail=f"Extracted {answer_first.word_count} visible words without executing client-side JS.",
-                recommendation="Keep core product, pricing, and FAQ copy server-rendered.",
+                title="AI bots can read this page without JavaScript",
+                detail=f"{answer_first.word_count} words are in the raw HTML the server sends.",
+                recommendation="Keep product, pricing and FAQ text in that HTML.",
             )
         )
     else:
@@ -686,12 +699,16 @@ def score_technical_readiness(
             AuditFinding(
                 category="rendering",
                 severity="critical",
-                title="Low raw HTML content / possible JS-rendering trap",
+                title="Most of this page needs JavaScript to appear",
                 detail=(
-                    f"Only {answer_first.word_count} visible words in raw HTML"
-                    + (" and SPA shell markers detected." if render_check.detected_spa_shell else ".")
+                    f"Only {answer_first.word_count} words are in the raw HTML"
+                    + (
+                        ", and the page is an empty JavaScript app shell until scripts run."
+                        if render_check.detected_spa_shell
+                        else "."
+                    )
                 ),
-                recommendation="Use SSR or static pre-rendering for landing, pricing, and comparison pages.",
+                recommendation="Render landing, pricing and comparison pages on the server (SSR or static pages).",
             )
         )
 
@@ -702,13 +719,13 @@ def score_technical_readiness(
             AuditFinding(
                 category="rendering",
                 severity="critical" if js_diff.pricing_hidden_in_js else "warning",
-                title="Significant content hidden behind client-side JavaScript",
+                title="Part of this page only appears after JavaScript runs",
                 detail=(
-                    f"Rendered browser DOM has {js_diff.rendered_word_count} words vs "
-                    f"{js_diff.raw_word_count} in raw HTML ({js_diff.hidden_pct}% hidden)."
-                    + (" Pricing copy appears only after JS execution." if js_diff.pricing_hidden_in_js else "")
+                    f"A browser shows {js_diff.rendered_word_count} words; the raw HTML has "
+                    f"{js_diff.raw_word_count}, so AI bots miss {js_diff.hidden_pct}%."
+                    + (" Pricing only appears after JavaScript runs." if js_diff.pricing_hidden_in_js else "")
                 ),
-                recommendation="Pre-render or server-render hidden tabs, pricing tables, and feature sections.",
+                recommendation="Render tabs, pricing tables and feature sections on the server.",
             )
         )
 
@@ -727,14 +744,15 @@ def score_technical_readiness(
                 severity="critical",
                 title=f"{len(blocked_search)} AI search {bot_word} blocked in robots.txt",
                 detail=(
-                    f"Blocked search bots: {', '.join(blocked_search)}."
+                    f"Blocked: {', '.join(blocked_search)}."
                     + (
-                        f" Core indexers ({', '.join(critical_search)}) are disallowed — search & AI Overviews cannot index this site."
+                        f" {' and '.join(critical_search)} can't index the site, so it won't appear in"
+                        " search results or the AI answers built on them."
                         if critical_search
                         else ""
                     )
                 ),
-                recommendation="Unblock Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, and Claude-SearchBot on public pages.",
+                recommendation="Allow Googlebot, Bingbot, OAI-SearchBot, PerplexityBot and Claude-SearchBot on public pages.",
             )
         )
     elif path_blocked:
@@ -746,9 +764,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="crawlers",
                 severity="warning",
-                title="Important pages blocked for AI search bots",
+                title="Key pages are blocked for AI search bots",
                 detail=samples,
-                recommendation="Allow AI search bots on /pricing, /docs, /blog, and /faq routes.",
+                recommendation="Allow AI search bots on /pricing, /docs, /blog and /faq.",
             )
         )
     elif blocked_training:
@@ -756,12 +774,12 @@ def score_technical_readiness(
             AuditFinding(
                 category="crawlers",
                 severity="pass",
-                title="AI search crawlers allowed (training bots opted out)",
+                title="AI search bots allowed (training bots blocked)",
                 detail=(
-                    f"Training bots blocked ({', '.join(blocked_training)}). "
-                    "This doesn't affect AI search answers."
+                    f"Blocked training bots: {', '.join(blocked_training)}. "
+                    "That doesn't affect AI search answers."
                 ),
-                recommendation="Keep live search bots allowed; leaving model-training bots blocked is fine.",
+                recommendation="Keep search bots allowed. Blocking training bots is fine.",
             )
         )
     else:
@@ -769,9 +787,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="crawlers",
                 severity="pass",
-                title="No key AI search crawlers blocked in robots.txt",
-                detail="Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, and Claude-SearchBot can read '/' and key pages.",
-                recommendation="Explicitly allow AI search bots in robots.txt for clarity.",
+                title="No AI search bots blocked",
+                detail="Googlebot, Bingbot, OAI-SearchBot, PerplexityBot and Claude-SearchBot can read the homepage and key pages.",
+                recommendation="Optional: allow these bots by name in robots.txt.",
             )
         )
 
@@ -781,9 +799,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="schema",
                 severity="pass",
-                title="Strong JSON-LD structured data coverage",
-                detail=f"Detected schemas: {', '.join(schema_check.found_types)}.",
-                recommendation="Keep pricing, author credentials, and sameAs links synchronized across profiles.",
+                title="Structured data covers the key types",
+                detail=f"Found: {', '.join(schema_check.found_types)}.",
+                recommendation="Keep prices, ratings and profile links (sameAs) up to date.",
             )
         )
     elif schema_check.block_count > 0:
@@ -791,12 +809,12 @@ def score_technical_readiness(
             AuditFinding(
                 category="schema",
                 severity="warning",
-                title="Partial JSON-LD schema coverage",
+                title="Some structured data is missing",
                 detail=(
                     f"Found: {', '.join(schema_check.found_types) or 'none'}. "
-                    f"Missing recommended: {', '.join(schema_check.missing_recommended)}."
+                    f"Missing: {', '.join(schema_check.missing_recommended)}."
                 ),
-                recommendation="Add the generated Organization, Product/SoftwareApplication, and FAQPage JSON-LD blocks.",
+                recommendation="Add the generated Organization, Product/SoftwareApplication and FAQPage blocks.",
             )
         )
     else:
@@ -804,9 +822,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="schema",
                 severity="critical",
-                title="No valid JSON-LD structured data found",
-                detail="Pages lack machine-readable entity and FAQ markup for LLM verification.",
-                recommendation="Embed the generated JSON-LD snippets inside your <head> tag.",
+                title="No structured data (JSON-LD) found",
+                detail="AI engines can't confirm your company, product or FAQs from machine-readable data.",
+                recommendation="Paste the generated JSON-LD snippets into your page's <head>.",
             )
         )
 
@@ -816,9 +834,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="llms_txt",
                 severity="pass",
-                title="/llms.txt is live and structured",
-                detail=f"Found {llms_txt.line_count} lines at {llms_txt.url}.",
-                recommendation="Keep /llms.txt updated whenever pricing, features, or docs URLs change.",
+                title="/llms.txt is live with links",
+                detail=f"{llms_txt.line_count} lines at {llms_txt.url}.",
+                recommendation="Update it when pricing, features or docs pages change.",
             )
         )
     elif llms_txt.exists:
@@ -826,9 +844,9 @@ def score_technical_readiness(
             AuditFinding(
                 category="llms_txt",
                 severity="warning",
-                title="/llms.txt exists but lacks curated markdown links",
-                detail=f"Found at {llms_txt.url}, but missing structured section links.",
-                recommendation="Optional: add curated links to help AI agents and coding tools.",
+                title="/llms.txt has no links",
+                detail=f"Found at {llms_txt.url}, but it doesn't link to your key pages.",
+                recommendation="Optional: add Markdown links to your main pages for AI agents and coding tools.",
             )
         )
     else:
@@ -836,33 +854,29 @@ def score_technical_readiness(
             AuditFinding(
                 category="llms_txt",
                 severity="warning",
-                title="Missing /llms.txt file",
-                detail=f"No file returned HTTP 200 at {llms_txt.url}.",
-                recommendation="Optional: helps AI agents and coding tools; not a ranking factor for AI search.",
+                title="No /llms.txt",
+                detail=f"Nothing found at {llms_txt.url}.",
+                recommendation="Optional: it helps AI agents and coding tools, but doesn't affect AI search rankings.",
             )
         )
 
     # 5. Answer-First Content Structure (30 pts)
     af_points = sum(_answer_first_points(answer_first))
+    missing = _missing_content_signals(answer_first)
     findings.append(
         AuditFinding(
             category="content",
             severity="pass" if af_points >= 22 else "warning",
-            title=(
-                "Content is well-structured for RAG passage extraction"
-                if af_points >= 22
-                else "Content lacks Answer-First Q&A and structured comparison blocks"
-            ),
+            title="Content is easy for AI to quote" if af_points >= 22 else "Content is hard for AI to quote",
             detail=(
-                f"Question-style H2/H3 ratio is {int(answer_first.question_heading_ratio * 100)}%, "
-                f"tables: {answer_first.table_count}, lists: {answer_first.list_count}, "
-                f"pricing signals: {'yes' if answer_first.has_pricing_signals else 'no'}, "
-                f"quotable facts: {answer_first.quotable_fact_count}."
+                f"Missing: {', '.join(missing)}."
+                if missing
+                else "Has question headings, tables or lists, pricing, short answers and quotable facts."
             ),
             recommendation=(
-                "Continue adding concise 40–60 word direct answers under H2/H3 buyer questions."
+                "Keep adding 40–60 word direct answers under buyer-question headings."
                 if af_points >= 22
-                else "Convert vague subheadings into explicit buyer questions with direct answers, tables, and concrete facts."
+                else "Rewrite vague headings as buyer questions, answer each in 1–2 sentences, and add tables and concrete facts."
             ),
         )
     )
