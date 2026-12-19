@@ -278,7 +278,7 @@ export function PricingSection({
             return (
               <div
                 key={card.plan.tier}
-                className={`flex w-[85vw] shrink-0 snap-center flex-col justify-between rounded-[12px] border p-6 md:w-auto ${
+                className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[12px] border p-6 md:w-auto ${
                   card.featured
                     ? "order-first border-accent bg-surface shadow-quiet-lg ring-1 ring-accent/25 md:order-none"
                     : "border-line bg-surface"

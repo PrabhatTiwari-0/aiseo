@@ -16,18 +16,41 @@ const ISSUE_CODE_LABELS: Record<string, string> = {
   rendering: "Content needs JavaScript",
   schema: "No structured data",
   llms_txt: "No /llms.txt guide",
-  content: "No Q&A blocks",
+  content: "Hard for AI to quote",
 };
 
-function shortIssueLabel(label: string, code?: string): string {
+/** Labels for issues where the site has something, just not enough (e.g. some JSON-LD, not all). */
+const PARTIAL_LABELS: Record<string, string> = {
+  schema: "Structured data incomplete",
+  llms_txt: "/llms.txt incomplete",
+  content: "Could be easier to quote",
+};
+
+function shortIssueLabel(
+  label: string,
+  code?: string,
+  partial = false,
+): string {
+  if (code && partial && PARTIAL_LABELS[code]) return PARTIAL_LABELS[code];
   if (code && ISSUE_CODE_LABELS[code]) return ISSUE_CODE_LABELS[code];
   const l = label.toLowerCase();
   if (l.includes("llms.txt")) return "No /llms.txt guide";
   if (l.includes("robots") || l.includes("blocked")) return "AI bots blocked";
   if (l.includes("json-ld") || l.includes("schema")) return "No structured data";
   if (/\bjavascript\b|\bjs\b|raw html|js-rendering/.test(l)) return "Content needs JavaScript";
-  if (l.includes("answer-first") || l.includes("q&a")) return "No Q&A blocks";
+  if (l.includes("answer-first") || l.includes("q&a")) return "Hard for AI to quote";
   return label.split(" ").slice(0, 4).join(" ");
+}
+
+/** True when the site has part of this area (so "No …" would be wrong). */
+function isPartial(code: string | undefined, result: QuickAuditResponse): boolean {
+  if (code === "schema") return result.jsonld_types.length > 0;
+  if (code === "llms_txt") return result.has_llms_txt;
+  if (code === "content") {
+    const area = result.score_breakdown.find((c) => c.category === "content");
+    return !!area && area.earned > 0;
+  }
+  return false;
 }
 
 type HeroNotice = {
@@ -217,7 +240,7 @@ export function Hero() {
                           : "border-warning/30 bg-warning/10 text-warning"
                       }`}
                     >
-                      {shortIssueLabel(issue.label, issue.code)}
+                      {shortIssueLabel(issue.label, issue.code, isPartial(issue.code, result))}
                       {issue.points_lost > 0 ? ` · −${issue.points_lost}` : ""}
                     </span>
                   ))}
