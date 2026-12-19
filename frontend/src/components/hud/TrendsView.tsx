@@ -452,7 +452,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-body-sm text-muted">Loading scans...</div>
+          <div className="py-12 text-center text-body-sm text-muted">Loading scans…</div>
         ) : !hasRealProgression ? (
           <div className="space-y-4">
             <EmptyState

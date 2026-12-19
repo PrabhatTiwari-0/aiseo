@@ -108,7 +108,7 @@ export function WorkflowSection() {
                 {STEPS.map((item, i) => (
                   <li
                     key={item.step}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                    className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
                       i === active ? "w-6 bg-accent" : "w-1.5 bg-line"
                     }`}
                   />
@@ -119,7 +119,8 @@ export function WorkflowSection() {
 
           <ol ref={listRef} className="divide-y divide-line border-y border-line lg:order-1 lg:col-span-6">
             {STEPS.map((item, i) => {
-              const isActive = reducedMotion || i === active;
+              // Steps stay full contrast (dimming made them unreadable); the dots and the
+              // scene show which step is active.
               return (
                 <li
                   key={item.step}
@@ -127,9 +128,7 @@ export function WorkflowSection() {
                     stepRefs.current[i] = el;
                   }}
                   aria-current={!reducedMotion && i === active ? "step" : undefined}
-                  className={`py-8 transition-opacity duration-300 lg:py-12 ${
-                    isActive ? "opacity-100" : "lg:opacity-35"
-                  }`}
+                  className="py-8 lg:py-12"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-baseline gap-3">

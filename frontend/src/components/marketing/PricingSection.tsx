@@ -286,7 +286,7 @@ export function PricingSection({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[17px] font-semibold text-ink">{card.name}</h3>
+                    <h2 className="text-[17px] font-semibold text-ink">{card.name}</h2>
                     {card.featured && (
                       <Badge tone="accent">
                         Most popular
@@ -363,7 +363,12 @@ export function PricingSection({
             </div>
 
             {showMatrix && (
-              <div className="mt-5 overflow-x-auto rounded-[12px] border border-line bg-surface">
+              <div
+                className="mt-5 overflow-x-auto rounded-[12px] border border-line bg-surface"
+                tabIndex={0}
+                role="region"
+                aria-label="Plan comparison (scrolls sideways)"
+              >
                 <table className="w-full min-w-[640px] text-left text-[13px]">
                   <thead className="border-b border-line bg-subtle/50 text-ink">
                     <tr>

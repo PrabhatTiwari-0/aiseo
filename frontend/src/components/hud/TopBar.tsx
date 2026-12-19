@@ -213,7 +213,7 @@ export function TopBar() {
           type="button"
           onClick={() => setCommandOpen(true)}
           className="hidden h-8 items-center gap-1.5 rounded-control border border-line bg-canvas px-2.5 text-body-sm text-ink-2 transition-colors hover:text-ink sm:inline-flex"
-          aria-label="Open command bar"
+          aria-label="Open command bar ⌘K"
         >
           <Command className="h-3.5 w-3.5" aria-hidden />
           <span className="font-mono text-caption">⌘K</span>

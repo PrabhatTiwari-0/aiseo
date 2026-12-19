@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
 import { BrandSplash } from "@/components/brand/BrandSplash";
 import "./globals.css";
@@ -24,6 +24,13 @@ const ibmPlexMono = IBM_Plex_Mono({
   variable: "--font-mono",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FAFAFA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A0C0A" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: "OpticGEO — Generative Engine Optimization & AI Search Visibility",

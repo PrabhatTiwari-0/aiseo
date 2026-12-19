@@ -162,7 +162,7 @@ export function DemoSection() {
                 {running ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Auditing site &amp; probing...</span>
+                    <span>Auditing site &amp; probing…</span>
                   </>
                 ) : (
                   <>

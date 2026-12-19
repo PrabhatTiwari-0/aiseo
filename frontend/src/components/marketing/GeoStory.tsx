@@ -66,10 +66,10 @@ function RankRow({ rank, name, you = false }: { rank: number; name: string; you?
     <div
       data-anim
       className={`flex items-center gap-3 rounded-[8px] border px-3 py-2 text-[13px] ${
-        you ? "border-success/40 bg-success/10 font-semibold text-success" : "border-line bg-canvas text-ink"
+        you ? "border-success/40 bg-success/10 font-semibold text-success-ink" : "border-line bg-canvas text-ink"
       }`}
     >
-      <span className="font-mono text-[11px] text-muted">#{rank}</span>
+      <span className="font-mono text-[11px] text-ink-2">#{rank}</span>
       {name}
       {you && <span className="ml-auto text-[11px] font-medium">(you)</span>}
     </div>
@@ -112,7 +112,7 @@ function SceneShortlist() {
       <RankRow rank={3} name="Competitor C" />
       <div
         data-anim
-        className="flex items-center gap-2 rounded-[8px] border border-dashed border-error/50 px-3 py-2 text-[13px] font-medium text-error"
+        className="flex items-center gap-2 rounded-[8px] border border-dashed border-error/50 px-3 py-2 text-[13px] font-medium text-error-ink"
       >
         <X className="h-3.5 w-3.5" aria-hidden /> YourBrand: not mentioned
       </div>
@@ -165,7 +165,7 @@ function SceneFix() {
             <Check className="h-3 w-3" aria-hidden />
           </span>
           <span className="text-[13px] text-ink">{label}</span>
-          <span className="ml-auto font-mono text-[12px] text-success">{pts}</span>
+          <span className="ml-auto font-mono text-[12px] text-success-ink">{pts}</span>
         </div>
       ))}
       <div data-anim className="rounded-[8px] border border-line px-3 py-2.5">
@@ -193,7 +193,7 @@ function SceneShortlisted() {
       <RankRow rank={1} name="YourBrand" you />
       <RankRow rank={2} name="Competitor A" />
       <RankRow rank={3} name="Competitor B" />
-      <div data-anim className="flex items-center gap-1.5 text-[12px] text-success">
+      <div data-anim className="flex items-center gap-1.5 text-[12px] text-success-ink">
         <Check className="h-3.5 w-3.5" aria-hidden /> Pricing quoted correctly from yourbrand.com
       </div>
     </FrameShell>
@@ -297,13 +297,13 @@ export function GeoStory() {
               >
                 {step.kicker}
               </div>
-              <h3
+              <h2
                 className={`mt-2 text-[24px] font-medium leading-tight transition-colors duration-300 ${
                   isActive ? "text-ink" : "text-ink lg:text-ink-2"
                 }`}
               >
                 {step.title}
-              </h3>
+              </h2>
               <p
                 className={`mt-2 hidden text-[15px] leading-relaxed transition-colors duration-300 lg:block ${
                   isActive ? "text-ink-2" : "text-muted"
@@ -339,7 +339,7 @@ export function GeoStory() {
               {STEPS.map((step, i) => (
                 <li
                   key={step.kicker}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${i === active ? "w-6 bg-accent" : "w-1.5 bg-line"}`}
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${i === active ? "w-6 bg-accent" : "w-1.5 bg-line"}`}
                 />
               ))}
             </ol>

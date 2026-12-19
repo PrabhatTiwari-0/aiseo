@@ -37,7 +37,7 @@ export function Accordion({ items }: { items: AccordionItem[] }) {
               id={`faq-panel-${item.id}`}
               role="region"
               aria-labelledby={`faq-trigger-${item.id}`}
-              className={`grid transition-all duration-200 ${
+              className={`grid transition-[grid-template-rows,opacity,padding] duration-200 ${
                 isOpen ? "grid-rows-[1fr] pb-5 opacity-100" : "grid-rows-[0fr] opacity-0"
               }`}
             >

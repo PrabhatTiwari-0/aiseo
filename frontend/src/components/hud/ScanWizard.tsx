@@ -307,6 +307,10 @@ export function ScanWizard({
               <Input
                 id="wizard-url"
                 type="text"
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 autoFocus={mode === "inline"}
                 value={url}
@@ -424,7 +428,7 @@ export function ScanWizard({
               className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-canvas px-2.5 py-1 text-[12px] font-medium text-accent hover:border-accent/40 disabled:opacity-50"
             >
               {suggesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              <span>{suggesting ? "Suggesting..." : "Refresh suggestions"}</span>
+              <span>{suggesting ? "Suggesting…" : "Refresh suggestions"}</span>
             </button>
           </div>
 
@@ -482,7 +486,7 @@ export function ScanWizard({
           ) : (
             <p className="rounded-[8px] border border-dashed border-line px-3 py-2.5 text-[12px] text-ink-2">
               {suggesting
-                ? "Generating tailored buyer questions from your site..."
+                ? "Generating tailored buyer questions from your site…"
                 : "Leave unselected to auto-generate default buyer questions when the scan runs."}
             </p>
           )}

@@ -31,6 +31,7 @@ export function SiteIcon({
     <img
       src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(clean)}&sz=32`}
       alt=""
+      loading="lazy"
       width={size}
       height={size}
       onError={() => setFailed(true)}

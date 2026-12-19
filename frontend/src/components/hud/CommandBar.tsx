@@ -227,7 +227,7 @@ export function CommandBar() {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Jump to view, load scan, or run command..."
+                placeholder="Jump to view, load scan, or run command…"
                 className="w-full bg-transparent text-body text-ink placeholder:text-muted focus:outline-none"
               />
               <span className="rounded-control border border-line px-1.5 py-0.5 font-mono text-caption text-muted">

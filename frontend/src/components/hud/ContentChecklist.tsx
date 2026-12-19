@@ -49,7 +49,7 @@ export function ContentChecklist({
           </span>
           <span className="pl-6 text-body-sm tabular-nums text-ink-2 sm:shrink-0 sm:pl-0 sm:text-right">
             {s.value}
-            {!s.pass && <span className="text-muted"> · need {s.target}</span>}
+            {!s.pass && <span className="text-ink-2"> · need {s.target}</span>}
           </span>
         </li>
       ))}

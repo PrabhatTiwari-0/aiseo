@@ -166,7 +166,7 @@ export function AnswerDrawer({
                 onClick={() => void handleAddSourceToOutreach()}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-btn border border-line bg-canvas px-3 py-1.5 text-body-sm font-medium text-ink transition-colors hover:bg-neutral-subtle disabled:opacity-50"
               >
-                <span>{addingOutreach ? "Adding..." : "Add source to outreach"}</span>
+                <span>{addingOutreach ? "Adding…" : "Add source to outreach"}</span>
               </button>
             ) : (
               <span className="mr-auto text-caption text-ink-2">

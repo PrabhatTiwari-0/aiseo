@@ -341,6 +341,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
     {
       key: "select",
       header: "",
+      srHeader: "Select",
       width: "44px",
       render: (t) => (
         <label
@@ -463,6 +464,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
     {
       key: "actions",
       header: "",
+      srHeader: "Actions",
       width: "132px",
       align: "right",
       render: (t) => (
@@ -617,7 +619,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter domains..."
+              placeholder="Filter domains…"
               aria-label="Filter outreach domains"
               className="h-8 w-44 rounded-btn border border-line bg-surface pl-8 pr-3 text-body-sm text-ink placeholder:text-muted"
             />
@@ -805,7 +807,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
                 onChange={(e) => setDrawerNotes(e.target.value)}
                 onBlur={() => void handleSaveNotes()}
                 readOnly={isExample}
-                placeholder="Contact email, status update, or pitch date..."
+                placeholder="Contact email, status update, or pitch date…"
                 className="w-full rounded-control border border-line bg-canvas p-3 text-body-sm text-ink placeholder:text-muted"
               />
             </div>

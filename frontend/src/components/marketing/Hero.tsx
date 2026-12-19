@@ -154,6 +154,10 @@ export function Hero() {
               <Input
                 id="hero-url-input"
                 type="text"
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}

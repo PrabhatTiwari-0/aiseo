@@ -431,7 +431,8 @@ export function AppSidebar() {
               <Link
                 key={eng.id}
                 href="/workspace/settings#engines"
-                aria-label={`${eng.label}: ${eng.statusLabel} — configure in Settings`}
+                // Expanded: the visible name and status are the accessible name (plus a hidden hint).
+                aria-label={collapsed ? `${eng.label}: ${eng.statusLabel}, configure in Settings` : undefined}
                 title={`${eng.label}: ${eng.statusLabel} (configure in Settings)`}
                 className={`flex min-h-[32px] w-full items-center rounded-control px-2 text-body-sm text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink ${
                   collapsed ? "justify-center" : "justify-between"
@@ -454,6 +455,7 @@ export function AppSidebar() {
                       }`}
                     />
                     <span className="text-ink-2">{eng.statusLabel}</span>
+                    <span className="sr-only">, configure in Settings</span>
                   </span>
                 )}
               </Link>
@@ -515,7 +517,7 @@ export function AppSidebar() {
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-subtle">
                       <div
-                        className={`h-full rounded-full transition-all ${
+                        className={`h-full rounded-full transition-[width,background-color] ${
                           user.scans_used_this_month / user.monthly_scan_quota >= 0.8
                             ? "bg-warning"
                             : "bg-accent-solid"

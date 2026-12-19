@@ -20,11 +20,11 @@ export function AuthShell({
   aside?: ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <main className="min-h-screen bg-canvas text-ink">
       <div className="grid min-h-screen w-full lg:grid-cols-12">
         <div className="flex flex-col justify-between px-6 py-8 sm:px-10 lg:col-span-6 lg:px-14 lg:py-12">
           <div className="mx-auto w-full max-w-md lg:mx-0 lg:ml-auto lg:mr-8">
-            <Link href="/" className="inline-flex items-center focus-visible:outline-none">
+            <Link href="/" className="inline-flex items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
               <BrandWordmark />
             </Link>
 
@@ -69,7 +69,7 @@ export function AuthShell({
           </div>
         </aside>
       </div>
-    </div>
+    </main>
   );
 }
 

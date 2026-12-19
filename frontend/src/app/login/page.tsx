@@ -96,6 +96,7 @@ function LoginContent() {
           <Input
             id="login-email"
             type="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -132,7 +133,7 @@ function LoginContent() {
 
         <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{loading ? "Signing in..." : "Sign in"}</span>
+          <span>{loading ? "Signing in…" : "Sign in"}</span>
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
 

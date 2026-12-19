@@ -18,9 +18,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
+            <h2 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Product
-            </h3>
+            </h2>
             <ul className="space-y-2 text-[13px] text-ink-2">
               <li><Link href="/workspace" className="hover:text-ink">Workspace</Link></li>
               <li><Link href="/workspace?scan=kova-sandbox" className="hover:text-ink">Example report</Link></li>
@@ -30,9 +30,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
+            <h2 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Resources
-            </h3>
+            </h2>
             <ul className="space-y-2 text-[13px] text-ink-2">
               <li><Link href="/why-geo" className="hover:text-ink">Why GEO matters</Link></li>
               <li><Link href="/#faq" className="hover:text-ink">Technical FAQ</Link></li>
@@ -41,9 +41,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
+            <h2 className="mb-3 text-[11px] uppercase tracking-wider text-muted">
               Company
-            </h3>
+            </h2>
             <ul className="space-y-2 text-[13px] text-ink-2">
               <li><a href="mailto:support@opticgeo.dev" className="hover:text-ink">Contact</a></li>
               <li><Link href="/privacy" className="hover:text-ink">Privacy Policy</Link></li>

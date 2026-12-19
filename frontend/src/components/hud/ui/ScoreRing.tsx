@@ -85,7 +85,7 @@ export function ScoreRing({
             strokeLinecap="round"
             strokeDasharray={circ}
             strokeDashoffset={projOffset}
-            className="transition-all duration-300"
+            className="transition-[stroke-dashoffset] duration-300"
           />
         )}
         <circle

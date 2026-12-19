@@ -118,7 +118,7 @@ export function FeaturesSection() {
                       </span>
                       <span className="font-medium">{layer.name}</span>
                     </span>
-                    <span className="font-mono text-[11px] text-muted">+{layer.weight}</span>
+                    <span className="font-mono text-[11px] text-ink-2">+{layer.weight}</span>
                   </button>
                 );
               })}

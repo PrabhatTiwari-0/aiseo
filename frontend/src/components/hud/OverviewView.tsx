@@ -46,7 +46,7 @@ function OverallProgressRing({ score }: { score: number }) {
         strokeLinecap="round"
         strokeDasharray={circ}
         strokeDashoffset={offset}
-        className="transition-all duration-500"
+        className="transition-[stroke-dashoffset] duration-500"
       />
     </svg>
   );

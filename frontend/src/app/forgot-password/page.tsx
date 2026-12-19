@@ -81,6 +81,7 @@ function ForgotPasswordContent() {
             <Input
               id="reset-email"
               type="email"
+              spellCheck={false}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -97,7 +98,7 @@ function ForgotPasswordContent() {
 
           <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{loading ? "Checking..." : "Send reset instructions"}</span>
+            <span>{loading ? "Checking…" : "Send reset instructions"}</span>
             {!loading && <ArrowRight className="h-4 w-4" />}
           </Button>
         </form>
@@ -128,7 +129,7 @@ function ForgotPasswordContent() {
 
           <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{loading ? "Updating password..." : "Update password"}</span>
+            <span>{loading ? "Updating password…" : "Update password"}</span>
             {!loading && <ArrowRight className="h-4 w-4" />}
           </Button>
         </form>

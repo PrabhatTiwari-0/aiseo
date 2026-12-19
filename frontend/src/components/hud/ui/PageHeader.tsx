@@ -26,6 +26,7 @@ export function PageHeader({
           {badge}
           {tooltip && (
             <span
+              role="img"
               title={tooltip}
               aria-label={tooltip}
               className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-neutral-subtle hover:text-ink"

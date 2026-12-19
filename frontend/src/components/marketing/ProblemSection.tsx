@@ -25,7 +25,7 @@ export function ProblemSection({ headingAs: Heading = "h2" }: { headingAs?: "h1"
               You still need SEO. OpticGEO adds the part SEO tools don&apos;t measure.
             </p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table (scrolls sideways)">
             <table className="w-full min-w-[480px] text-left text-[13px]">
               <thead className="border-b border-line text-ink-2">
                 <tr>

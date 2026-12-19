@@ -99,7 +99,7 @@ function SignupContent() {
       {xrayLoading ? (
         <div className="flex items-center gap-2 text-[13px] text-[#A1A8A1]">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#34D399]" />
-          <span>Loading your audit summary...</span>
+          <span>Loading your audit summary…</span>
         </div>
       ) : xray && xray.top_issues.length > 0 ? (
         <ul className="space-y-2 text-[13px]">
@@ -156,6 +156,7 @@ function SignupContent() {
           <Input
             id="signup-email"
             type="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -211,7 +212,7 @@ function SignupContent() {
 
         <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{loading ? "Creating account..." : "Create account"}</span>
+          <span>{loading ? "Creating account…" : "Create account"}</span>
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
 

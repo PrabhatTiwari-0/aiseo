@@ -291,7 +291,7 @@ export default function WorkspaceSettingsPage() {
                   type="password"
                   value={geminiKey}
                   onChange={(e) => setGeminiKey(e.target.value)}
-                  placeholder="AIza..."
+                  placeholder="AIza…"
                 />
               </div>
               <div>
@@ -423,7 +423,7 @@ export default function WorkspaceSettingsPage() {
           </div>
 
           {loadingSchedules ? (
-            <p className="text-body-sm text-muted">Loading schedules...</p>
+            <p className="text-body-sm text-muted">Loading schedules…</p>
           ) : schedules.length === 0 ? (
             <p className="rounded-btn border border-dashed border-line px-4 py-3 text-body-sm text-ink-2">
               No scheduled scans yet. Enable a weekly re-scan inside any brand&apos;s Trends tab.
