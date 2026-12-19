@@ -243,8 +243,11 @@ def generate_json_ld_snippets(
     )
 
 
-def generate_robots_txt_snippet(notes: Notes | None = None) -> str:
-    """Allow block covering AI search bots, plus an optional commented section for training bots."""
+def generate_robots_txt_snippet(notes: Notes | None = None, sitemap_url: str = "") -> str:
+    """Allow block covering AI search bots, plus an optional commented section for training bots.
+
+    When the site has a sitemap that robots.txt doesn't list yet, a `Sitemap:` line is added.
+    """
     notes = notes if notes is not None else {}
     lines = ["# Allow AI search and answer engines"]
     for bot_name, owner in AI_SEARCH_CRAWLERS:
@@ -255,6 +258,8 @@ def generate_robots_txt_snippet(notes: Notes | None = None) -> str:
     ])
     for bot_name, owner in AI_TRAINING_CRAWLERS:
         lines.extend([f"# {owner}", f"# User-agent: {bot_name}", "# Allow: /", ""])
+    if sitemap_url:
+        lines.extend(["# Tell every bot where your list of pages is", f"Sitemap: {sitemap_url}", ""])
     _add_note(
         notes,
         "robots_txt_snippet",
@@ -404,7 +409,14 @@ async def build_generated_fixes(
         json_ld_organization=org_ld,
         json_ld_product_or_app=app_ld,
         json_ld_faq=faq_ld,
-        robots_txt_snippet=generate_robots_txt_snippet(notes),
+        robots_txt_snippet=generate_robots_txt_snippet(
+            notes,
+            sitemap_url=(
+                audit.sitemap.url
+                if audit.sitemap.exists and not audit.sitemap.error and not audit.sitemap.listed_in_robots
+                else ""
+            ),
+        ),
         answer_first_rewrites=rewrites,
         notes=notes,
     )

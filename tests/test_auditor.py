@@ -160,7 +160,7 @@ def test_audit_blocks_ssrf_redirects_and_limits_hops() -> None:
     # 1. Redirect to 127.0.0.1 is rejected before any internal request happens
     def redirect_to_loopback(request: httpx.Request) -> httpx.Response:
         seen_urls.append(str(request.url))
-        if request.url.path in ("/robots.txt", "/llms.txt"):
+        if request.url.path in ("/robots.txt", "/llms.txt", "/sitemap.xml"):
             return httpx.Response(404)
         return httpx.Response(302, headers={"Location": "http://127.0.0.1/admin"})
 
@@ -178,7 +178,7 @@ def test_audit_blocks_ssrf_redirects_and_limits_hops() -> None:
 
     def redirect_to_metadata(request: httpx.Request) -> httpx.Response:
         seen_urls.append(str(request.url))
-        if request.url.path in ("/robots.txt", "/llms.txt"):
+        if request.url.path in ("/robots.txt", "/llms.txt", "/sitemap.xml"):
             return httpx.Response(404)
         return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
 
@@ -193,7 +193,7 @@ def test_audit_blocks_ssrf_redirects_and_limits_hops() -> None:
 
     # 3. 6-hop redirect chain stops with error
     def six_hop_redirect(request: httpx.Request) -> httpx.Response:
-        if request.url.path in ("/robots.txt", "/llms.txt"):
+        if request.url.path in ("/robots.txt", "/llms.txt", "/sitemap.xml"):
             return httpx.Response(404)
         step = int(request.url.path.strip("/") or "0")
         return httpx.Response(302, headers={"Location": f"https://public.example.com/{step + 1}"})
@@ -208,7 +208,7 @@ def test_audit_blocks_ssrf_redirects_and_limits_hops() -> None:
 
     # 4. Normal 301 http:// -> https://www. works cleanly
     def normal_www_redirect(request: httpx.Request) -> httpx.Response:
-        if request.url.path in ("/robots.txt", "/llms.txt"):
+        if request.url.path in ("/robots.txt", "/llms.txt", "/sitemap.xml"):
             return httpx.Response(404)
         if str(request.url) == "http://example.com/":
             return httpx.Response(301, headers={"Location": "https://www.example.com/"})

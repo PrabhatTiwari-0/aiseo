@@ -20,6 +20,7 @@ import {
   StatusPill,
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
+import { RepeatCount, mentionTotals } from "@/lib/answerText";
 import { visibilityState } from "@/lib/layers";
 import { useAiseoStore, type EngineFilter } from "@/store/useAiseoStore";
 import type { PromptProbeResult, ScanReport } from "@/types/aiseo";
@@ -107,7 +108,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       ];
     }
 
-    const totalMentioned = allProbes.filter((p) => p.brand_mentioned).length;
+    const mentionTotal = mentionTotals(allProbes);
     const ranks = allProbes.map((p) => p.brand_rank).filter((r): r is number => typeof r === "number");
     const avgVal = ranks.length ? ranks.reduce((a, b) => a + b, 0) / ranks.length : null;
     const avgRank = avgVal === null ? null : Number.isInteger(avgVal) ? String(avgVal) : avgVal.toFixed(1);
@@ -122,8 +123,8 @@ export function AnswersView({ report }: { report: ScanReport }) {
     return [
       {
         label: "Mentioned in",
-        value: `${totalMentioned} of ${allProbes.length}`,
-        status: isSimulated ? undefined : totalMentioned > 0 ? "success" : "error",
+        value: mentionTotal.label,
+        status: isSimulated ? undefined : mentionTotal.hits > 0 ? "success" : "error",
       },
       {
         label: "Average rank",
@@ -177,11 +178,15 @@ export function AnswersView({ report }: { report: ScanReport }) {
       width: "150px",
       render: (r) => {
         if (r.probe.error) return <StatusPill tone="warning">Failed</StatusPill>;
-        if (!r.probe.brand_mentioned) return <StatusPill tone="error">Not mentioned</StatusPill>;
         return (
-          <StatusPill tone="success">
-            {r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}
-          </StatusPill>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {r.probe.brand_mentioned ? (
+              <StatusPill tone="success">{r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}</StatusPill>
+            ) : (
+              <StatusPill tone="error">Not mentioned</StatusPill>
+            )}
+            <RepeatCount probe={r.probe} compact />
+          </span>
         );
       },
     },
@@ -409,7 +414,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
                               }`}
                               aria-hidden
                             />
-                            <span className="tabular-nums">
+                            <span className="whitespace-nowrap tabular-nums">
                               {p.error
                                 ? "Failed"
                                 : p.brand_mentioned
@@ -418,6 +423,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
                                     : "Mentioned"
                                   : "Not mentioned"}
                             </span>
+                            <RepeatCount probe={p} compact />
                           </button>
                         </td>
                       );
@@ -479,6 +485,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
                                 : "Mentioned"
                               : "Not mentioned"}
                         </span>
+                        <RepeatCount probe={p} compact />
                       </button>
                     );
                   })}

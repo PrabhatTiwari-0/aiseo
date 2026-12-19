@@ -47,6 +47,20 @@ export interface LlmsTxtCheck {
   preview: string;
 }
 
+export interface SitemapCheck {
+  /** False on reports made before the sitemap check existed. */
+  checked: boolean;
+  exists: boolean;
+  url: string;
+  source: "robots.txt" | "default location" | "";
+  listed_in_robots: boolean;
+  is_index: boolean;
+  url_count: number;
+  count_is_partial: boolean;
+  has_lastmod: boolean;
+  error?: string | null;
+}
+
 export interface SchemaCheck {
   found_types: string[];
   block_count: number;
@@ -89,6 +103,7 @@ export interface TechnicalAuditResult {
   render_check: RenderCheck;
   crawler_statuses: CrawlerRuleStatus[];
   llms_txt: LlmsTxtCheck;
+  sitemap?: SitemapCheck;
   schema_check: SchemaCheck;
   answer_first: AnswerFirstMetrics;
   findings: AuditFinding[];
@@ -117,6 +132,10 @@ export interface PromptProbeResult {
   web_search_queries: string[];
   cached?: boolean;
   error?: string | null;
+  /** How many times this question was asked (AI answers vary between asks). */
+  runs?: number;
+  /** How many of those answers mentioned the brand. */
+  mentioned_runs?: number | null;
 }
 
 export interface EngineSummary {

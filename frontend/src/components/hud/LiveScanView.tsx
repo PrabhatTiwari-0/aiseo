@@ -16,6 +16,7 @@ import {
   StatusPill,
 } from "@/components/hud/ui";
 import { useScan } from "@/hooks/useScan";
+import { RepeatCount } from "@/lib/answerText";
 import { LAYER_META, LAYER_ORDER, layerScore, severity, visibilityState } from "@/lib/layers";
 import { useAiseoStore, type ScanStep } from "@/store/useAiseoStore";
 import type { PromptProbeResult } from "@/types/aiseo";
@@ -194,12 +195,15 @@ export function LiveScanView() {
       render: (r) =>
         r.probe.error ? (
           <StatusPill tone="warning">Failed</StatusPill>
-        ) : r.probe.brand_mentioned ? (
-          <StatusPill tone="success">
-            {r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}
-          </StatusPill>
         ) : (
-          <StatusPill tone="error">Not mentioned</StatusPill>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {r.probe.brand_mentioned ? (
+              <StatusPill tone="success">{r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}</StatusPill>
+            ) : (
+              <StatusPill tone="error">Not mentioned</StatusPill>
+            )}
+            <RepeatCount probe={r.probe} compact />
+          </span>
         ),
     },
     {

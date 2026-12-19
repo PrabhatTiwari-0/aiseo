@@ -77,6 +77,54 @@ export function highlightReply(text: string, brandName: string, competitors: str
   return nodes;
 }
 
+type RepeatInfo = { runs?: number; mentioned_runs?: number | null; error?: string | null };
+
+/**
+ * "Mentioned in" totals. When questions were asked several times, every answer counts
+ * (e.g. 6 of 12 answers); otherwise it's questions mentioned out of questions asked.
+ */
+export function mentionTotals(probes: (RepeatInfo & { brand_mentioned: boolean })[]): {
+  hits: number;
+  total: number;
+  label: string;
+} {
+  const ok = probes.filter((p) => !p.error);
+  const repeated = ok.some((p) => (p.runs ?? 1) > 1 && p.mentioned_runs != null);
+  if (!repeated) {
+    const hits = probes.filter((p) => p.brand_mentioned).length;
+    return { hits, total: probes.length, label: `${hits} of ${probes.length}` };
+  }
+  let hits = 0;
+  let total = 0;
+  for (const p of ok) {
+    const runs = p.runs ?? 1;
+    total += runs;
+    hits += runs > 1 && p.mentioned_runs != null ? p.mentioned_runs : p.brand_mentioned ? 1 : 0;
+  }
+  return { hits, total, label: `${hits} of ${total} answers` };
+}
+
+/** "2 of 3" when a question was asked more than once, else null. */
+export function repeatCount(probe: RepeatInfo): { mentioned: number; runs: number } | null {
+  const runs = probe.runs ?? 1;
+  if (probe.error || runs <= 1 || probe.mentioned_runs == null) return null;
+  return { mentioned: Math.min(probe.mentioned_runs, runs), runs };
+}
+
+/** Muted "2 of 3 answers" note shown next to a mentioned / not-mentioned pill. */
+export function RepeatCount({ probe, compact = false }: { probe: RepeatInfo; compact?: boolean }) {
+  const rc = repeatCount(probe);
+  if (!rc) return null;
+  return (
+    <span
+      className="whitespace-nowrap text-caption tabular-nums text-muted"
+      title={`We asked this question ${rc.runs} times because AI answers vary. Your brand came up in ${rc.mentioned}.`}
+    >
+      {compact ? `${rc.mentioned}/${rc.runs}` : `${rc.mentioned} of ${rc.runs} answers`}
+    </span>
+  );
+}
+
 export const SENTIMENT_LABEL: Record<string, { label: string; tone: "success" | "neutral" | "error" }> = {
   positive: { label: "Positive about you", tone: "success" },
   neutral: { label: "Neutral about you", tone: "neutral" },

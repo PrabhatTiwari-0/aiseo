@@ -31,6 +31,7 @@ from app.services.visibility import (
     aggregate_visibility,
     build_default_prompts,
     check_pricing_hallucination,
+    merge_repeated_probes,
     select_providers,
 )
 
@@ -67,10 +68,17 @@ class ScanService:
         audit: TechnicalAuditResult,
         use_cache: bool,
     ) -> PromptProbeResult:
+        # Live engines are asked the same question several times (answers vary); the
+        # simulator is deterministic, so once is enough.
+        repeats = 1 if provider.mode == "demo" else self.settings.visibility_repeats
+        # The parsed result depends on the brand, competitors and repeat count, not just the
+        # question, so they are part of the cache key.
+        comp_key = ",".join(sorted(c.strip().lower() for c in competitors if c.strip()))
+        cache_model = f"{provider.model_used}|{brand_name.strip().lower()}|{comp_key}|x{repeats}"
         if use_cache and provider.mode != "demo":
             cached = self.repository.get_cached_probe(
                 engine=provider.engine,
-                model=provider.model_used,
+                model=cache_model,
                 prompt=prompt,
                 ttl_hours=self.settings.prompt_cache_ttl_hours,
             )
@@ -78,16 +86,17 @@ class ScanService:
                 return cached
 
         results = await provider.probe_prompts(
-            prompts=[prompt],
+            prompts=[prompt] * repeats,
             brand_name=brand_name,
             competitors=competitors,
             audit=audit,
         )
-        probe = check_pricing_hallucination(results[0], brand_name, audit.extracted_context.price_snippets)
+        probe = merge_repeated_probes(results) if repeats > 1 else results[0]
+        probe = check_pricing_hallucination(probe, brand_name, audit.extracted_context.price_snippets)
         if use_cache and provider.mode != "demo" and not probe.error:
             self.repository.set_cached_probe(
                 engine=provider.engine,
-                model=provider.model_used,
+                model=cache_model,
                 prompt=prompt,
                 probe=probe,
             )

@@ -17,7 +17,7 @@ import {
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
 import { EXAMPLE_SCAN_ID, fetchActionPlan, fetchBrandTrends, fetchOutreach, fetchSchedules } from "@/lib/api";
-import { cleanAnswerText, competitorNamesFor, excerptWords, highlightReply } from "@/lib/answerText";
+import { RepeatCount, cleanAnswerText, mentionTotals, competitorNamesFor, excerptWords, highlightReply } from "@/lib/answerText";
 import { actionGain, visibilityState } from "@/lib/layers";
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { ActionItem, BrandTrendPoint, PromptProbeResult } from "@/types/aiseo";
@@ -151,6 +151,7 @@ export function OverviewView() {
 
   const prompts = report.visibility.prompt_results;
   const mentionedCount = prompts.filter((p) => p.brand_mentioned).length;
+  const mentionTotal = mentionTotals(prompts);
   const shares = [...report.visibility.competitor_shares].sort(
     (a, b) => b.share_pct - a.share_pct || b.mentions - a.mentions,
   );
@@ -240,9 +241,9 @@ export function OverviewView() {
           <>
             <KpiTile
               label="Mentioned in"
-              value={`${mentionedCount} of ${prompts.length}`}
+              value={mentionTotal.label}
               spark={mentionSpark}
-              status={mentionedCount > 0 ? "success" : "error"}
+              status={mentionTotal.hits > 0 ? "success" : "error"}
             />
 
             <KpiTile
@@ -414,6 +415,7 @@ export function OverviewView() {
                     ) : (
                       <StatusPill tone="error">You: not mentioned</StatusPill>
                     )}
+                    <RepeatCount probe={featured} />
                     {otherCompetitors.length > 0 && (
                       <span className="text-caption text-ink-2">
                         {otherCompetitors.length} competitor{otherCompetitors.length === 1 ? "" : "s"} named

@@ -12,6 +12,7 @@ import ipaddress
 import json
 import re
 import socket
+import zlib
 from typing import Literal
 from urllib.parse import urljoin, urlparse
 
@@ -27,6 +28,7 @@ from app.models import (
     RenderCheck,
     SchemaCheck,
     ScoreComponent,
+    SitemapCheck,
     TechnicalAuditResult,
 )
 from app.services.js_diff import diff_raw_vs_rendered
@@ -1009,13 +1011,160 @@ def _pick_pricing_or_faq_link(
     return best[1] if best else None
 
 
+_SITEMAP_ROBOTS_RE = re.compile(r"^\s*sitemap\s*:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
+_SITEMAP_MAX_BYTES = 2_000_000
+
+
+def sitemaps_listed_in_robots(robots_text: str, base_url: str) -> list[str]:
+    """Absolute sitemap URLs declared with `Sitemap:` lines in robots.txt (any case)."""
+    urls: list[str] = []
+    for raw in _SITEMAP_ROBOTS_RE.findall(robots_text or ""):
+        url = urljoin(base_url, raw.strip())
+        if url.startswith(("http://", "https://")) and url not in urls:
+            urls.append(url)
+    return urls
+
+
+def analyze_sitemap(body: bytes, url: str, truncated: bool = False) -> SitemapCheck:
+    """Read a sitemap's bytes (plain or gzipped) and summarise what it lists."""
+    if body[:2] == b"\x1f\x8b":
+        try:
+            body = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(body, _SITEMAP_MAX_BYTES)
+        except zlib.error:
+            return SitemapCheck(checked=True, exists=True, url=url, error="The compressed sitemap couldn't be opened.")
+    text = body.decode("utf-8", errors="replace")
+    head = text[:4000].lower()
+    is_index = "<sitemapindex" in head
+    if not is_index and "<urlset" not in head:
+        return SitemapCheck(
+            checked=True,
+            exists=True,
+            url=url,
+            error="This file isn't an XML sitemap (no <urlset> or <sitemapindex>).",
+        )
+    return SitemapCheck(
+        checked=True,
+        exists=True,
+        url=url,
+        is_index=is_index,
+        url_count=len(re.findall(r"<loc>", text, re.IGNORECASE)),
+        count_is_partial=truncated,
+        has_lastmod="<lastmod>" in text.lower(),
+    )
+
+
+async def _fetch_capped(
+    client: httpx.AsyncClient, url: str, max_bytes: int = _SITEMAP_MAX_BYTES, max_hops: int = 5
+) -> tuple[bytes | None, int | None, bool]:
+    """GET a possibly huge file, reading at most max_bytes. Validates every hop is public.
+
+    Returns (body, status_code, truncated); body is None when the request failed.
+    """
+    current = url
+    for _ in range(max_hops + 1):
+        try:
+            await validate_public_url_async(current)
+        except ValueError:
+            return None, None, False
+        try:
+            async with client.stream("GET", current, timeout=8.0) as resp:
+                if resp.status_code in {301, 302, 303, 307, 308} and resp.headers.get("location"):
+                    current = urljoin(current, resp.headers["location"].strip())
+                    continue
+                if resp.status_code >= 400:
+                    return None, resp.status_code, False
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in resp.aiter_bytes():
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size >= max_bytes:
+                        return b"".join(chunks)[:max_bytes], resp.status_code, True
+                return b"".join(chunks), resp.status_code, False
+        except httpx.HTTPError:
+            return None, None, False
+    return None, None, False
+
+
+async def check_sitemap(client: httpx.AsyncClient, origin: str, robots_text: str) -> SitemapCheck:
+    """Find the sitemap via robots.txt `Sitemap:` lines, else /sitemap.xml, and inspect it."""
+    listed = sitemaps_listed_in_robots(robots_text, f"{origin}/")
+    candidates = [(u, "robots.txt") for u in listed[:2]] + [(f"{origin}/sitemap.xml", "default location")]
+    first_error: SitemapCheck | None = None
+    for url, source in candidates:
+        body, _, truncated = await _fetch_capped(client, url)
+        if body is None:
+            continue
+        result = analyze_sitemap(body, url, truncated)
+        result.source = source
+        result.listed_in_robots = bool(listed)
+        if not result.error:
+            return result
+        first_error = first_error or result
+    if first_error:
+        return first_error
+    return SitemapCheck(checked=True, exists=False, url=f"{origin}/sitemap.xml", listed_in_robots=bool(listed))
+
+
+def sitemap_finding(sitemap: SitemapCheck) -> AuditFinding:
+    """Plain-language finding for the sitemap check (reported, not scored)."""
+    if not sitemap.exists:
+        listed_note = (
+            "robots.txt lists a sitemap, but it didn't load."
+            if sitemap.listed_in_robots
+            else "Nothing at /sitemap.xml, and robots.txt doesn't list one."
+        )
+        return AuditFinding(
+            category="crawlers",
+            severity="warning",
+            title="No sitemap found",
+            detail=f"{listed_note} A sitemap is the list of pages bots use to find everything on your site.",
+            recommendation=(
+                "Publish /sitemap.xml with your key pages (WordPress, Shopify, Webflow and Wix can make one), "
+                "then add a line like \"Sitemap: https://yoursite.com/sitemap.xml\" to robots.txt."
+            ),
+        )
+    if sitemap.error:
+        return AuditFinding(
+            category="crawlers",
+            severity="warning",
+            title="Sitemap can't be read",
+            detail=f"{sitemap.url}: {sitemap.error}",
+            recommendation="Make sure the sitemap URL returns a valid XML sitemap, not a web page.",
+        )
+    if sitemap.is_index:
+        count = f"Points to {'at least ' if sitemap.count_is_partial else ''}{sitemap.url_count} other sitemaps"
+    else:
+        count = f"Lists {'at least ' if sitemap.count_is_partial else ''}{sitemap.url_count} pages"
+    if not sitemap.listed_in_robots:
+        return AuditFinding(
+            category="crawlers",
+            severity="warning",
+            title="Sitemap isn't listed in robots.txt",
+            detail=f"{count} at {sitemap.url}, but robots.txt doesn't point to it, so some bots won't find it.",
+            recommendation=f"Add this line to robots.txt: \"Sitemap: {sitemap.url}\"",
+        )
+    extras: list[str] = []
+    if not sitemap.has_lastmod:
+        extras.append("add <lastmod> dates so bots know which pages changed")
+    return AuditFinding(
+        category="crawlers",
+        severity="pass",
+        title="Sitemap found",
+        detail=f"{count} at {sitemap.url}.",
+        recommendation=(
+            f"Optional: {' and '.join(extras)}." if extras else "Keep it updated when you add or remove pages."
+        ),
+    )
+
+
 async def audit_website(
     url: str,
     timeout_seconds: float = 12.0,
     check_js_diff: bool = False,
     js_diff_timeout_seconds: float = 15.0,
 ) -> TechnicalAuditResult:
-    """Fetch homepage, robots.txt, and llms.txt concurrently and produce a TechnicalAuditResult."""
+    """Fetch homepage, robots.txt, llms.txt and the sitemap, and produce a TechnicalAuditResult."""
     await validate_public_url_async(url)
     parsed = urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
@@ -1074,6 +1223,12 @@ async def audit_website(
             context = ExtractedSiteContext()
 
     robots_text = robots_resp.text if (robots_resp is not None and robots_resp.status_code == 200) else ""
+    async with httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=False, headers=headers) as client:
+        try:
+            sitemap_check = await asyncio.wait_for(check_sitemap(client, origin, robots_text), timeout=12.0)
+        except TimeoutError:
+            # Slow host: report nothing rather than wrongly saying there's no sitemap.
+            sitemap_check = SitemapCheck(checked=False, url=f"{origin}/sitemap.xml")
     discovered_key_paths = [link["url"] for link in context.internal_links]
     crawler_statuses = parse_robots_txt(robots_text, key_paths=discovered_key_paths)
 
@@ -1098,12 +1253,15 @@ async def audit_website(
         schema_check=schema_check,
         answer_first=answer_first,
     )
+    if sitemap_check.checked:
+        findings.append(sitemap_finding(sitemap_check))
 
     return TechnicalAuditResult(
         readiness_score=score,
         render_check=render_check,
         crawler_statuses=crawler_statuses,
         llms_txt=llms_check,
+        sitemap=sitemap_check,
         schema_check=schema_check,
         answer_first=answer_first,
         findings=findings,

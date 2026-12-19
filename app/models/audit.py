@@ -56,6 +56,21 @@ class LlmsTxtCheck(BaseModel):
     preview: str = ""
 
 
+class SitemapCheck(BaseModel):
+    """Whether AI and search crawlers can find a list of the site's pages (sitemap.xml)."""
+
+    checked: bool = False  # False on reports made before this check existed
+    exists: bool = False
+    url: str = ""
+    source: Literal["robots.txt", "default location", ""] = ""
+    listed_in_robots: bool = False
+    is_index: bool = False  # a sitemap index that points to other sitemaps
+    url_count: int = 0
+    count_is_partial: bool = False  # only the first part of a very large file was read
+    has_lastmod: bool = False
+    error: str | None = None
+
+
 class SchemaCheck(BaseModel):
     """JSON-LD structured data extraction and validation."""
 
@@ -126,6 +141,7 @@ class TechnicalAuditResult(BaseModel):
     render_check: RenderCheck
     crawler_statuses: list[CrawlerRuleStatus] = Field(default_factory=list)
     llms_txt: LlmsTxtCheck
+    sitemap: SitemapCheck = Field(default_factory=SitemapCheck)
     schema_check: SchemaCheck
     answer_first: AnswerFirstMetrics
     findings: list[AuditFinding] = Field(default_factory=list)

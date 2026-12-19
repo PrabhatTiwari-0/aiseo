@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from app.models import (
+    SitemapCheck,
     AnswerFirstMetrics,
     BrandTrendPoint,
     AnswerFirstRewrite,
@@ -28,7 +29,19 @@ from app.models import (
     TechnicalAuditResult,
     VisibilityResult,
 )
+from app.services.auditor import sitemap_finding
 from app.services.scoring import compute_overall_score
+
+# Example sitemap: found, but not listed in robots.txt, so the finding shows an optional tip.
+_KOVA_SITEMAP = SitemapCheck(
+    checked=True,
+    exists=True,
+    url="https://kovacrm.com/sitemap.xml",
+    source="default location",
+    listed_in_robots=False,
+    url_count=48,
+    has_lastmod=True,
+)
 
 
 def build_citation_graph(report: ScanReport) -> GraphPayload:
@@ -245,6 +258,7 @@ def build_kova_sandbox_report() -> ScanReport:
             ),
         ],
         llms_txt=LlmsTxtCheck(exists=False, url="https://kovacrm.com/llms.txt"),
+        sitemap=_KOVA_SITEMAP,
         schema_check=SchemaCheck(
             found_types=["Organization"],
             block_count=1,
@@ -269,6 +283,7 @@ def build_kova_sandbox_report() -> ScanReport:
                 detail="Blocked: OAI-SearchBot. (The training bot GPTBot is also blocked.)",
                 recommendation="Unblock OAI-SearchBot on public product, pricing, and docs routes.",
             ),
+            sitemap_finding(_KOVA_SITEMAP),
             AuditFinding(
                 category="schema",
                 severity="warning",

@@ -151,16 +151,49 @@ def select_providers(
     return selected
 
 
+def mention_fraction(probe: PromptProbeResult) -> float:
+    """Share of the asks of this question that mentioned the brand (0.0–1.0)."""
+    if probe.runs > 1 and probe.mentioned_runs is not None:
+        return min(probe.mentioned_runs, probe.runs) / probe.runs
+    return 1.0 if probe.brand_mentioned else 0.0
+
+
+def merge_repeated_probes(results: list[PromptProbeResult]) -> PromptProbeResult:
+    """Collapse several asks of one question into one result that records how many mentioned the brand.
+
+    The returned answer is the majority outcome: a mentioning answer only when most asks
+    mentioned the brand (a tie counts as not mentioned), so one lucky answer can't flip it.
+    Failed asks are left out of the count; if every ask failed, the first failure is returned.
+    """
+    if not results:
+        raise ValueError("merge_repeated_probes needs at least one result")
+    ok = [r for r in results if not r.error]
+    if not ok:
+        return results[0]
+    mentioned = [r for r in ok if r.brand_mentioned]
+    majority = len(mentioned) * 2 > len(ok)
+    pool = mentioned if majority else [r for r in ok if not r.brand_mentioned]
+    # Among the answers with the majority outcome, keep the best-ranked one as the example.
+    representative = min(pool, key=lambda r: r.brand_rank if r.brand_rank is not None else 99)
+    return representative.model_copy(update={"runs": len(ok), "mentioned_runs": len(mentioned)})
+
+
 def _compute_score_stats(results: list[PromptProbeResult]) -> tuple[int, float, float | None]:
     total = max(len(results), 1)
-    mentions = sum(1 for r in results if r.brand_mentioned)
+    fractions = [mention_fraction(r) for r in results]
+    mentions = sum(fractions)
     mention_rate_pct = round((mentions / total) * 100, 1)
     ranks = [r.brand_rank for r in results if r.brand_rank is not None]
     avg_rank = round(sum(ranks) / len(ranks), 2) if ranks else None
 
+    # Rank credit is weighted by how consistently the brand was mentioned for that question.
     rank_bonus = 0.0
     if ranks:
-        per_rank_scores = [max(0.0, 1.0 - (rk - 1) * 0.2) for rk in ranks]
+        per_rank_scores = [
+            max(0.0, 1.0 - (r.brand_rank - 1) * 0.2) * frac
+            for r, frac in zip(results, fractions)
+            if r.brand_rank is not None
+        ]
         rank_bonus = (sum(per_rank_scores) / total) * 30.0
     visibility_score = max(0, min(100, round((mentions / total) * 70.0 + rank_bonus)))
     return visibility_score, mention_rate_pct, avg_rank

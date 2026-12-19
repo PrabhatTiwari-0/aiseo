@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = 12.0
     js_diff_timeout_seconds: float = 15.0
     max_concurrent_probes: int = 4
+    # AI answers vary from one ask to the next, so each live question is asked this many
+    # times and reported as "mentioned in N of M answers". Counts as one AI check for quotas.
+    visibility_repeats: int = Field(default=3, ge=1, le=5)
 
     auth_secret: str = "dev-aiseo-secret-change-in-prod"
     enforce_entitlements: bool | None = None

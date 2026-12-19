@@ -62,6 +62,8 @@ export function CompetitorTable({
 }) {
   const rows = useMemo(() => buildRows(brandName, probes), [brandName, probes]);
   const total = probes.filter((p) => !p.error).length;
+  // With repeated asks each row is one question's typical answer, so count questions.
+  const unit = probes.some((p) => (p.runs ?? 1) > 1) ? "questions" : "answers";
 
   const columns: Array<DataTableColumn<CompetitorRow>> = [
     {
@@ -84,7 +86,7 @@ export function CompetitorTable({
       width: "120px",
       render: (r) => (
         <span className="whitespace-nowrap text-body-sm tabular-nums text-ink">
-          {r.answers} of {total} answers
+          {r.answers} of {total} {unit}
         </span>
       ),
     },

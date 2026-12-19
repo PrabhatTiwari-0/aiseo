@@ -155,6 +155,8 @@ def render_pdf_report(report: ScanReport) -> bytes:
         status = f"Mentioned (#{probe.brand_rank})" if probe.brand_mentioned and probe.brand_rank else (
             "Mentioned" if probe.brand_mentioned else "ABSENT"
         )
+        if probe.runs > 1 and probe.mentioned_runs is not None:
+            status += f" - mentioned in {probe.mentioned_runs} of {probe.runs} answers"
         pdf.set_x(14)
         pdf.set_font("Helvetica", "B", 10)
         pdf.set_text_color(17, 24, 39)

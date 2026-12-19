@@ -9,7 +9,7 @@ import { SiteIcon } from "@/components/hud/ui/SiteIcon";
 import { StatusPill } from "@/components/hud/ui/StatusPill";
 import { pushToast } from "@/components/hud/ui/Toast";
 import { createOutreach } from "@/lib/api";
-import { SENTIMENT_LABEL, cleanAnswerText, highlightReply } from "@/lib/answerText";
+import { RepeatCount, SENTIMENT_LABEL, cleanAnswerText, highlightReply, repeatCount } from "@/lib/answerText";
 import { useAiseoStore } from "@/store/useAiseoStore";
 import type { PromptProbeResult } from "@/types/aiseo";
 
@@ -146,6 +146,7 @@ export function AnswerDrawer({
             ) : (
               <StatusPill tone="error">Not mentioned</StatusPill>
             )}
+            <RepeatCount probe={probe} />
             {probe.brand_mentioned && SENTIMENT_LABEL[probe.sentiment] && (
               <StatusPill tone={SENTIMENT_LABEL[probe.sentiment].tone} icon={null}>
                 {SENTIMENT_LABEL[probe.sentiment].label}
@@ -201,6 +202,15 @@ export function AnswerDrawer({
               <EngineLogo engine={probe.engine} size={14} />
               <span>{engineDisplayName(probe.engine)} reply</span>
             </div>
+            {(() => {
+              const rc = repeatCount(probe);
+              return rc ? (
+                <p className="text-caption text-ink-2">
+                  We asked this question {rc.runs} times because AI answers vary. Your brand came up in{" "}
+                  {rc.mentioned} of them. This is one of the {rc.mentioned * 2 > rc.runs ? "answers that mentioned you" : "answers that didn't"}.
+                </p>
+              ) : null;
+            })()}
             <div className="space-y-2.5 text-body leading-relaxed text-ink">
               {replyParagraphs.length > 0 ? (
                 replyParagraphs.map((para, idx) => (
