@@ -1,34 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
+import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { BrandSplash } from "@/components/brand/BrandSplash";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-const instrumentSans = Instrument_Sans({
+const geist = Geist({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
-const newsreader = Newsreader({
+// Display: wide, signage-like letters for headlines and big numbers (the market's lit signs).
+const unbounded = Unbounded({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
   variable: "--font-display",
   display: "swap",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
   variable: "--font-mono",
   display: "swap",
 });
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAFAFA" },
-    { media: "(prefers-color-scheme: dark)", color: "#0A0C0A" },
+    { media: "(prefers-color-scheme: light)", color: "#F6F5FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#07090F" },
   ],
 };
 
@@ -46,9 +45,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${instrumentSans.variable} ${newsreader.variable} ${ibmPlexMono.variable}`}
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${geist.variable} ${unbounded.variable} ${geistMono.variable}`}
     >
-      <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-accent/20">
+      <head>
+        {/* eslint-disable-next-line react/no-danger */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased ">
         <BrandSplash />
         {children}
       </body>

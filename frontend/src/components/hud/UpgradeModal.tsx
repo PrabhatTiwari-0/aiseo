@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Loader2, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
@@ -40,7 +41,7 @@ export function UpgradeModal() {
   const modal = useAiseoStore((s) => s.upgradeModal);
   const user = useAiseoStore((s) => s.user);
   const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
-  const setAuthModalOpen = useAiseoStore((s) => s.setAuthModalOpen);
+  const router = useRouter();
 
   const [loadingTier, setLoadingTier] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +54,9 @@ export function UpgradeModal() {
 
   const handleUpgrade = async (tier: PlanTier) => {
     if (!user) {
+      // Not signed in: create an account on the full page, which then continues to checkout for this plan.
       close();
-      setAuthModalOpen(true);
+      router.push(`/signup?plan=${encodeURIComponent(tier)}`);
       return;
     }
     setLoadingTier(tier);

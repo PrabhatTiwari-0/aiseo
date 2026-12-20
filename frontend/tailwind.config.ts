@@ -35,6 +35,8 @@ const config: Config = {
         "error-subtle": "var(--error-subtle)",
         "neutral-subtle": token("--neutral-subtle"),
         competitor: token("--competitor"),
+        ai: token("--ai"),
+        "ai-ink": token("--ai-ink"),
       },
       fontSize: {
         caption: ["12px", { lineHeight: "16px", fontWeight: "500" }],
@@ -66,8 +68,8 @@ const config: Config = {
         rise: "rise 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both",
       },
       boxShadow: {
-        quiet: "0 1px 2px rgba(23, 25, 22, 0.04), 0 4px 12px rgba(23, 25, 22, 0.03)",
-        "quiet-lg": "0 8px 24px rgba(23, 25, 22, 0.06), 0 1px 3px rgba(23, 25, 22, 0.04)",
+        quiet: "var(--shadow-quiet)",
+        "quiet-lg": "var(--shadow-quiet-lg)",
       },
     },
   },

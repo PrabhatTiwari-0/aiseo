@@ -53,7 +53,7 @@ function HeroScene({
   labels: ProjectedLabel[];
   labelRefs: ReturnType<typeof useLabelRefs>;
 }) {
-  const palette = useScenePalette("light");
+  const palette = useScenePalette();
   const reducedMotion = usePrefersReducedMotion();
 
   const answerEmphasis = (a: OrbitAnswer) => {
@@ -121,7 +121,7 @@ const ILLUSTRATION: OrbitSource = {
 
 /** Homepage hero: an illustration of the Answer Orbit, explaining how OpticGEO shows AI visibility. */
 export function HeroOrbit() {
-  const palette = useScenePalette("light");
+  const palette = useScenePalette();
   const reducedMotion = usePrefersReducedMotion();
   const [hover, setHover] = useState<Focus>(null);
   const labelRefs = useLabelRefs();

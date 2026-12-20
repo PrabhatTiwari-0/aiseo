@@ -19,6 +19,9 @@ function LoginContent() {
   const nextUrl = searchParams.get("url");
   const planParam = searchParams.get("plan") as PlanTier | null;
   const resetSuccess = searchParams.get("reset") === "1";
+  // Where to return after signing in (e.g. the workspace view the visitor was on). Same-site paths only.
+  const rawNext = searchParams.get("next");
+  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +57,7 @@ function LoginContent() {
         router.push(`/workspace?plan=${encodeURIComponent(planParam)}`);
         return;
       }
-      router.push(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : "/workspace");
+      router.push(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : (nextPath ?? "/workspace"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid email or password.");
     } finally {
@@ -63,12 +66,9 @@ function LoginContent() {
   };
 
   const aside = lastBrand ? (
-    <div className="space-y-2">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-[#34D399]">
-        Welcome back
-      </div>
-      <div className="text-[22px] font-semibold tracking-tight text-[#F4F5F4]">{lastBrand}</div>
-      <p className="text-[13.5px] leading-relaxed text-[#D4D4D8]">
+    <div>
+      <h2 className="font-display text-[22px] font-medium leading-tight tracking-[-0.03em] text-ink">{lastBrand}</h2>
+      <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
         Sign in to resume tracking your scans, verified readiness gains, and outreach pipeline.
       </p>
     </div>
@@ -145,7 +145,9 @@ function LoginContent() {
                 ? `/signup?url=${encodeURIComponent(nextUrl)}`
                 : planParam
                   ? `/signup?plan=${encodeURIComponent(planParam)}`
-                  : "/signup"
+                  : nextPath
+                    ? `/signup?next=${encodeURIComponent(nextPath)}`
+                    : "/signup"
             }
             className="font-medium text-accent hover:underline"
           >

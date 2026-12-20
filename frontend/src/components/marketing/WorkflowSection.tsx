@@ -85,10 +85,10 @@ export function WorkflowSection() {
   }, [reducedMotion]);
 
   return (
-    <section id="how-it-works" className="border-t border-line bg-surface py-20 sm:py-24">
+    <section id="how-it-works" className="relative isolate border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="max-w-2xl">
-          <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
+          <h2 className="font-display text-[32px] font-medium leading-[1.08] tracking-[-0.035em] text-ink sm:text-[42px]">
             From diagnostic scan to deployable fixes in one workflow.
           </h2>
         </div>
@@ -117,7 +117,7 @@ export function WorkflowSection() {
             </div>
           </div>
 
-          <ol ref={listRef} className="divide-y divide-line border-y border-line lg:order-1 lg:col-span-6">
+          <ol ref={listRef} className="divide-y divide-line/70 border-y border-line/70 lg:order-1 lg:col-span-6">
             {STEPS.map((item, i) => {
               // Steps stay full contrast (dimming made them unreadable); the dots and the
               // scene show which step is active.

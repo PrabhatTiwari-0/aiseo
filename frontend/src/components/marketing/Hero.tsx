@@ -5,52 +5,97 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Container } from "@/components/layout/Container";
-import { mapQuickAuditToRegions, XRayHero } from "@/components/marketing/XRayHero";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { NightMarketHero } from "@/components/three/NightMarketHero";
+import { exampleFindings, findingsFromResult, fixesFromResult } from "@/lib/findings";
 import { getStoredToken, quickAudit, QuickAuditFetchError, QuickAuditRateLimitError } from "@/lib/api";
 import type { QuickAuditResponse } from "@/types/aiseo";
 
-const ISSUE_CODE_LABELS: Record<string, string> = {
-  crawlers: "AI bots blocked",
-  rendering: "Content needs JavaScript",
-  schema: "No structured data",
-  llms_txt: "No /llms.txt guide",
-  content: "Hard for AI to quote",
-};
-
-/** Labels for issues where the site has something, just not enough (e.g. some JSON-LD, not all). */
-const PARTIAL_LABELS: Record<string, string> = {
-  schema: "Structured data incomplete",
-  llms_txt: "/llms.txt incomplete",
-  content: "Could be easier to quote",
-};
-
-function shortIssueLabel(
-  label: string,
-  code?: string,
-  partial = false,
-): string {
-  if (code && partial && PARTIAL_LABELS[code]) return PARTIAL_LABELS[code];
-  if (code && ISSUE_CODE_LABELS[code]) return ISSUE_CODE_LABELS[code];
-  const l = label.toLowerCase();
-  if (l.includes("llms.txt")) return "No /llms.txt guide";
-  if (l.includes("robots") || l.includes("blocked")) return "AI bots blocked";
-  if (l.includes("json-ld") || l.includes("schema")) return "No structured data";
-  if (/\bjavascript\b|\bjs\b|raw html|js-rendering/.test(l)) return "Content needs JavaScript";
-  if (l.includes("answer-first") || l.includes("q&a")) return "Hard for AI to quote";
-  return label.split(" ").slice(0, 4).join(" ");
+/** Plain-language verdict for a readiness score, so visitors know whether the number is good. */
+function verdictFor(score: number, site: string): { title: string; tone: "good" | "ok" | "bad" } {
+  if (score >= 80) return { title: `AI can read ${site} well`, tone: "good" };
+  if (score >= 60) return { title: `AI can read ${site}, with gaps`, tone: "ok" };
+  if (score >= 40) return { title: `AI struggles to read ${site}`, tone: "bad" };
+  return { title: `AI can barely read ${site}`, tone: "bad" };
 }
 
-/** True when the site has part of this area (so "No …" would be wrong). */
-function isPartial(code: string | undefined, result: QuickAuditResponse): boolean {
-  if (code === "schema") return result.jsonld_types.length > 0;
-  if (code === "llms_txt") return result.has_llms_txt;
-  if (code === "content") {
-    const area = result.score_breakdown.find((c) => c.category === "content");
-    return !!area && area.earned > 0;
-  }
-  return false;
+const VERDICT_TONE = {
+  good: { score: "text-success-ink", ring: "border-success/30", dot: "bg-success" },
+  ok: { score: "text-warning-ink", ring: "border-warning/40", dot: "bg-warning" },
+  bad: { score: "text-ink-2", ring: "border-line", dot: "border border-muted" },
+} as const;
+
+function FreeCheckVerdict({
+  result,
+  site,
+  signedIn,
+}: {
+  result: QuickAuditResponse;
+  site: string;
+  signedIn: boolean;
+}) {
+  const score = result.readiness_score;
+  const verdict = verdictFor(score, site);
+  const tone = VERDICT_TONE[verdict.tone];
+  const issues = fixesFromResult(result);
+  const gain = issues.reduce((sum, i) => sum + i.points_lost, 0);
+  const target = result.url || result.final_url;
+  const href = signedIn
+    ? `/workspace?url=${encodeURIComponent(target)}`
+    : `/signup?url=${encodeURIComponent(target)}`;
+
+  return (
+    <section
+      aria-live="polite"
+      aria-label={`Result for ${site}`}
+      className={`glass mt-5 max-w-xl rounded-[16px] p-4 sm:p-5`}
+    >
+      <div className="flex items-start gap-4">
+        <div className="shrink-0 text-center">
+          <div className={`font-display text-[46px] font-medium leading-none tracking-[-0.04em] tabular-nums ${tone.score}`}>{score}</div>
+          <div className="mt-1 text-[11px] text-muted">out of 100</div>
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-semibold leading-snug text-ink [text-wrap:balance]">{verdict.title}</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
+            {issues.length === 0
+              ? "Nothing major to fix. AI bots can get in, read your pages and find your key facts."
+              : `${issues.length} ${issues.length === 1 ? "thing" : "things"} to fix, worth up to +${gain} points.`}
+          </p>
+        </div>
+      </div>
+
+      {issues.length > 0 && (
+        <ul className="mt-4 divide-y divide-line/70 border-y border-line/70">
+          {issues.map((issue) => (
+            <li key={issue.key} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+              <span className="flex min-w-0 items-center gap-2 text-ink">
+                <span
+                  aria-hidden
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${issue.severity === "bad" ? "border border-muted" : "bg-warning"}`}
+                />
+                <span className="truncate" title={issue.label}>
+                  {issue.label}
+                </span>
+              </span>
+              <span className="shrink-0 font-medium tabular-nums text-success-ink">+{issue.points_lost}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
+        This checks whether AI can <em>read</em> your site. Whether ChatGPT, Perplexity and Gemini actually{" "}
+        <em>recommend</em> you is in the full report.
+      </p>
+      <Link
+        href={href}
+        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-accent px-4 text-[14px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
+      >
+        <span>{signedIn ? "Open the fixes in your workspace" : "Get the fixes and AI answers — free"}</span>
+        <ArrowRight className="h-4 w-4" aria-hidden />
+      </Link>
+    </section>
+  );
 }
 
 type HeroNotice = {
@@ -129,6 +174,15 @@ export function Hero() {
     setSignedIn(Boolean(getStoredToken()));
   }, []);
   const [result, setResult] = useState<QuickAuditResponse | null>(null);
+  const [wide, setWide] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const apply = () => setWide(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,24 +211,31 @@ export function Hero() {
     }
   }
 
-  const regions = result ? mapQuickAuditToRegions(result) : undefined;
+  const findings = result ? findingsFromResult(result) : exampleFindings();
+  const siteLabel = result ? domainLabel : "yourbrand.com · example";
 
   return (
-    <section id="top" className="pb-12 pt-10 sm:pb-16 sm:pt-12">
+    <section id="top" className="night-lane relative isolate overflow-hidden">
       <Container>
-        <div className="grid items-start gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-6 lg:pt-2">
-            <h1 className="font-display text-[42px] font-medium leading-[1.03] tracking-[-0.025em] text-ink sm:text-[56px] lg:text-[64px]">
-              Know why AI engines cite your{" "}
-              <em className="italic text-accent">competitors</em> instead of you.
+        <div className="grid items-center gap-2 pb-14 pt-4 sm:pb-20 lg:min-h-[calc(100svh-56px)] lg:grid-cols-12 lg:gap-6 lg:pb-16 lg:pt-6">
+          <div className="relative z-10 lg:col-span-5 lg:pointer-events-auto">
+            <h1 className="font-display text-[34px] font-medium leading-[1.08] tracking-[-0.035em] text-ink sm:text-[46px] lg:text-[52px]">
+              Know why AI engines cite your <span className="text-success-ink">competitors</span> instead of you.
             </h1>
 
-            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-ink-2">
+            <p className="mt-5 max-w-md text-[16px] leading-relaxed text-ink-2">
               See if ChatGPT, Perplexity and Gemini can read your site, and what&apos;s stopping them from recommending you. Free, 5 seconds, no sign-up.
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-              <Input
+            <form
+              onSubmit={handleSubmit}
+              className="glass relative mt-7 flex max-w-xl flex-col gap-2 rounded-[18px] p-2 transition-shadow focus-within:shadow-[0_0_0_2px_var(--ai),0_30px_80px_-30px_rgb(0_0_0/0.75)] sm:flex-row"
+            >
+              <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-warning/80 to-transparent" />
+              <label htmlFor="hero-url-input" className="sr-only">
+                Site URL to X-ray
+              </label>
+              <input
                 id="hero-url-input"
                 type="text"
                 inputMode="url"
@@ -184,22 +245,25 @@ export function Hero() {
                 required
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Enter your site URL (e.g. linear.app)"
-                aria-label="Site URL to X-ray"
-                className="h-11 flex-1"
+                placeholder="yourbusiness.com"
+                className="h-12 min-w-0 flex-1 rounded-[12px] bg-transparent px-4 text-[16px] text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none"
               />
-              <Button type="submit" variant="primary" size="lg" disabled={loading} className="shrink-0">
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>X-ray my site</span>
-                {!loading && <ArrowRight className="h-4 w-4" />}
-              </Button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-5 text-[15px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-70"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                <span>{loading ? "Reading your site…" : "X-ray my site"}</span>
+                {!loading && <ArrowRight className="h-4 w-4" aria-hidden />}
+              </button>
             </form>
 
             {notice && (
               <p
                 role={notice.tone === "error" ? "alert" : "status"}
-                className={`mt-2.5 max-w-lg text-[13px] leading-relaxed ${
-                  notice.tone === "finding" ? "text-warning-ink" : "text-error"
+                className={`mt-3 max-w-lg text-[13px] leading-relaxed ${
+                  notice.tone === "finding" ? "text-warning-ink" : "text-error-ink"
                 }`}
               >
                 {notice.text}{" "}
@@ -211,53 +275,28 @@ export function Hero() {
               </p>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-4 text-[13px]">
-              <Link href="/workspace" className="font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-                Open Workspace →
+            {result && <FreeCheckVerdict result={result} site={domainLabel} signedIn={signedIn} />}
+
+            <div className="mt-5 flex flex-wrap items-center gap-4 text-[13px]">
+              <Link href="/workspace?scan=kova-sandbox" className="font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+                See an example report →
               </Link>
             </div>
           </div>
 
-          <div className="min-h-[410px] lg:col-span-6">
-            <XRayHero
-              regions={regions}
-              source={result ? "live" : "illustration"}
-              domainLabel={domainLabel}
-              readinessScore={result?.readiness_score}
-              loading={loading}
+          <div className="hero-scene pointer-events-none relative order-first -mx-5 h-[300px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
+            <NightMarketHero
+              findings={findings}
+              phase={loading ? "scanning" : result ? "result" : "example"}
+              showLabels={wide}
+              wide={wide}
+              siteLabel={siteLabel}
+              label={
+                result
+                  ? `Lens reading ${domainLabel}: ${findings.map((f) => f.label).join("; ")}`
+                  : "Example: Lens reading a sample site and marking what AI can and can't read"
+              }
             />
-
-            {result && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
-                <div className="flex flex-wrap gap-1.5">
-                  {result.top_issues.slice(0, 3).map((issue) => (
-                    <span
-                      key={issue.label}
-                      title={issue.label}
-                      className={`rounded-[6px] border px-2 py-0.5 text-[11px] ${
-                        issue.severity === "bad"
-                          ? "border-error/30 bg-error/10 text-error"
-                          : "border-warning/30 bg-warning/10 text-warning"
-                      }`}
-                    >
-                      {shortIssueLabel(issue.label, issue.code, isPartial(issue.code, result))}
-                      {issue.points_lost > 0 ? ` · −${issue.points_lost}` : ""}
-                    </span>
-                  ))}
-                </div>
-                <Link
-                  href={
-                    signedIn
-                      ? `/workspace?url=${encodeURIComponent(result.url || result.final_url)}`
-                      : `/signup?url=${encodeURIComponent(result.url || result.final_url)}`
-                  }
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
-                >
-                  <span>{signedIn ? "Open fixes in workspace" : "Get the full fix list — free"}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       </Container>

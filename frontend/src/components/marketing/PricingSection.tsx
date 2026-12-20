@@ -235,7 +235,7 @@ export function PricingSection({
   }, [billingPlans]);
 
   return (
-    <section id="pricing" className="border-t border-line py-14 sm:py-16">
+    <section id="pricing" className="relative isolate border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-xl">
@@ -278,10 +278,10 @@ export function PricingSection({
             return (
               <div
                 key={card.plan.tier}
-                className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[12px] border p-6 md:w-auto ${
+                className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[18px] border p-6 md:w-auto ${
                   card.featured
-                    ? "order-first border-accent bg-surface shadow-quiet-lg ring-1 ring-accent/25 md:order-none"
-                    : "border-line bg-surface"
+                    ? "glass order-first !border-accent/70 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--accent)_45%,transparent),0_40px_90px_-40px_color-mix(in_srgb,var(--accent)_55%,transparent)] md:order-none"
+                    : "glass"
                 }`}
               >
                 <div>
@@ -297,7 +297,7 @@ export function PricingSection({
 
                   <div className="mt-5">
                     <div className="flex items-baseline gap-1">
-                      <span className="text-[34px] font-semibold tabular-nums text-ink">
+                      <span className="font-display text-[34px] font-medium tracking-[-0.04em] tabular-nums text-ink">
                         ${price}
                       </span>
                       <span className="text-[13px] text-muted">/month</span>
@@ -364,7 +364,7 @@ export function PricingSection({
 
             {showMatrix && (
               <div
-                className="mt-5 overflow-x-auto rounded-[12px] border border-line bg-surface"
+                className="glass mt-5 overflow-x-auto rounded-[16px]"
                 tabIndex={0}
                 role="region"
                 aria-label="Plan comparison (scrolls sideways)"
@@ -405,7 +405,7 @@ export function PricingSection({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-line bg-subtle px-5 py-4 text-[13px]">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 glass rounded-[16px] px-5 py-4 text-[13px]">
               <div>
                 <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
                 <span className="text-ink-2">

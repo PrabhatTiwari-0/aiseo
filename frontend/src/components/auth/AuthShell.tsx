@@ -1,72 +1,127 @@
 "use client";
 
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { CheckCircle2, Sparkles } from "lucide-react";
-
 import { BrandWordmark } from "@/components/brand/LogoMark";
-import { DynamicAuth3DOrbit } from "@/components/three/DynamicScenes";
+import { NightMarketHero } from "@/components/three/NightMarketHero";
+import type { Finding, ScenePhase } from "@/components/three/NightMarketScene";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { exampleFindings } from "@/lib/findings";
 
+export type AuthScene = {
+  findings: Finding[];
+  siteLabel: string;
+  phase: ScenePhase;
+  /** Screen-reader description of what the scene shows. */
+  label: string;
+};
+
+const EXAMPLE_SCENE: AuthScene = {
+  findings: exampleFindings(),
+  siteLabel: "yourbrand.com · example",
+  phase: "example",
+  label: "Example: Lens reading a sample site and marking what AI can and can't read",
+};
+
+/**
+ * Full-page sign in / sign up / reset. The same Night Market lane as the site: the form is a
+ * glass stall sign on the left, and on desktop Lens reads a stall on the right (the visitor's own
+ * site when we have their free check, otherwise the worked example).
+ */
 export function AuthShell({
   title,
   subtitle,
   children,
   aside,
+  scene,
 }: {
   title: string;
   subtitle: string;
   children: ReactNode;
   aside?: ReactNode;
+  scene?: AuthScene;
 }) {
+  const s = scene ?? EXAMPLE_SCENE;
+  const asideContent = aside ?? <DefaultAuthAside />;
+
   return (
-    <main className="min-h-screen bg-canvas text-ink">
-      <div className="grid min-h-screen w-full lg:grid-cols-12">
-        <div className="flex flex-col justify-between px-6 py-8 sm:px-10 lg:col-span-6 lg:px-14 lg:py-12">
-          <div className="mx-auto w-full max-w-md lg:mx-0 lg:ml-auto lg:mr-8">
-            <Link href="/" className="inline-flex items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-              <BrandWordmark />
-            </Link>
+    <main className="night-lane relative isolate flex min-h-[100svh] flex-col overflow-hidden text-ink">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 px-5 sm:px-8 lg:px-12">
+        <Link
+          href="/"
+          className="inline-flex items-center rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          <BrandWordmark />
+        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            <span>Back to site</span>
+          </Link>
+          <ThemeToggle />
+        </div>
+      </header>
 
-            <div className="mt-8 max-w-md sm:mt-10">
-              <h1 className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[36px]">
-                {title}
-              </h1>
-              <p className="mt-2.5 text-[14px] leading-relaxed text-ink-2">{subtitle}</p>
+      <div className="relative grid flex-1 lg:grid-cols-12">
+        <section className="relative z-10 flex flex-col justify-center px-5 pb-10 pt-6 sm:px-8 lg:col-span-5 lg:px-12 lg:pb-16 lg:pt-0">
+          <div className="mx-auto w-full max-w-[440px] lg:mx-0 lg:ml-auto">
+            <h1 className="font-display text-[30px] font-medium leading-[1.08] tracking-[-0.035em] text-ink [text-wrap:balance] sm:text-[38px]">
+              {title}
+            </h1>
+            <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-ink-2">{subtitle}</p>
 
-              <div className="mt-6">{children}</div>
+            <div className="glass relative mt-7 rounded-[18px] p-5 sm:p-6">
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-warning/80 to-transparent"
+              />
+              {children}
             </div>
 
-            {/* Below the form on phones: the form is the task, the aside is context. */}
-            {aside && (
-              <div className="mt-10 rounded-[12px] border border-white/15 bg-[#090D0B] p-4 text-[#F4F5F4] lg:hidden">
-                {aside}
-              </div>
-            )}
+            {/* Phones: the form is the task; the context follows it, plain, with no 3D. */}
+            <div className="mt-10 border-t border-line/70 pt-6 lg:hidden">{asideContent}</div>
+
+            <p className="mt-8 text-[12px] leading-relaxed text-muted">
+              By continuing, you agree to OpticGEO&apos;s{" "}
+              <Link href="/terms" className="text-ink-2 underline underline-offset-2 hover:text-ink">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="text-ink-2 underline underline-offset-2 hover:text-ink">
+                Privacy Policy
+              </Link>
+              .
+            </p>
           </div>
+        </section>
 
-          <p className="mx-auto mt-8 w-full max-w-md text-[12px] text-muted lg:mx-0 lg:ml-auto lg:mr-8">
-            By continuing, you agree to OpticGEO&apos;s{" "}
-            <Link href="/terms" className="text-ink-2 underline hover:text-ink">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy" className="text-ink-2 underline hover:text-ink">
-              Privacy Policy
-            </Link>
-            .
-          </p>
-        </div>
-
-        <aside className="relative hidden overflow-hidden border-l border-line bg-[#090D0B] px-10 py-12 lg:col-span-6 lg:flex lg:flex-col lg:items-center lg:justify-center">
-          <DynamicAuth3DOrbit />
-
+        <aside className="relative hidden flex-col lg:col-span-7 lg:flex">
+          {/* Fade top and bottom so the lane's beams never stop at a hard canvas edge. */}
           <div
-            className="pointer-events-none relative z-10 w-full max-w-md rounded-[16px] border border-white/15 p-6 text-[#F4F5F4] shadow-2xl backdrop-blur-xl"
-            style={{ backgroundColor: "rgba(11, 15, 13, 0.78)" }}
+            className="pointer-events-none relative min-h-[440px] flex-1"
+            style={{
+              WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 14%, #000 78%, transparent 100%)",
+              maskImage: "linear-gradient(to bottom, transparent 0, #000 14%, #000 78%, transparent 100%)",
+            }}
           >
-            <div className="pointer-events-auto">{aside ?? <DefaultAuthAside />}</div>
+            <div className="absolute inset-0">
+              <NightMarketHero
+                findings={s.findings}
+                phase={s.phase}
+                showLabels
+                wide
+                offsetX={0.75}
+                siteLabel={s.siteLabel}
+                label={s.label}
+              />
+            </div>
           </div>
+          <div className="relative z-10 -mt-6 max-w-[460px] px-12 pb-14 xl:ml-[8%]">{asideContent}</div>
         </aside>
       </div>
     </main>
@@ -81,18 +136,14 @@ export function DefaultAuthAside() {
     "Track visibility & trusted third-party citations weekly",
   ];
   return (
-    <div className="space-y-4">
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#34D399]">
-        <Sparkles className="h-3 w-3" aria-hidden />
-        Full-loop AI visibility
-      </span>
-      <h2 className="font-display text-[25px] font-medium leading-tight tracking-[-0.02em] text-[#F4F5F4]">
+    <div>
+      <h2 className="font-display text-[22px] font-medium leading-tight tracking-[-0.03em] text-ink">
         Turn AI invisibility into verifiable fixes.
       </h2>
-      <ul className="space-y-2.5 text-[13.5px] text-[#D4D4D8]">
+      <ul className="mt-4 space-y-2.5 text-[14px] text-ink-2">
         {steps.map((step) => (
           <li key={step} className="flex items-start gap-2.5">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#34D399]" aria-hidden />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
             <span>{step}</span>
           </li>
         ))}

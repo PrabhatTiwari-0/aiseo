@@ -15,6 +15,8 @@ import {
 import { useMemo, useState } from "react";
 
 import { StatusPill } from "@/components/hud/ui/StatusPill";
+import { LensMascot } from "@/components/lens/LensMascot";
+import { useLens } from "@/components/lens/lensStore";
 import { pushToast } from "@/components/hud/ui/Toast";
 import {
   authHeaders,
@@ -56,6 +58,7 @@ export function TopBar() {
   const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
   const isScanning = useAiseoStore((s) => s.isScanning);
   const scanTarget = useAiseoStore((s) => s.scanTarget);
+  const startTour = useLens((s) => s.startTour);
 
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -199,6 +202,19 @@ export function TopBar() {
 
       {/* Right: theme, Command+K, Export menu, primary New scan CTA */}
       <div className="flex shrink-0 items-center gap-2">
+        {report && !showingLiveScan && (
+          <button
+            type="button"
+            onClick={() => startTour(true)}
+            data-lens="lens-help"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-canvas transition-colors hover:bg-neutral-subtle"
+            aria-label="Show me around"
+            title="Show me around (tour with Lens)"
+          >
+            <LensMascot bare size={22} />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setTheme(theme === "light" ? "dark" : "light")}

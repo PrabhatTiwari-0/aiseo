@@ -5,11 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { AnswersView } from "@/components/hud/AnswersView";
 import { AppSidebar } from "@/components/hud/AppSidebar";
-import { AuthModal } from "@/components/hud/AuthModal";
 import { CommandBar } from "@/components/hud/CommandBar";
 import { FirstAuditView } from "@/components/hud/FirstAuditView";
 import { FixesStudio } from "@/components/hud/FixesStudio";
 import { LiveScanView } from "@/components/hud/LiveScanView";
+import { LensGuide } from "@/components/lens/LensGuide";
 import { OutreachBoard } from "@/components/hud/OutreachBoard";
 import { OverviewView } from "@/components/hud/OverviewView";
 import { ScanModal } from "@/components/hud/ScanModal";
@@ -322,8 +322,8 @@ function WorkspaceShell() {
             )}
           </main>
         )}
-        <AuthModal />
         <UpgradeModal />
+        <LensGuide />
         <ToastViewport />
       </div>
     </div>

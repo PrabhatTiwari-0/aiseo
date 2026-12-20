@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Accessibility check: opens every main page in headless Chrome and runs axe-core
- * (WCAG 2.0/2.1/2.2 A + AA, plus axe best practices) on desktop, phone and dark mode.
+ * (WCAG 2.0/2.1/2.2 A + AA, plus axe best practices) on desktop and phone (light) and desktop (dark).
  *
  * Fails (exit 1) on any critical, serious or moderate problem. Minor ones are printed only.
  *
@@ -57,23 +57,11 @@ const PAGES = [
 const VIEWS = [
   { name: "desktop", width: 1440, height: 900, mobile: false, dark: false },
   { name: "phone", width: 390, height: 844, mobile: true, dark: false },
-  // Dark mode exists in the workspace only (toggled from the top bar).
-  { name: "dark", width: 1440, height: 900, mobile: false, dark: true, onlyWorkspace: true },
+  // The whole site has light (day) and dark (night) themes; the saved choice picks one.
+  { name: "dark", width: 1440, height: 900, mobile: false, dark: true },
 ];
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function switchToDark(page) {
-  for (const button of await page.$$("button")) {
-    const label = await button.evaluate((el) => el.getAttribute("aria-label") || "");
-    if (/dark theme/i.test(label)) {
-      await button.click();
-      await wait(600);
-      return true;
-    }
-  }
-  return false;
-}
 
 async function main() {
   const chromePath = CHROME_CANDIDATES.find((p) => existsSync(p));
@@ -105,13 +93,14 @@ async function main() {
         const pageErrors = [];
         page.on("pageerror", (err) => pageErrors.push(err.message));
         // Skip the one-time brand splash so axe sees the real page.
-        await page.evaluateOnNewDocument(() => {
+        await page.evaluateOnNewDocument((theme) => {
           try {
             sessionStorage.setItem("opticgeo.splashSeen", "1");
+            localStorage.setItem("opticgeo.theme", theme);
           } catch {
             /* storage unavailable */
           }
-        });
+        }, view.dark ? "dark" : "light");
 
         const response = await page
           .goto(`${BASE_URL}${path}`, { waitUntil: "networkidle0", timeout: 60_000 })
@@ -125,7 +114,6 @@ async function main() {
         }
         if (response.status() >= 400) failures.push(`${label}: HTTP ${response.status()}`);
         await wait(2000);
-        if (view.dark && !(await switchToDark(page))) failures.push(`${label}: dark theme toggle not found`);
 
         await page.evaluate(AXE_SOURCE);
         const violations = await page.evaluate(async () => {

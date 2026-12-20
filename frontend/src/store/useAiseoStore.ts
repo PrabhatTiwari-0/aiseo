@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { applyTheme, readDocumentTheme } from "@/lib/theme";
+
 import { worstLayerIndex } from "@/lib/layers";
 import { AUTH_TOKEN_KEY, EXAMPLE_SCAN_ID, type PlannedProbe, type ScanStageEvent } from "@/lib/api";
 
@@ -72,7 +74,6 @@ interface AiseoState {
   scanPrefill: { url: string; brand: string } | null;
   mobileSidebarOpen: boolean;
   user: UserProfile | null;
-  authModalOpen: boolean;
   upgradeModal: { open: boolean; requiredPlan?: PlanTier; reason?: string };
 
   selectedNodeId: string | null;
@@ -114,7 +115,6 @@ interface AiseoState {
   setScanPrefill: (prefill: { url: string; brand: string } | null) => void;
   setMobileSidebarOpen: (open: boolean) => void;
   setAuthSession: (token: string | null, user: UserProfile | null) => void;
-  setAuthModalOpen: (open: boolean) => void;
   setUpgradeModal: (modal: { open: boolean; requiredPlan?: PlanTier; reason?: string }) => void;
   setSelectedNodeId: (id: string | null) => void;
   setHoveredNodeId: (id: string | null) => void;
@@ -135,7 +135,7 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   graph: null,
   history: [],
 
-  theme: "light",
+  theme: readDocumentTheme(),
   activeWorkspace: "overview",
   renderDimension: "2d",
   engineFilter: "all",
@@ -147,7 +147,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   scanPrefill: null,
   mobileSidebarOpen: false,
   user: null,
-  authModalOpen: false,
   upgradeModal: { open: false },
 
   selectedNodeId: null,
@@ -170,7 +169,10 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   scanError: null,
   scanResult: null,
 
-  setTheme: (theme) => set({ theme }),
+  setTheme: (theme) => {
+    applyTheme(theme);
+    set({ theme });
+  },
   setHealth: (health) => set({ health }),
   setReportAndGraph: (report, graph) => {
     if (typeof window !== "undefined" && report.id !== EXAMPLE_SCAN_ID && report.brand_name) {
@@ -226,7 +228,6 @@ export const useAiseoStore = create<AiseoState>((set) => ({
     }
     set({ user });
   },
-  setAuthModalOpen: (authModalOpen) => set({ authModalOpen }),
   setUpgradeModal: (upgradeModal) => set({ upgradeModal }),
   setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
   setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),

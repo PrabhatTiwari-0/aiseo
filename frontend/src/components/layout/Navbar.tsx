@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Container } from "@/components/layout/Container";
 import { BrandWordmark } from "@/components/brand/LogoMark";
 import { ButtonLink } from "@/components/ui/Button";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 const PRODUCT_MENU = [
   { href: "/workspace?tab=answers", label: "AI answers", desc: "See what AI says about you" },
@@ -66,7 +67,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/55 backdrop-blur-xl">
       <Container className="flex h-14 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center focus-visible:outline-none">
@@ -127,6 +128,7 @@ export function Navbar() {
         </div>
 
         <div className="hidden items-center gap-2.5 md:flex">
+          <ThemeToggle />
           <ButtonLink href="/login" variant="ghost" size="sm">
             Sign in
           </ButtonLink>
@@ -135,15 +137,18 @@ export function Navbar() {
           </ButtonLink>
         </div>
 
+        <div className="flex items-center gap-2 md:hidden">
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-line bg-surface text-ink md:hidden"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-line/70 text-ink"
         >
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
+        </div>
       </Container>
 
       {mobileOpen &&

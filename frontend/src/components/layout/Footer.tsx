@@ -5,7 +5,7 @@ import { Container } from "@/components/layout/Container";
 
 export function Footer() {
   return (
-    <footer className="border-t border-line bg-surface py-14">
+    <footer className="border-t border-line/60 bg-canvas py-14">
       <Container>
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">

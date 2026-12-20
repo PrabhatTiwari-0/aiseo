@@ -2,6 +2,7 @@
 
 import {
   Box,
+  CircleHelp,
   CheckSquare,
   Compass,
   FileSearch,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useLens } from "@/components/lens/lensStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { fetchSandbox, fetchScanWithGraph } from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
@@ -180,6 +182,13 @@ export function CommandBar() {
           },
         ]
       : []),
+    {
+      id: "lens-tour",
+      label: "Show me around (tour with Lens)",
+      shortcut: "",
+      icon: CircleHelp,
+      run: () => useLens.getState().startTour(true),
+    },
     {
       id: "toggle-theme",
       label: `Switch to ${theme === "light" ? "dark" : "light"} theme`,

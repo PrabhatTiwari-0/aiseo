@@ -44,13 +44,3 @@ export const DynamicSiteXRayStack = dynamic(
     ),
   },
 );
-
-export const DynamicAuth3DOrbit = dynamic(
-  () => import("@/components/three/Auth3DBackdrop").then((m) => m.Auth3DBackdrop),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-full w-full bg-[#090D0B] bg-[radial-gradient(circle_at_50%_45%,rgba(16,185,129,0.18),transparent_62%)]" />
-    ),
-  },
-);

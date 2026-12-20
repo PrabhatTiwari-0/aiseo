@@ -30,7 +30,7 @@ function WorkflowLayers({
   progressRef: MutableRefObject<number>;
   activeStep: number;
 }) {
-  const palette = useScenePalette("dark");
+  const palette = useScenePalette();
   const groupRef = useRef<THREE.Group | null>(null);
   const layerRefs = useRef<(THREE.Group | null)[]>([]);
   const ringRef = useRef<THREE.Mesh | null>(null);
@@ -38,11 +38,12 @@ function WorkflowLayers({
 
   const slabSpecs = useMemo(
     () => [
-      { color: "#141814", edge: "#EF4444", w: 3.4, d: 2.2 },
-      { color: "#161B16", edge: "#10B981", w: 3.2, d: 2.05 },
-      { color: "#181E18", edge: "#F59E0B", w: 3.0, d: 1.9 },
-      { color: "#1A211A", edge: "#10B981", w: 2.8, d: 1.75 },
-      { color: "#132920", edge: "#34D399", w: 2.6, d: 1.6 },
+      // Night Market lights: an unread layer stays unlit (grey edge); amber = needs work; emerald = readable.
+      { color: "#0E1526", edge: "#4B566C", w: 3.4, d: 2.2 },
+      { color: "#101829", edge: "#34D399", w: 3.2, d: 2.05 },
+      { color: "#121A2B", edge: "#FFB547", w: 3.0, d: 1.9 },
+      { color: "#141D30", edge: "#34D399", w: 2.8, d: 1.75 },
+      { color: "#132A2A", edge: "#34D399", w: 2.6, d: 1.6 },
     ],
     [],
   );
@@ -135,11 +136,11 @@ export function ScrollWorkflowScene({
   progressRef: MutableRefObject<number>;
   invalidateRef: MutableRefObject<(() => void) | null>;
 }) {
-  const palette = useScenePalette("dark");
+  const palette = useScenePalette();
   const stage = STAGE_LABELS[activeStep] ?? STAGE_LABELS[0];
 
   return (
-    <div className="relative h-[320px] w-full overflow-hidden rounded-[12px] border border-[#222722] bg-[#0A0C0A] shadow-quiet-lg">
+    <div className="glass relative h-[320px] w-full overflow-hidden rounded-[16px]">
       <SceneShell
         camera={{ position: [4.6, 2.5, 6.0], fov: 36 }}
         frameloop="demand"

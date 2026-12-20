@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink, Sparkles } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import Link from "next/link";
 
 import { Container } from "@/components/layout/Container";
@@ -18,15 +18,11 @@ const SOURCES = [
 
 export function ProofSection() {
   return (
-    <section className="border-t border-line bg-surface/60 py-14 sm:py-16">
+    <section className="relative isolate overflow-hidden border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink-2">
-              <Sparkles className="h-3 w-3 text-accent" aria-hidden />
-              Real buyer shortlist problem
-            </span>
-            <h2 className="font-display text-[30px] font-medium leading-[1.12] tracking-[-0.02em] text-ink sm:text-[38px]">
+            <h2 className="font-display text-[30px] font-medium leading-[1.1] tracking-[-0.035em] text-ink sm:text-[40px]">
               This is what AI tells your buyers.
             </h2>
             <p className="text-[15px] leading-relaxed text-ink-2">
@@ -44,9 +40,9 @@ export function ProofSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-[12px] border border-line bg-surface shadow-quiet-lg">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/60 px-4 py-3">
+          <div className="relative lg:col-span-7">
+            <div className="glass overflow-hidden rounded-[18px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-subtle/40 px-4 py-3">
                 <div className="text-[13px] font-medium text-ink">
                   “What&apos;s the best CRM for a 10-person startup?”
                 </div>
@@ -76,7 +72,7 @@ export function ProofSection() {
                   {COMPETITORS.map((c) => (
                     <div
                       key={c.name}
-                      className="flex items-start gap-2.5 rounded-[8px] border border-line bg-canvas px-3 py-2 text-[13px]"
+                      className="flex items-start gap-2.5 rounded-[10px] border border-line/70 bg-canvas/60 px-3 py-2 text-[13px]"
                     >
                       <span className="font-mono text-[11px] font-semibold text-muted">
                         {c.rank}
@@ -88,14 +84,14 @@ export function ProofSection() {
                     </div>
                   ))}
 
-                  <div className="flex items-center justify-between gap-2 rounded-[8px] border border-dashed border-error/50 bg-error-subtle/40 px-3 py-2 text-[13px]">
+                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-dashed border-muted/60 bg-transparent px-3 py-2 text-[13px]">
                     <div className="min-w-0">
-                      <div className="font-medium text-error-ink">Your brand</div>
+                      <div className="font-medium text-ink-2">Your brand</div>
                       <div className="truncate text-[12px] text-ink-2">
                         Excluded · blocked crawler or hidden pricing
                       </div>
                     </div>
-                    <span className="shrink-0 text-[11px] text-error-ink">Missing</span>
+                    <span className="shrink-0 text-[11px] text-muted">Not in the answer</span>
                   </div>
                 </div>
 

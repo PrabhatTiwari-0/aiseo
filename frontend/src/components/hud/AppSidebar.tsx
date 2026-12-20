@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -85,7 +86,10 @@ export function AppSidebar() {
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
-  const setAuthModalOpen = useAiseoStore((s) => s.setAuthModalOpen);
+  const router = useRouter();
+  // Sign-in is a full page; come back to this exact workspace view afterwards.
+  const goToSignIn = () =>
+    router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   const setAuthSession = useAiseoStore((s) => s.setAuthSession);
   const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
 
@@ -251,6 +255,7 @@ export function AppSidebar() {
             type="button"
             disabled={liveScanOpen && isScanning}
             onClick={() => openTab(id)}
+            data-lens={`nav-${id}`}
             title={collapsed ? label : undefined}
             aria-current={active ? "page" : undefined}
             className={`flex h-9 w-full items-center rounded-control px-2.5 text-body transition-colors disabled:opacity-45 ${
@@ -537,7 +542,7 @@ export function AppSidebar() {
               <div className={`flex items-center gap-1.5 ${collapsed ? "justify-center" : "justify-between"}`}>
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={goToSignIn}
                   title="Sign in"
                   className={`flex min-h-[36px] flex-1 items-center gap-2 rounded-control px-2.5 text-body-sm font-medium text-ink-2 hover:bg-neutral-subtle hover:text-ink ${
                     collapsed ? "justify-center" : ""
@@ -574,6 +579,7 @@ export function AppSidebar() {
               key={id}
               type="button"
               onClick={() => openTab(id)}
+              data-lens={`nav-${id}`}
               disabled={liveScanOpen && isScanning}
               className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-caption ${
                 active ? "font-semibold text-accent-ink" : "text-ink-2"
@@ -681,7 +687,7 @@ export function AppSidebar() {
                     type="button"
                     onClick={() => {
                       setMoreOpen(false);
-                      setAuthModalOpen(true);
+                      goToSignIn();
                     }}
                     className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-btn border border-line bg-canvas text-body-sm font-medium text-ink"
                   >

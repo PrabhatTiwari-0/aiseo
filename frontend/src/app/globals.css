@@ -3,31 +3,32 @@
 @tailwind utilities;
 
 :root {
+  /* The market by day: lavender-white ground, frosted glass, the same four lights deepened for contrast. */
   color-scheme: light;
-  --bg: #FAFAFA;
+  --bg: #F6F5FB;
   --surface: #FFFFFF;
-  --surface-2: #F4F4F5;
-  --text: #09090B;
-  --text-2: #52525B;
-  --muted: #71717A;
-  --border: #E4E4E7;
+  --surface-2: #F0EFF7;
+  --text: #0B0D17;
+  --text-2: #4A5068;
+  --muted: #687089;
+  --border: #E3E2EE;
   /* #047857 (emerald-700): 5.5:1 on white, for text and white-on-accent buttons (WCAG AA). */
   --accent: #047857;
   --accent-hover: #065F46;
   --accent-fg: #FFFFFF;
   --success: #10B981;
   --warning: #F59E0B;
-  --error: #EF4444;
+  --error: #E5484D;
   --accent-solid: #047857;
   --accent-ink: #047857;
   --success-ink: #047857;
   --warning-ink: #92400E;
   --error-ink: #B91C1C;
-  --success-subtle: color-mix(in srgb, var(--success) 8%, transparent);
-  --warning-subtle: color-mix(in srgb, var(--warning) 8%, transparent);
+  --success-subtle: color-mix(in srgb, var(--success) 9%, transparent);
+  --warning-subtle: color-mix(in srgb, var(--warning) 10%, transparent);
   --error-subtle: color-mix(in srgb, var(--error) 8%, transparent);
-  --neutral-subtle: #F4F4F5;
-  --competitor: #A1A1AA;
+  --neutral-subtle: #EFEEF6;
+  --competitor: #A3A6B8;
   /* Rank heat ramp (accent over surface; validated ordinal, light end >= 2:1).
      --heat-1 is rank #1 (strongest). Each has a text ink chosen for >= 4.5:1. */
   --heat-1: #059669;
@@ -36,39 +37,49 @@
   --heat-2-ink: #09090B;
   --heat-3: #A7F3D0;
   --heat-3-ink: #09090B;
+  --ai: #6D5BF5;
+  --ai-ink: #5B47E0;
+  --shadow-quiet: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(40 30 90 / 0.05), 0 8px 24px -12px rgb(40 30 90 / 0.12);
+  --shadow-quiet-lg: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 24px 60px -24px rgb(40 30 90 / 0.22), 0 2px 6px rgb(40 30 90 / 0.06);
 }
 
+/* Night Market: the default world. A blue-black lane with exactly four lights, one job each:
+   emerald = AI can read you / recommended, amber = needs work, violet = AI's light, white = text.
+   Red stays only for genuine errors and destructive actions. */
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0A0C0A;
-  --surface: #121512;
-  --surface-2: #181C18;
-  --text: #F4F5F4;
-  --text-2: #A1A8A1;
-  --muted: #8A928A;
-  --border: #222722;
-  --accent: #10B981;
-  --accent-hover: #34D399;
-  --accent-fg: #051B11;
-  --success: #10B981;
-  --warning: #F59E0B;
-  --error: #EF4444;
-  --accent-solid: #10B981;
+  --bg: #07090F;
+  --surface: #0D111B;
+  --surface-2: #121826;
+  --text: #EEF2F7;
+  --text-2: #A9B3C7;
+  --muted: #8592AA;
+  --border: #1E2636;
+  --accent: #34D399;
+  --accent-hover: #6EE7B7;
+  --accent-fg: #04140D;
+  --success: #34D399;
+  --warning: #FFB547;
+  --error: #FF6B6B;
+  --ai: #8B7BFF;
+  --ai-ink: #B3A8FF;
+  --accent-solid: #34D399;
   --accent-ink: #34D399;
   --success-ink: #34D399;
-  --warning-ink: #FBBF24;
-  --error-ink: #F87171;
-  --success-subtle: color-mix(in srgb, var(--success) 14%, transparent);
-  --warning-subtle: color-mix(in srgb, var(--warning) 14%, transparent);
-  --error-subtle: color-mix(in srgb, var(--error) 14%, transparent);
-  --neutral-subtle: #1C1F1C;
-  --competitor: #52525B;
-  /* On a dark surface, stronger ranks are brighter emerald. */
-  --heat-1: #10B981;
-  --heat-1-ink: #051B11;
+  --warning-ink: #FFC46B;
+  --error-ink: #FF8A8A;
+  --success-subtle: color-mix(in srgb, var(--success) 13%, transparent);
+  --warning-subtle: color-mix(in srgb, var(--warning) 13%, transparent);
+  --error-subtle: color-mix(in srgb, var(--error) 13%, transparent);
+  --neutral-subtle: #161D2C;
+  --competitor: #4B566C;
+  --shadow-quiet: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.55);
+  --shadow-quiet-lg: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 60px -20px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
+  --heat-1: #34D399;
+  --heat-1-ink: #04140D;
   --heat-2: #059669;
   --heat-2-ink: #FFFFFF;
-  --heat-3: #1E3A2F;
+  --heat-3: #163A30;
   --heat-3-ink: #D1FAE5;
 }
 
@@ -109,6 +120,75 @@ a {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Night Market glass: stall panels lit from inside, a hairline rim catching the light. */
+.glass {
+  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), 0 30px 80px -30px rgb(0 0 0 / 0.75);
+}
+:root:not([data-theme="dark"]) .glass {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 30px 70px -34px rgb(40 30 90 / 0.28);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* The hero canvas: on phones a feathered window above the copy; on desktop the whole lane, fading out at the bottom. */
+.hero-scene {
+  -webkit-mask-image: radial-gradient(80% 75% at 50% 50%, #000 60%, transparent 100%);
+  mask-image: radial-gradient(80% 75% at 50% 50%, #000 60%, transparent 100%);
+}
+@media (min-width: 1024px) {
+  .hero-scene {
+    -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+    mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  }
+}
+
+/* The lane: deep ground, violet haze from AI's light, a faint emerald lantern low left. */
+.night-lane {
+  background:
+    radial-gradient(60% 50% at 78% 18%, color-mix(in srgb, var(--ai) 22%, transparent), transparent 70%),
+    var(--bg);
+}
+::selection {
+  background: color-mix(in srgb, var(--ai) 40%, transparent);
+  color: var(--text);
+}
+
+/* Lens, the guide mascot: blink, wave, and the control it is pointing at. */
+.lens-blink {
+  animation: lens-blink 5.5s ease-in-out infinite;
+}
+.lens-wave {
+  animation: lens-wave 0.6s ease-in-out 3 alternate;
+}
+@keyframes lens-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes lens-wave {
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(14deg); }
+}
+[data-lens-active="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: lens-ping 1.3s cubic-bezier(0.2, 0.7, 0.2, 1) 2;
+}
+@keyframes lens-ping {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  to { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent); }
 }
 
 .tabular-nums {

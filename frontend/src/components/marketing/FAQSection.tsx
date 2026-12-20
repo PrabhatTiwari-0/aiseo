@@ -54,7 +54,7 @@ const FAQ_ITEMS: AccordionItem[] = [
 
 export function FAQSection() {
   return (
-    <section id="faq" className="border-t border-line bg-surface py-14 sm:py-16">
+    <section id="faq" className="border-t border-line/60 py-20 sm:py-24">
       <Container>
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">

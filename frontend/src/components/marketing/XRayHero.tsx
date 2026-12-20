@@ -24,7 +24,7 @@ export interface XRayRegion {
 const TONE: Record<Tone, string> = { bad: "#EF4444", warn: "#F59E0B", good: "#10B981" };
 const TONE_MARK: Record<Tone, string> = { bad: "✕", warn: "!", good: "✓" };
 
-const DEFAULT_REGIONS: XRayRegion[] = [
+export const DEFAULT_REGIONS: XRayRegion[] = [
   {
     id: "nav",
     rows: "1",
@@ -296,12 +296,15 @@ export function XRayHero({
       tl.to(lens.current, { x: c.x, y: c.y, duration: 0.9, ease: "power2.inOut" });
       tl.to({}, { duration: 1.0 });
     });
+    // On a live result, get out of the way after one tour so the visitor can read it.
+    if (source === "live") tl.to(lens.current, { r: 0, duration: 0.35, ease: "power2.in" });
     tour.current = tl;
   };
 
   useEffect(() => {
     const first = regionCentre(0);
-    lens.current = { x: first.x, y: first.y, r: reducedMotion && source === "live" ? LENS_RADIUS : 0 };
+    // Start hidden; the tour (or hovering, or "Show AI's view") reveals it.
+    lens.current = { x: first.x, y: first.y, r: 0 };
     paint();
     const id = window.setTimeout(startTour, 300);
     return () => {
@@ -378,7 +381,7 @@ export function XRayHero({
               <span className="text-[22px] font-bold tabular-nums text-accent">
                 {reducedMotion ? readinessScore : animatedScore}
               </span>
-              <span className="text-[11px] text-muted">/100</span>
+              <span className="text-[11px] text-ink-2">/100</span>
             </div>
           )}
         </div>
