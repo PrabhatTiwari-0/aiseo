@@ -85,6 +85,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* Anchor jumps land below the sticky header, not under it. */
+  scroll-padding-top: 72px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -281,4 +283,84 @@ a {
 
 .optic-pulse-ring {
   animation: opticPulseRing 850ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
+}
+
+/* ---- Home page scroll motion (ScrollReveal) --------------------------------------------
+   One idea: AI's light reaching each section. The section's top edge catches a violet sweep,
+   headings come into focus like a lens, cards rise in. Only hidden once ScrollReveal has run
+   (html[data-reveal="on"]), and never with reduced motion. Animations use fill "backwards" so
+   each element returns to its own styles (hover transforms, transitions) once it has arrived. */
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+html[data-reveal="on"] [data-reveal]:not(.is-lit),
+html[data-reveal="on"] [data-reveal-stagger] > :not(.is-lit) {
+  opacity: 0;
+}
+html[data-reveal="on"] [data-reveal="focus"].is-lit {
+  animation: reveal-focus 1.1s var(--ease-out-expo) backwards;
+}
+html[data-reveal="on"] [data-reveal="rise"].is-lit,
+html[data-reveal="on"] [data-reveal-stagger] > .is-lit {
+  animation: reveal-rise 0.9s var(--ease-out-expo) backwards;
+  animation-delay: calc(var(--i, 0) * 80ms + 120ms);
+}
+@keyframes reveal-focus {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: translateY(14px);
+  }
+}
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.985);
+  }
+}
+
+/* The seam: a thin band of AI's light sweeps across a section's top border as it arrives. */
+[data-scene]::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--ai) 50%, transparent);
+  opacity: 0;
+  transform: scaleX(0);
+}
+html[data-reveal="on"] [data-scene].is-lit::before {
+  animation: seam-sweep 1.6s var(--ease-out-expo) forwards;
+}
+@keyframes seam-sweep {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+    transform: scaleX(1);
+  }
+}
+
+/* The hero dims and drifts back over the first screen of scrolling (scroll-driven; skipped where
+   unsupported). Tied to the page scroller: the hero section clips overflow, so view() would bind to it. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-drift {
+      animation: hero-drift linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100vh;
+    }
+  }
+}
+@keyframes hero-drift {
+  to {
+    opacity: 0.2;
+    transform: translateY(-8%) scale(0.96);
+  }
 }

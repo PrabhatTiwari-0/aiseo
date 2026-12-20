@@ -18,10 +18,10 @@ const SOURCES = [
 
 export function ProofSection() {
   return (
-    <section className="relative isolate overflow-hidden border-t border-line/60 py-20 sm:py-28">
+    <section data-scene className="relative isolate overflow-hidden border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-5">
+          <div data-reveal="focus" className="space-y-4 lg:col-span-5">
             <h2 className="font-display text-[30px] font-medium leading-[1.1] tracking-[-0.035em] text-ink sm:text-[40px]">
               This is what AI tells your buyers.
             </h2>
@@ -41,7 +41,7 @@ export function ProofSection() {
           </div>
 
           <div className="relative lg:col-span-7">
-            <div className="glass overflow-hidden rounded-[18px]">
+            <div data-reveal="rise" className="glass overflow-hidden rounded-[18px]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-subtle/40 px-4 py-3">
                 <div className="text-[13px] font-medium text-ink">
                   “What&apos;s the best CRM for a 10-person startup?”

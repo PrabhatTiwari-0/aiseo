@@ -235,10 +235,10 @@ export function PricingSection({
   }, [billingPlans]);
 
   return (
-    <section id="pricing" className="relative isolate border-t border-line/60 py-20 sm:py-28">
+    <section id="pricing" data-scene className="relative isolate border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-xl">
+          <div data-reveal="focus" className="max-w-xl">
             <Heading className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
               The site audit is free forever. Pay to track AI answers.
             </Heading>
@@ -271,7 +271,7 @@ export function PricingSection({
           </div>
         </div>
 
-        <div className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
+        <div data-reveal-stagger className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
           {cards.map((card) => {
             const price = annual ? card.plan.annual_price_usd : card.plan.monthly_price_usd;
 

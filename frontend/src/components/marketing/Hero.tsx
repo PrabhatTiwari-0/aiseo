@@ -284,7 +284,7 @@ export function Hero() {
             </div>
           </div>
 
-          <div className="hero-scene pointer-events-none relative order-first -mx-5 h-[300px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
+          <div className="hero-scene hero-drift pointer-events-none relative order-first -mx-5 h-[300px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
             <NightMarketHero
               findings={findings}
               phase={loading ? "scanning" : result ? "result" : "example"}

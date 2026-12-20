@@ -5,6 +5,7 @@ import { FinalCTA } from "@/components/marketing/FinalCTA";
 import { Hero } from "@/components/marketing/Hero";
 import { PricingSection } from "@/components/marketing/PricingSection";
 import { ProofSection } from "@/components/marketing/ProofSection";
+import { ScrollReveal } from "@/components/marketing/ScrollReveal";
 import { WorkflowSection } from "@/components/marketing/WorkflowSection";
 
 export default function MarketingHomePage() {
@@ -20,6 +21,7 @@ export default function MarketingHomePage() {
         <FinalCTA />
       </main>
       <Footer />
+      <ScrollReveal />
     </div>
   );
 }

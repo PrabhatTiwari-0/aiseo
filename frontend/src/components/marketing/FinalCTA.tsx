@@ -37,10 +37,10 @@ export function FinalCTA() {
   };
 
   return (
-    <section className="relative isolate overflow-hidden border-t border-line/60 py-20 sm:py-28">
+    <section data-scene className="relative isolate overflow-hidden border-t border-line/60 py-20 sm:py-28">
       <Container>
         <div className="relative">
-        <div className="glass overflow-hidden rounded-[22px] p-6 sm:p-10">
+        <div data-reveal="rise" className="glass overflow-hidden rounded-[22px] p-6 sm:p-10">
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-5">
               <LensMascot mood="happy" size={64} className="-ml-1" />

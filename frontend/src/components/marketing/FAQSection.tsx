@@ -54,16 +54,16 @@ const FAQ_ITEMS: AccordionItem[] = [
 
 export function FAQSection() {
   return (
-    <section id="faq" className="border-t border-line/60 py-20 sm:py-24">
+    <section id="faq" data-scene className="relative border-t border-line/60 py-20 sm:py-24">
       <Container>
         <div className="grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-4">
+          <div data-reveal="focus" className="lg:col-span-4">
             <h2 className="font-display text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-ink">
               FAQ
             </h2>
           </div>
 
-          <div className="lg:col-span-8">
+          <div data-reveal="rise" className="lg:col-span-8">
             <Accordion items={FAQ_ITEMS} />
           </div>
         </div>
