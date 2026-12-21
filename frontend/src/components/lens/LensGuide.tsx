@@ -191,6 +191,9 @@ export function LensGuide() {
   const [tourDone, setTourDone] = useState<boolean | null>(null);
   const [tipsSeen, setTipsSeen] = useState<Set<string> | null>(null);
   const [tipReady, setTipReady] = useState(false);
+  // Arrived on a specific page from a link (e.g. "Open its action plan")? Then don't start the
+  // tour, which would pull them back to Overview; show that page's tip instead.
+  const [deepLinked, setDeepLinked] = useState(false);
 
   const primaryRef = useRef<HTMLButtonElement>(null);
   const tourLabel = useId();
@@ -202,14 +205,16 @@ export function LensGuide() {
   useEffect(() => {
     setTourDone(readTourDone());
     setTipsSeen(readTipsSeen());
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    setDeepLinked(Boolean(tab && tab !== "overview"));
   }, []);
 
   // First visit with a report on screen: Lens offers the tour by itself.
   useEffect(() => {
-    if (tourDone !== false || blocked || tourOpen) return;
+    if (tourDone !== false || blocked || tourOpen || deepLinked) return;
     const t = window.setTimeout(() => startTour(false), 900);
     return () => window.clearTimeout(t);
-  }, [tourDone, blocked, tourOpen, startTour]);
+  }, [tourDone, blocked, tourOpen, startTour, deepLinked]);
 
   // Each stop opens its page.
   useEffect(() => {
@@ -266,7 +271,7 @@ export function LensGuide() {
   const showTour = tourOpen && !blocked;
   const tip = TIPS[activeWorkspace];
   const showTip =
-    !tourOpen && !blocked && tourDone === true && tipReady && tipsSeen !== null && !tipsSeen.has(activeWorkspace);
+    !tourOpen && !blocked && (tourDone === true || deepLinked) && tipReady && tipsSeen !== null && !tipsSeen.has(activeWorkspace);
 
   // Esc ends the tour or dismisses the tip.
   useEffect(() => {

@@ -469,6 +469,8 @@ export function AppSidebar() {
 
           <div className="border-t border-line pt-2">
             {user ? (
+              <div>
+              {/* Account row; the usage meter sits on its own line below it. */}
               <div className={`flex items-center gap-1.5 ${collapsed ? "justify-center" : "justify-between"}`}>
                 <button
                   type="button"
@@ -512,6 +514,7 @@ export function AppSidebar() {
                     </button>
                   </div>
                 )}
+              </div>
                 {!collapsed && user.monthly_scan_quota > 0 && (
                   <div className="mt-2 px-2">
                     <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums text-muted">

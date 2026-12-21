@@ -99,7 +99,7 @@ export function findingsFromResult(result: QuickAuditResponse): Finding[] {
     if (!c) return [];
     const tone: Finding["tone"] = c.earned >= c.max_points ? "good" : c.earned <= 0 ? "bad" : "warn";
     let label = AREA_LABEL[cat][tone];
-    if (cat === "schema" && result.jsonld_types.length > 0) label += ` (${result.jsonld_types.slice(0, 2).join(", ")})`;
+    if (cat === "schema" && result.jsonld_types.length > 0) label += ` (found: ${result.jsonld_types.slice(0, 2).join(", ")})`;
     return [{ tone, label }];
   });
 }

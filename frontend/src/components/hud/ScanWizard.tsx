@@ -78,6 +78,8 @@ export function ScanWizard({
 
   const planTier: PlanTier = user?.plan_tier ?? "free";
   const promptCap = PLAN_PROMPT_LIMIT[planTier] ?? 3;
+  // The server refuses the raw-vs-rendered comparison below Growth, so don't offer it as live.
+  const canJsDiff = planTier === "growth" || planTier === "agency";
 
   const [step, setStep] = useState<WizardStep>(1);
   const [url, setUrl] = useState("");
@@ -255,7 +257,7 @@ export function ScanWizard({
       competitors: Array.from(new Set(pendingComp)),
       prompts: selectedPrompts.slice(0, promptCap),
       engines,
-      check_js_diff: checkJsDiff,
+      check_js_diff: canJsDiff && checkJsDiff,
       use_cache: useCache,
       gemini_api_key: geminiKey.trim() || null,
       perplexity_api_key: perplexityKey.trim() || null,
@@ -569,14 +571,24 @@ export function ScanWizard({
           )}
 
           <div className="flex flex-wrap gap-4 text-[12px] text-ink-2">
-            <label className="flex cursor-pointer items-center gap-2">
+            <label
+              className={`flex items-center gap-2 ${canJsDiff ? "cursor-pointer" : "cursor-not-allowed text-muted"}`}
+              title={canJsDiff ? undefined : "Available on the Growth plan"}
+            >
               <input
                 type="checkbox"
-                checked={checkJsDiff}
+                checked={canJsDiff && checkJsDiff}
+                disabled={!canJsDiff}
                 onChange={(e) => setCheckJsDiff(e.target.checked)}
-                className="h-4 w-4 rounded border-line accent-accent"
+                className="h-4 w-4 rounded border-line accent-accent disabled:opacity-50"
               />
               <span>Compare raw HTML vs rendered page</span>
+              {!canJsDiff && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+                  <Lock className="h-3 w-3" aria-hidden />
+                  Growth
+                </span>
+              )}
             </label>
             <label className="flex cursor-pointer items-center gap-2">
               <input

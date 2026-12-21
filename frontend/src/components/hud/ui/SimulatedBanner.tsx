@@ -1,7 +1,12 @@
+import { EXAMPLE_SCAN_ID } from "@/lib/api";
+import { useAiseoStore } from "@/store/useAiseoStore";
+
 import { EngineLogo } from "./EngineLogo";
 
 /** The one page-level notice that answers on this page are simulated. */
 export function SimulatedBanner({ text, onConnect }: { text: string; onConnect: () => void }) {
+  // In the example report there's nothing to connect: say what it is, without a dead-end button.
+  const isExample = useAiseoStore((s) => s.report?.id === EXAMPLE_SCAN_ID);
   return (
     <div
       role="status"
@@ -13,8 +18,9 @@ export function SimulatedBanner({ text, onConnect }: { text: string; onConnect: 
           <EngineLogo engine="perplexity" size={16} />
           <EngineLogo engine="openai" size={16} />
         </span>
-        <span>{text}</span>
+        <span>{isExample ? "This is an example report. Its AI answers are simulated." : text}</span>
       </div>
+      {!isExample && (
       <button
         type="button"
         onClick={onConnect}
@@ -22,6 +28,7 @@ export function SimulatedBanner({ text, onConnect }: { text: string; onConnect: 
       >
         Connect engine
       </button>
+      )}
     </div>
   );
 }
