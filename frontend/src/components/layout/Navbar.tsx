@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Container } from "@/components/layout/Container";
 import { BrandWordmark } from "@/components/brand/LogoMark";
 import { ButtonLink } from "@/components/ui/Button";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { PLAN_NAME, initialsFor, useSessionUser } from "@/lib/useSessionUser";
+import { useAiseoStore } from "@/store/useAiseoStore";
 
 const PRODUCT_MENU = [
   { href: "/workspace?tab=answers", label: "AI answers", desc: "See what AI says about you" },
@@ -28,6 +31,8 @@ const NAV_LINKS = [
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
+  const session = useSessionUser();
+  const setAuthSession = useAiseoStore((s) => s.setAuthSession);
   const productRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -129,12 +134,26 @@ export function Navbar() {
 
         <div className="hidden items-center gap-2.5 md:flex">
           <ThemeToggle />
-          <ButtonLink href="/login" variant="ghost" size="sm">
-            Sign in
-          </ButtonLink>
-          <ButtonLink href="/#top" variant="primary" size="sm" onClick={focusHero}>
-            Check my site →
-          </ButtonLink>
+          {session.status === "user" ? (
+            <>
+              <ButtonLink href="/workspace" variant="primary" size="sm">
+                Open workspace →
+              </ButtonLink>
+              <AccountMenu user={session.user} />
+            </>
+          ) : session.status === "guest" ? (
+            <>
+              <ButtonLink href="/login" variant="ghost" size="sm">
+                Sign in
+              </ButtonLink>
+              <ButtonLink href="/#top" variant="primary" size="sm" onClick={focusHero}>
+                Check my site →
+              </ButtonLink>
+            </>
+          ) : (
+            // Signed-in state not known yet: hold the space so nothing jumps or flashes "Sign in".
+            <div aria-hidden className="h-8 w-[180px]" />
+          )}
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
@@ -192,14 +211,49 @@ export function Navbar() {
               )}
             </nav>
 
-            <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
-              <ButtonLink href="/login" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
-                Sign in
-              </ButtonLink>
-              <ButtonLink href="/#top" variant="primary" size="md" onClick={focusHero}>
-                Check my site →
-              </ButtonLink>
-            </div>
+            {session.status === "user" ? (
+              <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+                <div className="mb-2 flex items-center gap-3">
+                  <span
+                    aria-hidden
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line/80 bg-subtle text-[13px] font-semibold text-ink"
+                  >
+                    {initialsFor(session.user)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-semibold text-ink">
+                      {session.user.name?.trim() || session.user.email}
+                    </div>
+                    <div className="text-[12px] text-ink-2">{PLAN_NAME[session.user.plan_tier]} plan</div>
+                  </div>
+                </div>
+                <ButtonLink href="/workspace" variant="primary" size="md" onClick={() => setMobileOpen(false)}>
+                  Open workspace →
+                </ButtonLink>
+                <ButtonLink href="/workspace/settings" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
+                  Settings &amp; plan
+                </ButtonLink>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setAuthSession(null, null);
+                  }}
+                  className="min-h-[44px] text-[14px] font-medium text-ink-2 hover:text-ink"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : session.status === "guest" ? (
+              <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+                <ButtonLink href="/login" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
+                  Sign in
+                </ButtonLink>
+                <ButtonLink href="/#top" variant="primary" size="md" onClick={focusHero}>
+                  Check my site →
+                </ButtonLink>
+              </div>
+            ) : null}
           </div>,
           document.body,
         )}

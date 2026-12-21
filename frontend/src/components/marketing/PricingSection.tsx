@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, Minus } from "lucide-react";
+import { Check, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { Container } from "@/components/layout/Container";
 import { Badge } from "@/components/ui/Badge";
-import { ButtonLink } from "@/components/ui/Button";
-import { fetchBillingPlans } from "@/lib/api";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { fetchBillingPlans, startStripeCheckout } from "@/lib/api";
+import { PLAN_NAME, PLAN_ORDER, useSessionUser } from "@/lib/useSessionUser";
 import type { BillingPlan, PlanTier } from "@/types/aiseo";
 
 const DEFAULT_PLANS: BillingPlan[] = [
@@ -147,6 +148,29 @@ export function PricingSection({
   const [annual, setAnnual] = useState(true);
   const [showMatrix, setShowMatrix] = useState(!compact);
   const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
+  const session = useSessionUser();
+  const userTier: PlanTier | null = session.status === "user" ? session.user.plan_tier : null;
+  const [upgrading, setUpgrading] = useState<PlanTier | null>(null);
+  const [upgradeNotice, setUpgradeNotice] = useState<{ tier: PlanTier; text: string; contact?: boolean } | null>(
+    null,
+  );
+
+  const upgradeTo = async (tier: PlanTier) => {
+    setUpgrading(tier);
+    setUpgradeNotice(null);
+    try {
+      const url = await startStripeCheckout(tier, annual);
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      setUpgradeNotice({ tier, text: "Online checkout isn't switched on yet.", contact: true });
+    } catch (err) {
+      setUpgradeNotice({ tier, text: err instanceof Error ? err.message : "Couldn't start checkout. Try again." });
+    } finally {
+      setUpgrading(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -274,12 +298,17 @@ export function PricingSection({
         <div data-reveal-stagger className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
           {cards.map((card) => {
             const price = annual ? card.plan.annual_price_usd : card.plan.monthly_price_usd;
+            // Signed in: their own plan is the highlighted card; otherwise Growth is.
+            const rank = PLAN_ORDER.indexOf(card.plan.tier);
+            const userRank = userTier ? PLAN_ORDER.indexOf(userTier) : -1;
+            const isCurrent = userTier === card.plan.tier;
+            const featured = userTier ? isCurrent : card.featured;
 
             return (
               <div
                 key={card.plan.tier}
                 className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[18px] border p-6 md:w-auto ${
-                  card.featured
+                  featured
                     ? "glass order-first !border-accent/70 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--accent)_45%,transparent),0_40px_90px_-40px_color-mix(in_srgb,var(--accent)_55%,transparent)] md:order-none"
                     : "glass"
                 }`}
@@ -287,10 +316,11 @@ export function PricingSection({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-[17px] font-semibold text-ink">{card.name}</h2>
-                    {card.featured && (
-                      <Badge tone="accent">
-                        Most popular
-                      </Badge>
+                    {isCurrent ? (
+                      <Badge tone="accent">Your plan</Badge>
+                    ) : (
+                      !userTier &&
+                      card.featured && <Badge tone="accent">Most popular</Badge>
                     )}
                   </div>
                   <p className="mt-1.5 text-[13px] text-ink-2">{card.audience}</p>
@@ -321,14 +351,50 @@ export function PricingSection({
                   </ul>
                 </div>
 
-                <ButtonLink
-                  href={card.href}
-                  variant={card.featured ? "primary" : "secondary"}
-                  size="md"
-                  className="mt-6 w-full"
-                >
-                  {card.cta}
-                </ButtonLink>
+                {!userTier ? (
+                  <ButtonLink
+                    href={card.href}
+                    variant={card.featured ? "primary" : "secondary"}
+                    size="md"
+                    className="mt-6 w-full"
+                  >
+                    {card.cta}
+                  </ButtonLink>
+                ) : isCurrent ? (
+                  <ButtonLink href="/workspace/settings" variant="secondary" size="md" className="mt-6 w-full">
+                    Manage plan
+                  </ButtonLink>
+                ) : rank > userRank ? (
+                  <div className="mt-6">
+                    <Button
+                      type="button"
+                      variant={rank === userRank + 1 ? "primary" : "secondary"}
+                      size="md"
+                      className="w-full"
+                      disabled={upgrading !== null}
+                      onClick={() => upgradeTo(card.plan.tier)}
+                    >
+                      {upgrading === card.plan.tier && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                      <span>
+                        {upgrading === card.plan.tier ? "Opening checkout…" : `Upgrade to ${PLAN_NAME[card.plan.tier]}`}
+                      </span>
+                    </Button>
+                    {upgradeNotice?.tier === card.plan.tier && (
+                      <p role="status" className="mt-2 text-[12px] leading-relaxed text-ink-2">
+                        {upgradeNotice.text}{" "}
+                        {upgradeNotice.contact && (
+                          <a href="mailto:support@opticgeo.dev" className="font-medium text-accent underline">
+                            Contact us to upgrade
+                          </a>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-6 flex min-h-[40px] items-center justify-center text-[13px] text-muted">
+                    Included in your plan
+                  </p>
+                )}
               </div>
             );
           })}
