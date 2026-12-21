@@ -212,7 +212,7 @@ export function Hero() {
   }
 
   const findings = result ? findingsFromResult(result) : exampleFindings();
-  const siteLabel = result ? domainLabel : "yourbrand.com · example";
+  const siteLabel = result ? domainLabel : "yourbrand.com";
 
   return (
     <section id="top" className="night-lane relative isolate overflow-hidden">

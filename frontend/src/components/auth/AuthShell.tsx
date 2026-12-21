@@ -20,7 +20,7 @@ export type AuthScene = {
 
 const EXAMPLE_SCENE: AuthScene = {
   findings: exampleFindings(),
-  siteLabel: "yourbrand.com · example",
+  siteLabel: "yourbrand.com",
   phase: "example",
   label: "Example: Lens reading a sample site and marking what AI can and can't read",
 };

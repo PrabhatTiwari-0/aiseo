@@ -30,7 +30,7 @@ const STEPS: TourStep[] = [
     mood: "hello",
     title: () => "Hi, I'm Lens",
     body: (brand) =>
-      `I'll show you how AI sees ${brand} in six quick stops. This is Overview: one score for whether AI can read your site and whether it recommends you.`,
+      `I'll show you how AI sees ${brand} in six quick stops. This is Overview: two numbers, how well AI can read your site and how often it recommends you.`,
   },
   {
     tab: "constellation",

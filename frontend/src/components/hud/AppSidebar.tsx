@@ -194,7 +194,7 @@ export function AppSidebar() {
     const engines: Array<{ id: "gemini" | "perplexity" | "openai"; label: string; configured: boolean }> = [
       { id: "gemini", label: "Gemini", configured: Boolean(health?.gemini_configured) },
       { id: "perplexity", label: "Perplexity", configured: Boolean(health?.perplexity_configured) },
-      { id: "openai", label: "OpenAI", configured: Boolean(health?.openai_configured) },
+      { id: "openai", label: "ChatGPT", configured: Boolean(health?.openai_configured) },
     ];
     return engines.map((e) => {
       const usedDemo = probes.some((p) => p.engine === e.id && p.mode === "demo");

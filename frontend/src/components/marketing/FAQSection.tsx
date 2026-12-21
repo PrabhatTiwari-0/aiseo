@@ -10,21 +10,21 @@ const FAQ_ITEMS: AccordionItem[] = [
   },
   {
     id: "grounded-search",
-    question: "Why probe with live search grounding?",
+    question: "Do you check what AI says today?",
     answer:
-      "Buyer engines search the live web. OpticGEO enables grounding across Gemini, Perplexity, and OpenAI Search to capture current rankings and citations.",
+      "Yes. We ask with live web search switched on, so you see the businesses and sources AI recommends right now.",
   },
   {
     id: "js-diff",
-    question: "Why compare raw HTML vs. rendered DOM?",
+    question: "Why would AI miss things I can see on my site?",
     answer:
-      "Many AI fetchers skip client-side JavaScript. OpticGEO checks raw HTML first and optionally diffs headless Chrome to spot hidden pricing or copy.",
+      "Many AI tools don't run your page's scripts. If prices or descriptions only appear after scripts load, AI never sees them.",
   },
   {
     id: "api-keys",
-    question: "Can I test without API keys?",
+    question: "Do I need any technical setup?",
     answer:
-      "Yes. Site readiness audits and copy-paste fix generators require zero API keys, and simulated answers preview how checks work until you connect Gemini, Perplexity, or OpenAI.",
+      "No. If live AI answers aren't available on your plan yet, you see clearly labelled simulated answers, never made-up results. Growth and Agency can connect their own AI keys.",
   },
   {
     id: "seo-aeo-geo",
@@ -36,13 +36,13 @@ const FAQ_ITEMS: AccordionItem[] = [
     id: "engines-supported",
     question: "Which AI engines do you check?",
     answer:
-      "OpticGEO probes Google Gemini, Perplexity, and OpenAI Search today using live grounded web retrieval when configured.",
+      "ChatGPT (OpenAI), Perplexity and Gemini, with live web search. Free includes Gemini, Starter adds Perplexity, and Growth and Agency include all three.",
   },
   {
     id: "vs-monitors",
     question: "How is this different from prompt-monitoring tools?",
     answer:
-      "Most GEO tools stop at tracking prompts. OpticGEO diagnoses the technical blockers hiding your product (blocked AI crawlers, JavaScript-only pricing, missing schema or /llms.txt), generates the fix code, and lets you verify improvements live.",
+      "Most tools only tell you whether AI mentions you. We also find why it doesn't, write the fix, and re-check your live site once it's added.",
   },
   {
     id: "guarantee",

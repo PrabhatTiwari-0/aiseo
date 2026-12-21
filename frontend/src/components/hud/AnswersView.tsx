@@ -345,7 +345,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       {isUnconfigured ? (
         <EmptyState
           title="No AI answers yet"
-          body="Connect Gemini, Perplexity, or OpenAI to probe buyer questions."
+          body="Connect Gemini, Perplexity, or ChatGPT to probe buyer questions."
           ctaLabel="Connect engine"
           onCta={() => setScanModalOpen(true, true)}
           showEngines

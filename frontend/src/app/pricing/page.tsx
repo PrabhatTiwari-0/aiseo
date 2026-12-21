@@ -18,7 +18,7 @@ const BILLING_FAQ = [
   },
   {
     q: "What happens when I use simulated mode vs connected engines?",
-    a: "Simulated mode lets you preview the workflow without API keys and is always labeled Simulated. Live checks query Google Gemini, Perplexity, or OpenAI Search depending on your plan.",
+    a: "Simulated mode lets you preview the workflow without API keys and is always labeled Simulated. Live checks ask Google Gemini, Perplexity, or ChatGPT depending on your plan.",
   },
   {
     q: "How does Bring-Your-Own-Key (BYOK) work on Growth and Agency?",

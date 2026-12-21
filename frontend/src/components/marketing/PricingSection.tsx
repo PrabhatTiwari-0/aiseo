@@ -83,7 +83,7 @@ const PLAN_COPY: Record<
   },
   starter: {
     name: "Starter",
-    audience: "Solo founders & SaaS",
+    audience: "Small businesses",
     cta: "Start Starter",
     href: "/signup?plan=starter",
     featured: false,
@@ -403,7 +403,8 @@ export function PricingSection({
         {!compact && (
           <p className="mt-4 text-center text-[13px] text-ink-2">
             <strong className="font-medium text-ink">What&apos;s an AI check?</strong>{" "}
-            1 question × 1 engine × 1 run = 1 check. Unconfigured engines stay in free simulated preview until you connect them.
+            One AI check = one buyer question asked to one AI engine. We ask it 3 times to see how often you&apos;re
+            mentioned, and that still counts as 1 check.
           </p>
         )}
 
@@ -453,7 +454,7 @@ export function PricingSection({
                           {row.feature === "AI checks per month" && (
                             <span
                               className="ml-1.5 cursor-help text-muted underline decoration-dotted underline-offset-2"
-                              title="1 question × 1 engine × 1 run = 1 check"
+                              title="One buyer question asked to one AI engine (3 times) = 1 check"
                             >
                               What&apos;s an AI check?
                             </span>

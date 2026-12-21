@@ -390,7 +390,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
       {/* Engine comparison pills (sans font per D7) */}
       <div className="flex flex-wrap items-center gap-2">
         {enginePills.map(({ eng, eb, simulated, configured, mentionCount, total }) => {
-          const name = eng === "gemini" ? "Gemini" : eng === "perplexity" ? "Perplexity" : "OpenAI";
+          const name = eng === "gemini" ? "Gemini" : eng === "perplexity" ? "Perplexity" : "ChatGPT";
           const connectedReal = eb && !simulated;
           return (
             <button

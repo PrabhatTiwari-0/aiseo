@@ -135,7 +135,7 @@ export function LiveScanView() {
             label: "Site readiness",
             value: scanResult.technical_audit.readiness_score,
             suffix: "/100",
-            sublabel: "Overall uses readiness only",
+            sublabel: "Visibility not measured yet (simulated answers)",
           },
           {
             label: "Mentioned in",

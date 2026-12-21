@@ -87,6 +87,6 @@ export function engineDisplayName(engine: EngineName | string): string {
   const e = engine.toLowerCase();
   if (e === "gemini") return "Gemini";
   if (e === "perplexity") return "Perplexity";
-  if (e === "openai") return "OpenAI";
+  if (e === "openai") return "ChatGPT";
   return "Demo";
 }

@@ -271,6 +271,6 @@ export function buildOrbitModel(report: OrbitSource): OrbitModel {
 export const ENGINE_NAMES: Record<EngineName, string> = {
   gemini: "Gemini",
   perplexity: "Perplexity",
-  openai: "OpenAI Search",
+  openai: "ChatGPT",
   demo: "Demo engine",
 };

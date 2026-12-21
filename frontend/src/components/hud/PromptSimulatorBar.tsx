@@ -51,7 +51,7 @@ export function PromptSimulatorBar() {
         >
           <option value="gemini">Gemini</option>
           <option value="perplexity">Perplexity</option>
-          <option value="openai">OpenAI</option>
+          <option value="openai">ChatGPT</option>
         </select>
         <input
           type="text"

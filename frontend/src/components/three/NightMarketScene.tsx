@@ -617,6 +617,15 @@ export function NightMarketScene({
       el.style.transform = `translate(${x}px, ${y}px) translate(-100%, -50%)`;
       el.style.opacity = String(Math.min(1, (lit.current[i] ?? 0) * 1.4));
     });
+    // The slot after the rows holds the "Example" tag, pinned above the first row's label.
+    const tag = els[findings.length];
+    if (tag) {
+      proj.set(-1.76, ROW_Y[0] + 0.5, 0.1).applyMatrix4(stallMatrix).project(camera);
+      const x = ((proj.x + 1) / 2) * size.width;
+      const y = ((1 - proj.y) / 2) * size.height;
+      tag.style.transform = `translate(${x}px, ${y}px) translate(-100%, -50%)`;
+      tag.style.opacity = "1";
+    }
   }
 
   return (
@@ -633,7 +642,13 @@ export function NightMarketScene({
       <Rays reduced={reduced} light={light} />
       <Bokeh reduced={reduced} light={light} />
       <group position={[offsetX, 0, 0]}>
-        <Stall findings={findings} lit={lit} showLabels={showLabels} siteLabel={siteLabel} light={light} />
+        <Stall
+          findings={findings}
+          lit={lit}
+          showLabels={showLabels}
+          siteLabel={siteLabel}
+          light={light}
+        />
       </group>
       <Beam target={target} lensRef={lensWorld} light={light} />
       <Lens target={target} reduced={reduced} light={light} offsetX={offsetX} />

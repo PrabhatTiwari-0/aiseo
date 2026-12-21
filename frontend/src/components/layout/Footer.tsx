@@ -13,7 +13,7 @@ export function Footer() {
               <BrandWordmark size="sm" />
             </Link>
             <p className="max-w-xs text-[13px] leading-relaxed text-ink-2">
-              Generative Engine Optimization and AI search visibility auditing for software teams and technical agencies.
+              Find out whether ChatGPT, Perplexity and Gemini recommend your business, and fix what&apos;s stopping them.
             </p>
           </div>
 

@@ -14,20 +14,21 @@ const STEPS = [
   {
     step: "01",
     title: "Check if AI can read you",
-    summary: "Checks AI bots, JavaScript rendering, structured data, and /llms.txt.",
+    summary:
+      "Checks AI bots, JavaScript rendering, structured data, and /llms.txt, and whether your pages answer questions in a way AI can quote.",
     badge: "0–100",
   },
   {
     step: "02",
     title: "Ask AI what your buyers ask",
     summary: "See who gets recommended, at what position, and which sites AI cites.",
-    badge: "3 engines",
+    badge: "Up to 3 engines",
   },
   {
     step: "03",
     title: "Fix it and get cited",
     summary: "Ship copy-paste fixes, verify live, and pitch the sites AI trusts.",
-    badge: "1 click",
+    badge: "Copy & paste",
   },
 ];
 

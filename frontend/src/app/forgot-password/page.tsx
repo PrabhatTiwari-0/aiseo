@@ -76,7 +76,7 @@ function ForgotPasswordContent() {
         <form onSubmit={handleRequestReset} className="space-y-4">
           <div>
             <label htmlFor="reset-email" className="mb-1.5 block text-[13px] font-medium text-ink">
-              Work email
+              Email
             </label>
             <Input
               id="reset-email"
@@ -85,7 +85,7 @@ function ForgotPasswordContent() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="founder@company.com"
+              placeholder="you@yourbusiness.com"
               autoComplete="email"
             />
           </div>

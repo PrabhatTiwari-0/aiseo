@@ -37,7 +37,7 @@ const STEPS: Array<{ step: WizardStep; label: string }> = [
 const ENGINE_OPTIONS: Array<{ id: EngineChoice; label: string; blurb: string }> = [
   { id: "gemini", label: "Gemini", blurb: "Google Search AI grounding" },
   { id: "perplexity", label: "Perplexity", blurb: "Real-time cited web answers" },
-  { id: "openai", label: "OpenAI Search", blurb: "ChatGPT Search retrieval" },
+  { id: "openai", label: "ChatGPT", blurb: "OpenAI web search" },
 ];
 
 const PLAN_PROMPT_LIMIT: Record<PlanTier, number> = {

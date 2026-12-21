@@ -9,11 +9,12 @@ import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
 import { Badge } from "@/components/ui/Badge";
 
 const XRAY_LAYERS = [
-  { id: "crawlers", code: "01", name: "robots.txt", weight: 20 },
-  { id: "rendering", code: "02", name: "SSR vs JS", weight: 25 },
-  { id: "schema", code: "03", name: "JSON-LD", weight: 20 },
-  { id: "llms", code: "04", name: "/llms.txt", weight: 15 },
-  { id: "content", code: "05", name: "Answer-First", weight: 20 },
+  // Same weights as the readiness score (app/services/scoring.py): 20 + 25 + 20 + 5 + 30 = 100.
+  { id: "crawlers", code: "01", name: "AI bots allowed", weight: 20 },
+  { id: "rendering", code: "02", name: "Readable without JavaScript", weight: 25 },
+  { id: "schema", code: "03", name: "Structured data", weight: 20 },
+  { id: "llms", code: "04", name: "/llms.txt guide", weight: 5 },
+  { id: "content", code: "05", name: "Answer-ready content", weight: 30 },
 ];
 
 const ANSWER_CHIPS = ["Rank per engine", "Share of voice", "Cited URLs"];

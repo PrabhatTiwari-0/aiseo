@@ -91,7 +91,7 @@ function LoginContent() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-ink">
-            Work email
+            Email
           </label>
           <Input
             id="login-email"
@@ -100,7 +100,7 @@ function LoginContent() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="founder@company.com"
+            placeholder="you@yourbusiness.com"
             autoComplete="email"
           />
         </div>

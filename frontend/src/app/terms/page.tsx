@@ -29,7 +29,7 @@ const SECTIONS = [
   {
     title: "3. Plans, usage limits & billing",
     body: [
-      "Monthly scan quotas, AI check limits, brand workspaces, and engine access are governed by your active plan tier as published on our Pricing section and API.",
+      "Monthly scan quotas, AI check limits, brand workspaces, and engine access are governed by your active plan tier as published on our Pricing page.",
       "Paid subscriptions renew monthly or annually until canceled. You may upgrade, downgrade, or cancel future renewals before the next billing period.",
     ],
   },

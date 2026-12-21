@@ -200,7 +200,7 @@ export default function WorkspaceSettingsPage() {
   const engines: Array<{ id: EngineName; label: string; serverConfigured: boolean; sessionKey: string }> = [
     { id: "gemini", label: "Gemini", serverConfigured: Boolean(health?.gemini_configured), sessionKey: geminiKey },
     { id: "perplexity", label: "Perplexity", serverConfigured: Boolean(health?.perplexity_configured), sessionKey: perplexityKey },
-    { id: "openai", label: "OpenAI Search", serverConfigured: Boolean(health?.openai_configured), sessionKey: openaiKey },
+    { id: "openai", label: "ChatGPT", serverConfigured: Boolean(health?.openai_configured), sessionKey: openaiKey },
   ];
 
   return (

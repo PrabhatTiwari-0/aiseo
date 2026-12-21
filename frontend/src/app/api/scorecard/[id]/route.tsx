@@ -34,7 +34,7 @@ export async function GET(
   const engineNames: Record<string, string> = {
     gemini: "Gemini",
     perplexity: "Perplexity",
-    openai: "OpenAI Search",
+    openai: "ChatGPT",
   };
   // Only engines that returned real answers come back from the API; simulated runs list none.
   const engineEntries = data.visibility_measured
