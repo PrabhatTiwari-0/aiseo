@@ -167,7 +167,11 @@ async function main() {
   console.log(`\nAccessibility check passed: ${rows.length} page views, no critical, serious or moderate problems.`);
 }
 
-main().catch((err) => {
+// Chrome has already closed. Flush the report before leaving, even if the
+// browser driver has timers outstanding that would otherwise keep CI alive.
+main().then(() => {
+  process.stdout.write("", () => process.exit(0));
+}).catch((err) => {
   console.error(err);
   process.exit(1);
 });
