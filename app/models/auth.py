@@ -29,6 +29,7 @@ class UserProfile(BaseModel):
     email: str
     name: str
     plan_tier: PlanTier = "free"
+    subscription_open: bool = False
     scans_used_this_month: int = 0
     monthly_scan_quota: int = 5
     probes_used_this_month: int = 0

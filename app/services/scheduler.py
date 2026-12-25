@@ -52,6 +52,9 @@ async def run_due_schedules(
                 continue
 
             tier = user.get("plan_tier", "free")
+            if sched.get("cadence") == "daily" and tier in {"free", "starter"}:
+                repository.mark_schedule_ran(sid, "daily", current)
+                continue
             ent = get_entitlements(tier)
             engines = [e for e in ent.allowed_engines if e in ("gemini", "perplexity", "openai")] or ["gemini"]
 

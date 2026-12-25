@@ -1,3 +1,4 @@
+import { supportEmail } from "@/lib/site";
 import Link from "next/link";
 
 import { BrandWordmark } from "@/components/brand/LogoMark";
@@ -45,7 +46,7 @@ export function Footer() {
               Company
             </h2>
             <ul className="space-y-2 text-[13px] text-ink-2">
-              <li><a href="mailto:support@opticgeo.dev" className="hover:text-ink">Contact</a></li>
+              <li><a href={`mailto:${supportEmail}`} className="hover:text-ink">Contact</a></li>
               <li><Link href="/privacy" className="hover:text-ink">Privacy Policy</Link></li>
               <li><Link href="/terms" className="hover:text-ink">Terms of Service</Link></li>
             </ul>

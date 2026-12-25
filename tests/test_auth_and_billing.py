@@ -165,12 +165,15 @@ def test_stripe_webhook_verifies_signature_and_updates_tier(tmp_path: Path) -> N
     import hashlib
     import hmac
     import json
+    import time
 
     db_file = tmp_path / "stripe.db"
     test_settings = Settings(
         gemini_api_key="",
         database_path=str(db_file),
         auth_secret="test-secret-key",
+        stripe_secret_key="sk_test",
+        stripe_prices={"agency_month": "price_agency"},
         stripe_webhook_secret="whsec_test_123",
     )
 
@@ -189,20 +192,27 @@ def test_stripe_webhook_verifies_signature_and_updates_tier(tmp_path: Path) -> N
         uid = reg.json()["user"]["id"]
         token = reg.json()["access_token"]
 
+        app.state.repository.bind_customer(uid, "cus_agency")
         event_body = json.dumps(
             {
                 "type": "checkout.session.completed",
-                "data": {"object": {"metadata": {"user_id": uid, "plan_tier": "agency"}}},
+                "data": {"object": {"customer": "cus_agency", "metadata": {"plan_tier": "starter"}}},
             }
         ).encode("utf-8")
-        ts = "1700000000"
+        ts = str(int(time.time()))
         sig = hmac.new(b"whsec_test_123", f"{ts}.".encode("utf-8") + event_body, hashlib.sha256).hexdigest()
 
-        res = client.post(
-            "/api/billing/webhook",
-            content=event_body,
-            headers={"Stripe-Signature": f"t={ts},v1={sig}"},
-        )
+        price = {"id": "price_agency", "currency": "usd", "unit_amount": 29900,
+                 "recurring": {"interval": "month"}}
+        subscriptions = {"has_more": False, "data": [
+            {"status": "active", "items": {"data": [{"price": price}]}}
+        ]}
+        with patch("app.services.billing.stripe", return_value=subscriptions):
+            res = client.post(
+                "/api/billing/webhook",
+                content=event_body,
+                headers={"Stripe-Signature": f"t={ts},v1={sig}"},
+            )
         assert res.status_code == 200
         assert res.json() == {"received": True}
 

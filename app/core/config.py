@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     enforce_entitlements: bool | None = None
     anon_daily_scan_limit: int = 5
     stripe_secret_key: str = ""
+    stripe_prices: dict[str, str] = Field(default_factory=dict)
     stripe_webhook_secret: str = ""
 
     app_base_url: str = "http://localhost:3000"

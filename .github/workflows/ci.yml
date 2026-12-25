@@ -67,6 +67,8 @@ jobs:
             sleep 1
           done
           echo "Servers didn't start"; tail -50 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"; exit 1
+      - name: Verify public previews and search metadata
+        run: python scripts/check_launch.py
       - name: Accessibility check (axe-core)
         run: npm run a11y
         working-directory: frontend

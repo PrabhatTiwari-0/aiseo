@@ -91,3 +91,59 @@ cd /opt/opticgeo && git pull && docker compose up --build -d
 ```
 
 Data lives in the `aiseo_data` Docker volume and survives rebuilds. Never run `docker compose down -v`, which deletes it.
+
+## Release checks
+
+Run `uv run python -m deploy.preflight` from the checkout with the intended production .env.
+It validates local settings without contacting providers. Add `--paid` only for a paid release.
+Set APP_BASE_URL and SUPPORT_EMAIL before building. Rebuild the frontend after either changes.
+Verify the public sitemap uses the right origin and send a real password reset before inviting users.
+
+## Backups, recovery and monitoring
+
+On the Linux host, test `deploy/backup.sh` and `deploy/monitor.sh` from the checkout.
+The backup job uses SQLite online backup on the mounted data volume, verifies the snapshot
+and writes it to /var/backups/opticgeo with mode 0600. Restrict access, copy backups to encrypted
+off-host storage and set a retention policy. This job keeps every local snapshot. Monitor disk space.
+Keep a separate protected copy of configuration and secrets.
+
+Example root crontab for a host with working cron mail. Set MAILTO to an actual operator and
+confirm an alert arrives. Monitor the public homepage and /api/health externally too, since local
+cron cannot report a host outage.
+
+```cron
+MAILTO=operator@example.org
+15 2 * * * cd /opt/opticgeo && deploy/backup.sh >/dev/null
+*/5 * * * * cd /opt/opticgeo && deploy/monitor.sh
+```
+
+Restore drill on the host, using an existing snapshot and a new filename.
+
+```sh
+docker compose run --rm --no-deps -T -v /var/backups/opticgeo:/snapshots backend \
+  python -m app.maintenance restore --file /snapshots/CHOOSE-SNAPSHOT.db --database /snapshots/recovered.db
+```
+
+Inspect recovered accounts, reports and schedules in isolation before any cutover. The command
+refuses to overwrite a database. Keep the existing volume intact during recovery.
+For daily UTC page views, registrations and completed interactive scans, run
+`docker compose exec -T backend python -m app.maintenance counts`. These are aggregate event
+counts, including repeat visits. The public page counters are approximate and are never used for billing.
+
+## Stripe test-mode rehearsal
+
+Leave Stripe settings empty for the free beta. For a billing rehearsal, configure six recurring
+USD prices in Stripe matching app/core/entitlements.py. Yearly prices are twelve times the
+displayed annual-plan monthly equivalent. Set STRIPE_PRICES as shown in production.env.example.
+Enable Customer Portal cancellation at period end, payment changes and switching between those
+prices. Enable Stripe's one-subscription-per-customer checkout setting. Register
+`/api/billing/webhook` for the events in app/services/billing.py and set its signing secret.
+Use test keys, test prices and test customers together.
+
+1. Sign up, check out monthly, verify the return URL and check Settings. Repeat on an annual plan.
+2. Upgrade to Growth and export a PDF. Switch to Starter and verify the PDF lock and daily scan restriction.
+3. Fail a renewal and test recovery. Past-due users get Free access and can still open the portal.
+4. Cancel at period end. Check that access lasts through the paid period, then returns to Free.
+5. Confirm duplicate or delayed events leave the account matching the current subscription.
+   Investigate webhook failures before selling plans. Customer IDs must be linked by checkout.
+   Reconcile any pre-existing paid accounts manually before enabling the new flow.

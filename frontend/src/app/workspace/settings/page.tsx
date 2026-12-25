@@ -153,7 +153,7 @@ export default function WorkspaceSettingsPage() {
         window.location.href = checkoutUrl;
         return;
       }
-      setBillingNotice("Stripe billing isn't configured in this local environment.");
+      setBillingNotice("Online billing is currently unavailable.");
     } catch (err) {
       setBillingNotice(err instanceof Error ? err.message : "Could not start checkout.");
     } finally {
@@ -388,7 +388,9 @@ export default function WorkspaceSettingsPage() {
             )
           )}
 
-          {user && activeTier !== "agency" && (
+          {user?.subscription_open ? (
+            <Button type="button" size="sm" disabled={checkoutLoading !== null} onClick={() => void handleUpgrade(activeTier)}>Manage billing or cancel</Button>
+          ) : user && activeTier !== "agency" && (
             <div className="flex flex-wrap items-center gap-2">
               {(["starter", "growth", "agency"] as PlanTier[])
                 .filter((t) => t !== activeTier)

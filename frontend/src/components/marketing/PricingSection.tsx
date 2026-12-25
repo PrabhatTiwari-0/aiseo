@@ -1,5 +1,6 @@
 "use client";
 
+import { supportEmail } from "@/lib/site";
 import { Check, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -383,7 +384,7 @@ export function PricingSection({
                       <p role="status" className="mt-2 text-[12px] leading-relaxed text-ink-2">
                         {upgradeNotice.text}{" "}
                         {upgradeNotice.contact && (
-                          <a href="mailto:support@opticgeo.dev" className="font-medium text-accent underline">
+                          <a href={`mailto:${supportEmail}`} className="font-medium text-accent underline">
                             Contact us to upgrade
                           </a>
                         )}

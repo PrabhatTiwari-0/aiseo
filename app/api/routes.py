@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
-import httpx
+import logging
+import sqlite3
+from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from pydantic import BaseModel, Field
 
+from app.services import billing
 from app.api.dependencies import (
     get_app_settings,
     get_optional_user,
@@ -85,6 +86,20 @@ from app.services.visibility import build_default_prompts
 router = APIRouter(prefix="/api", tags=["opticgeo"])
 
 
+def _count(repo, event: str) -> None:
+    if hasattr(repo, "count_event"):
+        try:
+            repo.count_event(event)
+        except sqlite3.Error:
+            logging.getLogger(__name__).warning("Daily counter unavailable")
+
+
+@router.post("/visits/{page}", status_code=204)
+def count_visit(page: Literal["home", "signup"], repo: ScanRepository = Depends(get_scan_repository)):
+    _count(repo, page)
+    return Response(status_code=204)
+
+
 @router.get("/health")
 async def health_check(settings: Settings = Depends(get_app_settings)) -> dict[str, object]:
     """Return service status and configured AI engine keys."""
@@ -132,6 +147,7 @@ def _to_user_profile(row: dict[str, str], repo: ScanRepository) -> UserProfile:
         email=row["email"],
         name=row["name"],
         plan_tier=ent.tier,
+        subscription_open=bool(row.get("subscription_open")),
         scans_used_this_month=used,
         monthly_scan_quota=ent.monthly_scan_quota,
         probes_used_this_month=probes,
@@ -408,6 +424,7 @@ async def register_user(
         settings.auth_secret,
         token_version=int(row.get("token_version", 1) or 1),
     )
+    _count(repo, "registration")
     return AuthResponse(access_token=token, user=_to_user_profile(row, repo))
 
 
@@ -455,7 +472,9 @@ async def forgot_password(
         if row:
             issued = create_reset_token(row["id"], row["password_hash"], settings.auth_secret)
             reset_link = f"{settings.app_base_url.rstrip('/')}/forgot-password?token={issued}"
-            await send_password_reset_email(row["email"], reset_link, settings)
+            sent = await send_password_reset_email(row["email"], reset_link, settings)
+            if not sent and settings.environment == "prod":
+                logging.getLogger(__name__).warning("Reset delivery failed")
             if settings.environment == "dev":
                 token = issued
     return {
@@ -557,44 +576,50 @@ async def upgrade_plan(
 @router.post("/billing/checkout")
 async def create_stripe_checkout(
     payload: PlanUpgradeRequest,
-    request: Request,
     user: dict[str, str] = Depends(require_current_user),
     settings: Settings = Depends(get_app_settings),
+    repo: ScanRepository = Depends(get_scan_repository),
 ) -> dict[str, str]:
-    """Create a Stripe Checkout Session for a paid tier when Stripe is configured."""
-    if not settings.stripe_secret_key.strip():
-        raise HTTPException(
-            status_code=501,
-            detail="Stripe is not configured; use /api/billing/upgrade in local/dev mode.",
-        )
-    ent = get_entitlements(payload.plan_tier)
-    unit_amount = (ent.annual_price_usd * 12 if payload.annual else ent.monthly_price_usd) * 100
-    if unit_amount <= 0:
-        raise HTTPException(status_code=400, detail="Free tier does not require checkout.")
-
-    origin = str(request.base_url).rstrip("/")
+    """Manage existing subscriptions in the portal to avoid overlapping plans."""
+    if not settings.stripe_secret_key.strip() or not settings.stripe_webhook_secret.strip():
+        raise HTTPException(501, "Online billing is unavailable.")
+    origin = settings.app_base_url.rstrip("/")
+    customer = user["stripe_customer_id"]
+    if customer and user["subscription_open"]:
+        portal = await billing.stripe(settings, "billing_portal/sessions", data={
+            "customer": customer, "return_url": f"{origin}/workspace/settings",
+        })
+        return {"checkout_url": portal["url"]}
+    if payload.plan_tier == "free":
+        raise HTTPException(400, "Free tier does not require checkout.")
+    interval = "year" if payload.annual else "month"
+    price = settings.stripe_prices.get(f"{payload.plan_tier}_{interval}")
+    if not price:
+        raise HTTPException(501, "This plan is unavailable.")
+    # Validate before charging, including the recurring period and displayed total.
+    product = await billing.stripe(settings, f"prices/{price}")
+    tier = billing.tier_for_subscription(
+        {"status": "active", "items": {"data": [{"price": product}]}}, settings.stripe_prices
+    )
+    if tier != payload.plan_tier or not product["active"]:
+        raise HTTPException(503, "Plan price unavailable.")
+    if not customer:
+        created = await billing.stripe(settings, "customers", data={
+            "email": user["email"], "metadata[user_id]": user["id"],
+        }, key=f"customer-{user['id']}")
+        customer = repo.bind_customer(user["id"], created["id"])
     form = {
         "mode": "subscription",
-        "success_url": f"{origin}/workspace?checkout=success",
-        "cancel_url": f"{origin}/workspace?checkout=cancelled",
-        "customer_email": user["email"],
-        "line_items[0][price_data][currency]": "usd",
-        "line_items[0][price_data][unit_amount]": str(unit_amount),
-        "line_items[0][price_data][recurring][interval]": "year" if payload.annual else "month",
-        "line_items[0][price_data][product_data][name]": f"OpticGEO {ent.tier.title()}",
+        "success_url": f"{origin}/workspace/settings?checkout=success",
+        "cancel_url": f"{origin}/pricing",
+        "customer": customer,
+        "line_items[0][price]": price,
         "line_items[0][quantity]": "1",
-        "metadata[user_id]": user["id"],
-        "metadata[plan_tier]": ent.tier,
+        "subscription_data[metadata][user_id]": user["id"],
     }
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.post(
-            "https://api.stripe.com/v1/checkout/sessions",
-            data=form,
-            auth=(settings.stripe_secret_key.strip(), ""),
-        )
-    if resp.status_code >= 400:
-        raise HTTPException(status_code=502, detail="Stripe checkout creation failed.")
-    return {"checkout_url": resp.json()["url"]}
+    session = await billing.stripe(settings, "checkout/sessions", data=form,
+                                   key=f"checkout-{customer}-{price}-{int(time.time()) // 300}")
+    return {"checkout_url": session["url"]}
 
 
 @router.post("/billing/webhook")
@@ -604,29 +629,13 @@ async def stripe_webhook(
     settings: Settings = Depends(get_app_settings),
     repo: ScanRepository = Depends(get_scan_repository),
 ) -> dict[str, bool]:
-    """Verify Stripe webhook signature and apply subscription tier updates."""
-    secret = settings.stripe_webhook_secret.strip()
-    if not secret:
-        raise HTTPException(status_code=501, detail="Stripe webhook secret not configured.")
-    body = await request.body()
-    if not stripe_signature:
-        raise HTTPException(status_code=400, detail="Missing Stripe-Signature header.")
-
-    parts = dict(item.split("=", 1) for item in stripe_signature.split(",") if "=" in item)
-    timestamp = parts.get("t", "")
-    sig_v1 = parts.get("v1", "")
-    signed_payload = f"{timestamp}.".encode("utf-8") + body
-    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
-    if not sig_v1 or not hmac.compare_digest(expected, sig_v1):
-        raise HTTPException(status_code=400, detail="Invalid Stripe signature.")
-
-    event = json.loads(body.decode("utf-8"))
-    if event.get("type") == "checkout.session.completed":
-        meta = event.get("data", {}).get("object", {}).get("metadata", {})
-        uid = meta.get("user_id")
-        tier = meta.get("plan_tier")
-        if uid and tier in PLAN_LIMITS and hasattr(repo, "update_user_plan"):
-            repo.update_user_plan(str(uid), str(tier))
+    if not settings.stripe_webhook_secret.strip() or not settings.stripe_secret_key.strip():
+        raise HTTPException(501, "Billing is unavailable.")
+    event = billing.verify_event(await request.body(), stripe_signature or "", settings.stripe_webhook_secret.strip())
+    if event["type"] in billing.EVENTS:
+        customer = event["data"]["object"].get("customer")
+        if customer:
+            await billing.reconcile(settings, repo, customer)
     return {"received": True}
 
 
@@ -650,6 +659,7 @@ async def run_scan(
                 repo.assign_outreach_owner(report.id, user["id"])
             if hasattr(repo, "increment_usage"):
                 repo.increment_usage(user["id"], probes=len(report.visibility.prompt_results))
+        _count(repo, "scan")
         return report
     except EntitlementError as exc:
         return JSONResponse(
@@ -685,6 +695,8 @@ async def stream_scan(
     async def event_generator():
         try:
             async for event_name, data in service.stream_scan(payload):
+                if event_name == "scan_complete":
+                    _count(repo, "scan")
                 if event_name == "scan_complete" and user:
                     report_dict = data.get("report") if isinstance(data, dict) else None
                     report_id = report_dict.get("id") if isinstance(report_dict, dict) else None

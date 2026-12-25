@@ -336,6 +336,7 @@ export interface VerifyResponse {
 export type PlanTier = "free" | "starter" | "growth" | "agency";
 
 export interface UserProfile {
+  subscription_open?: boolean;
   id: string;
   email: string;
   name: string;

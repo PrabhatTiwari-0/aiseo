@@ -65,8 +65,8 @@ async def send_password_reset_email(to_email: str, reset_link: str, settings: Se
                     },
                 )
                 return 200 <= res.status_code < 300
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Resend email delivery failed: %s", exc)
+        except Exception:  # noqa: BLE001
+            logger.warning("Resend email delivery failed")
             return False
 
     if settings.smtp_host.strip():
@@ -75,8 +75,8 @@ async def send_password_reset_email(to_email: str, reset_link: str, settings: Se
                 _send_via_smtp, settings, to_email, subject, text_body, html_body
             )
             return True
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("SMTP email delivery failed: %s", exc)
+        except Exception:  # noqa: BLE001
+            logger.warning("SMTP email delivery failed")
             return False
 
     return False

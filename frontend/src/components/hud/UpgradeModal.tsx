@@ -1,5 +1,6 @@
 "use client";
 
+import { supportEmail } from "@/lib/site";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -134,7 +135,7 @@ export function UpgradeModal() {
         {billingUnconfigured && (
           <div className="rounded-[8px] border border-line bg-subtle px-3 py-2 text-[12px] text-ink-2">
             Billing isn&apos;t configured yet.{" "}
-            <a href="mailto:support@opticgeo.dev" className="font-medium text-accent underline">
+            <a href={`mailto:${supportEmail}`} className="font-medium text-accent underline">
               Contact us
             </a>{" "}
             to activate this plan.

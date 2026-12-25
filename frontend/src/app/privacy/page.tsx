@@ -1,3 +1,4 @@
+import { supportEmail } from "@/lib/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -16,6 +17,7 @@ const SECTIONS = [
     title: "1. What we collect",
     body: [
       "When you run a quick audit or full scan, OpticGEO fetches publicly accessible pages from the URL you submit (such as HTML, robots.txt, sitemap metadata, and /llms.txt) and stores the resulting diagnostic report, generated fix files, and prompt responses.",
+      "We count daily home and signup page views, registrations and completed scans. These totals contain no visitor identifiers. Page view counting respects your browser’s Do Not Track setting.",
       "If you create an account, we store your email address, optional display name, hashed password, subscription tier, and monthly scan and AI check usage counts.",
     ],
   },
@@ -30,7 +32,7 @@ const SECTIONS = [
     title: "3. Public scorecards & scheduled scans",
     body: [
       "Reports remain scoped to your workspace unless you explicitly turn on public sharing for a scan or open the built-in read-only example report.",
-      "If you configure weekly scheduled scans, our background scheduler re-runs your saved scan configuration at the cadence you choose until you pause or delete the schedule.",
+      "If you configure daily or weekly scheduled scans, our background scheduler re-runs your saved scan configuration at the cadence you choose while your plan allows it, until you pause or delete the schedule.",
     ],
   },
   {
@@ -44,7 +46,7 @@ const SECTIONS = [
     title: "5. Retention, deletion & contact",
     body: [
       "You can delete individual scan reports, outreach targets, and schedules inside your workspace at any time.",
-      "For account deletion or privacy inquiries, email support@opticgeo.dev.",
+      `For account deletion or privacy inquiries, email ${supportEmail}.`,
     ],
   },
 ];

@@ -117,7 +117,13 @@ class SQLiteScanRepository:
                 )
                 """
             )
+            conn.execute("""CREATE TABLE IF NOT EXISTS daily_counts (
+                day TEXT, event TEXT, total INTEGER NOT NULL, PRIMARY KEY(day, event))""")
             user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+            for column in ("subscription_open", "billing_revision"):
+                if column not in user_cols:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_stripe_customer ON users(stripe_customer_id) WHERE stripe_customer_id != ''")
             if "token_version" not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1")
             conn.execute(
@@ -646,6 +652,30 @@ class SQLiteScanRepository:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return dict(row) if row else None
+
+    def count_event(self, event: str) -> None:
+        with self._connect() as conn:
+            conn.execute("""INSERT INTO daily_counts VALUES(date('now'), ?, 1)
+                            ON CONFLICT(day, event) DO UPDATE SET total=total+1""", (event,))
+
+    def bind_customer(self, uid: str, customer: str) -> str:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET stripe_customer_id=? WHERE id=? AND stripe_customer_id=''",
+                         (customer, uid))
+            return conn.execute("SELECT stripe_customer_id FROM users WHERE id=?", (uid,)).fetchone()[0]
+
+    def billing_user(self, customer: str):
+        with self._connect() as conn:
+            return conn.execute("SELECT billing_revision FROM users WHERE stripe_customer_id=? AND stripe_customer_id!=''",
+                                (customer,)).fetchone()
+
+    def sync_subscription(self, customer: str, revision: int, tier: str, opened: bool) -> bool:
+        with self._connect() as conn:
+            return conn.execute(
+                """UPDATE users SET plan_tier=?, subscription_open=?, billing_revision=billing_revision+1
+                   WHERE stripe_customer_id=? AND billing_revision=? AND stripe_customer_id!=''""",
+                (tier, int(opened), customer, revision),
+            ).rowcount == 1
 
     def update_user_plan(self, user_id: str, plan_tier: str) -> dict[str, str] | None:
         """Update a user's active subscription tier."""

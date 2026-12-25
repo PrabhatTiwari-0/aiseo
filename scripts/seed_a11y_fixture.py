@@ -26,7 +26,9 @@ def main() -> None:
     if not db_path:
         sys.exit("Set DATABASE_PATH to a throwaway database file.")
     report = build_kova_sandbox_report().model_copy(update={"id": SCAN_ID})
-    SQLiteScanRepository(db_path).save(report)
+    repo = SQLiteScanRepository(db_path)
+    repo.save(report)
+    repo.set_scan_public(SCAN_ID)
     print(SCAN_ID)
 
 

@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   outputFileTracingRoot: path.resolve(__dirname),
   transpilePackages: ["three"],
+  async headers() {
+    return ["/workspace/:path*", "/login", "/signup", "/forgot-password"].map((source) => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }));
+  },
   async rewrites() {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000";
     // "fallback" runs after Next's own routes, including dynamic ones such as

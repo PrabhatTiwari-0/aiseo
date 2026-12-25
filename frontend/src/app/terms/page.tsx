@@ -1,3 +1,4 @@
+import { supportEmail } from "@/lib/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -30,7 +31,7 @@ const SECTIONS = [
     title: "3. Plans, usage limits & billing",
     body: [
       "Monthly scan quotas, AI check limits, brand workspaces, and engine access are governed by your active plan tier as published on our Pricing page.",
-      "Paid subscriptions renew monthly or annually until canceled. You may upgrade, downgrade, or cancel future renewals before the next billing period.",
+      "Paid subscriptions renew monthly or annually until canceled. Use Manage billing in Settings to change plans or cancel renewal. Access continues through the paid period for scheduled cancellations. Past-due subscriptions revert to Free until payment is resolved.",
     ],
   },
   {
@@ -44,7 +45,7 @@ const SECTIONS = [
     title: "5. Limitation of liability & contact",
     body: [
       "OpticGEO is provided on an as-is basis without guarantee of specific search rankings or third-party AI citation placement.",
-      "Questions about these terms can be sent to support@opticgeo.dev.",
+      `Questions about these terms can be sent to ${supportEmail}.`,
     ],
   },
 ];

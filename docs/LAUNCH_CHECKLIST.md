@@ -1,5 +1,23 @@
 # aiseo (OpticGEO) launch checklist
 
+## Local release check · 2026-12-25
+
+This section supersedes the older local status below. Target remains January 5, subject to live checks.
+
+- [x] Python 3.12 suite, 72 tests. TypeScript and production build passed.
+- [x] Accessibility across 42 page views, including a shared test report. Both preview images render.
+- [x] Sitemap, robots, configurable marketing links and support inbox, noindex for workspace and account routes.
+- [x] Daily event counts, local SMTP reset and single-use link, database backup and restore drill on test data.
+- [x] Stripe lifecycle simulated, including failed payment, recovery, plan changes and cancellation. Daily scans skip downgraded accounts.
+- [x] Docker Compose passed signup, demo scan, sharing, Markdown export, PDF plan enforcement, backup, restore and restart persistence. Monitoring detected the test restart. See deploy/README.md.
+- [ ] Verify hosted CI on the pull request.
+- [ ] Configure host, public domain, support inbox, email delivery and Gemini. Run preflight and verify live scans, costs and real email delivery.
+- [ ] Install cron jobs, verify alerts and off-host recovery, check external uptime and production rate limits.
+- [ ] Review terms and privacy, invite beta testers, collect feedback and prepare real sample audits and launch recording.
+- [ ] Before charging, confirm delinquency policy, test Stripe end-to-end and verify paid engines and margins.
+
+## Historical plan
+
 Status on 2026-12-14: 53 backend tests pass, `tsc` and the production build clean. Design review (`docs/DESIGN_REVIEW_2026-12-14.md`) P1-P3 implemented and committed; deploy guide drafted in `deploy/`.
 Docker compose end-to-end test **passed on 2026-12-12** (Rancher Desktop, arm64). Remaining week 1 items: push the branch, run live scans with a real AI key, confirm D.2/D.3, a real reset email.
 
