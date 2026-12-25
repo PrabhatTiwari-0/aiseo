@@ -269,7 +269,7 @@ function WorkspaceShell() {
         )}
 
         {liveScanOpen ? (
-          <main className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
+          <main key="live-scan" className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
             <LiveScanView />
           </main>
         ) : noScans && !report ? (

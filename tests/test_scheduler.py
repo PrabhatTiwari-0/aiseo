@@ -138,6 +138,14 @@ def test_opt_in_public_scorecard_sharing(tmp_path: Path) -> None:
         assert live["headline_label"] == "Overall score"
         assert live["headline_score"] == live["overall_score"] == report.overall_score
 
+        share = f"/api/scans/{scan_id}/share"
+        owner = {"Authorization": f"Bearer {tok_a}"}
+        assert client.get(share, headers=owner).json()["is_public"]
+        assert client.delete(share, headers={"Authorization": f"Bearer {tok_b}"}).status_code == 404
+        assert not client.delete(share, headers=owner).json()["is_public"]
+        assert client.get(f"/api/scans/{scan_id}/public").status_code == 404
+        assert client.get(f"/api/scans/{scan_id}", headers=owner).status_code == 200
+
 
 async def test_schedules_require_auth_ownership_and_cleanup_unowned(tmp_path: Path) -> None:
     db_file = tmp_path / "sched_auth.db"

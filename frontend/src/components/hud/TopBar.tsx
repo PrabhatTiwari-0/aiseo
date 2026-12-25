@@ -12,7 +12,7 @@ import {
   Share2,
   Sun,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { StatusPill } from "@/components/hud/ui/StatusPill";
 import { LensMascot } from "@/components/lens/LensMascot";
@@ -78,21 +78,57 @@ export function TopBar() {
     return history.filter((h) => h.brand_name.toLowerCase() === report.brand_name.toLowerCase());
   }, [history, report]);
 
-  const handleShareScorecard = async () => {
-    if (!report || report.id === EXAMPLE_SCAN_ID) return;
-    const res = await fetch(`/api/scans/${encodeURIComponent(report.id)}/share`, {
-      method: "POST",
-      headers: authHeaders(),
-    });
-    if (!res.ok) {
-      pushToast("Could not create scorecard link", { tone: "error" });
-      return;
+  const [isPublic, setIsPublic] = useState<boolean | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [manualLink, setManualLink] = useState("");
+  const sharePath = report && report.id !== EXAMPLE_SCAN_ID && user
+    ? `/api/scans/${encodeURIComponent(report.id)}/share` : null;
+  useEffect(() => {
+    setIsPublic(null);
+    setManualLink("");
+    if (!exportOpen || !sharePath) return;
+    const controller = new AbortController();
+    fetch(sharePath, { headers: authHeaders(), cache: "no-store", signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!controller.signal.aborted) setIsPublic(data.is_public);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) pushToast("Could not check sharing", { tone: "error" });
+      });
+    return () => controller.abort();
+  }, [exportOpen, sharePath]);
+
+  const handleShareScorecard = async (revoke = false) => {
+    if (!report || !sharePath || sharing) return;
+    setSharing(true);
+    try {
+      const res = await fetch(sharePath, {
+        method: revoke ? "DELETE" : "POST", headers: authHeaders(),
+      });
+      if (!res.ok) throw new Error();
+      setManualLink("");
+      setIsPublic(!revoke);
+      setSharedCopied(false);
+      if (revoke) {
+        pushToast("Sharing stopped. Your report is private.", { tone: "success" });
+        return;
+      }
+      const url = `${window.location.origin}/r/${encodeURIComponent(report.id)}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        setSharedCopied(true);
+        pushToast("Public link copied", { tone: "success" });
+        setTimeout(() => setSharedCopied(false), 1800);
+      } catch {
+        setManualLink(url);
+      }
+    } catch {
+      pushToast("Could not change sharing. Please try again.", { tone: "error" });
+    } finally {
+      setSharing(false);
     }
-    const url = `${window.location.origin}/r/${encodeURIComponent(report.id)}`;
-    await navigator.clipboard.writeText(url);
-    setSharedCopied(true);
-    pushToast("Scorecard link copied", { tone: "success" });
-    setTimeout(() => setSharedCopied(false), 1800);
   };
 
   const handleExport = async (format: "pdf" | "md") => {
@@ -135,8 +171,8 @@ export function TopBar() {
           <span className="truncate font-medium text-ink">
             {showingLiveScan && scanTarget ? scanTarget.brandName : domain}
           </span>
-          <span className="text-line">/</span>
-          <span className="truncate text-ink-2">{pageLabel}</span>
+          <span className="hidden text-line sm:inline">/</span>
+          <span className="hidden truncate text-ink-2 sm:inline">{pageLabel}</span>
         </div>
 
         {!showingLiveScan && report && (
@@ -236,19 +272,21 @@ export function TopBar() {
         </button>
 
         {report && !isScanning && (
-          <div className="relative hidden sm:block">
+          <div className="relative">
             <button
               type="button"
+              aria-label="Export and sharing"
+              aria-expanded={exportOpen}
               onClick={() => setExportOpen((v) => !v)}
               className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-canvas px-2.5 text-body-sm font-medium text-ink-2 transition-colors hover:text-ink"
             >
               <Download className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
-              <span>{sharedCopied ? "Copied" : "Export"}</span>
+              <span className="hidden sm:inline">{sharedCopied ? "Copied" : "Export"}</span>
               <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
             </button>
             {exportOpen && (
               <div
-                onMouseLeave={() => setExportOpen(false)}
+                onKeyDown={(event) => { if (event.key === "Escape") setExportOpen(false); }}
                 className="absolute right-0 top-9 z-40 w-44 rounded-btn border border-line bg-surface p-1 shadow-quiet-lg"
               >
                 <button
@@ -268,22 +306,24 @@ export function TopBar() {
                   <Download className="h-3.5 w-3.5 text-muted" aria-hidden />
                   <span>Download .md</span>
                 </button>
-                {report.id !== EXAMPLE_SCAN_ID && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleShareScorecard();
-                      setExportOpen(false);
-                    }}
-                    className="flex min-h-[32px] w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-body-sm text-ink hover:bg-neutral-subtle"
-                  >
-                    {sharedCopied ? (
-                      <Check className="h-3.5 w-3.5 text-success-ink" aria-hidden />
-                    ) : (
-                      <Share2 className="h-3.5 w-3.5 text-accent-ink" aria-hidden />
+                {sharePath && (
+                  <>
+                    <button type="button" disabled={sharing || isPublic === null} onClick={() => void handleShareScorecard()}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-control px-2.5 text-left text-body-sm text-ink hover:bg-neutral-subtle">
+                      <Share2 className="h-4 w-4 text-accent-ink" aria-hidden />
+                      {isPublic === null ? "Checking…" : isPublic ? "Copy public link" : "Make public & copy"}
+                    </button>
+                    {isPublic && manualLink && (
+                      <label className="block p-2 text-caption text-ink-2">Copy public link
+                        <input readOnly value={manualLink} onFocus={event => event.target.select()}
+                          className="mt-1 w-full rounded-control border border-line bg-canvas p-1 text-body-sm text-ink" />
+                      </label>
                     )}
-                    <span>{sharedCopied ? "Link copied" : "Share link"}</span>
-                  </button>
+                    {isPublic && <button type="button" disabled={sharing} onClick={() => void handleShareScorecard(true)}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-control px-2.5 text-body-sm text-ink hover:bg-neutral-subtle">
+                      <Lock className="h-4 w-4" aria-hidden /> Stop sharing
+                    </button>}
+                  </>
                 )}
               </div>
             )}

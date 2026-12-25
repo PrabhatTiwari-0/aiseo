@@ -268,8 +268,22 @@ export function ScanWizard({
 
   return (
     <div className="space-y-5">
+      <div className="space-y-2 sm:hidden">
+        <div className="flex justify-between gap-3 text-body-sm">
+          <span className="font-medium text-ink">{STEPS[step - 1].label}</span>
+          <span className="text-ink-2">Step {step} of {STEPS.length}</span>
+        </div>
+        <div className="flex gap-1.5" aria-hidden>
+          {STEPS.map((s) => <span key={s.step} className={`h-1 flex-1 rounded-full ${step >= s.step ? "bg-accent" : "bg-line"}`} />)}
+        </div>
+      </div>
+      {step === 1 && health && !anyEngineHasKey && (
+        <p className="rounded-control border border-line bg-subtle p-3 text-body-sm text-ink-2">
+          Your site check is live. AI answers will be simulated and won’t count as measured recommendations.
+        </p>
+      )}
       {/* 4-step progress indicator */}
-      <nav aria-label="Scan setup steps" className="grid grid-cols-4 gap-1.5">
+      <nav aria-label="Scan setup steps" className="hidden sm:grid sm:grid-cols-4 gap-1.5">
         {STEPS.map((s) => {
           const active = step === s.step;
           const done = step > s.step;

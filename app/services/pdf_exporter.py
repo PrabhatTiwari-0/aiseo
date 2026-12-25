@@ -61,13 +61,16 @@ def render_pdf_report(report: ScanReport) -> bytes:
     )
 
     # KPI Score Strip
+    from app.services.visibility import measured_report
+
+    report = measured_report(report)
     ta = report.technical_audit
     vis = report.visibility
     kpis = [
         ("Overall score", f"{report.overall_score}/100"),
         ("Tech Readiness", f"{ta.readiness_score}/100"),
-        ("AI Visibility", f"{vis.visibility_score}/100"),
-        ("Mention Rate", f"{vis.mention_rate_pct}%"),
+        ("AI Visibility", f"{vis.visibility_score}/100" if vis.visibility_score is not None else "N/A"),
+        ("Mention Rate", f"{vis.mention_rate_pct}%" if vis.visibility_score is not None else "N/A"),
     ]
     col_w = 44
     start_x = 14
@@ -150,7 +153,10 @@ def render_pdf_report(report: ScanReport) -> bytes:
             )
 
     # 3. Prompt & Citation Gap Matrix
-    section_heading("3. Buyer Prompt & Citation Matrix")
+    if vis.prompt_results:
+        section_heading("3. Measured buyer questions and citations")
+    else:
+        section_heading("AI visibility was not measured. This score covers site readiness only.")
     for probe in vis.prompt_results:
         status = f"Mentioned (#{probe.brand_rank})" if probe.brand_mentioned and probe.brand_rank else (
             "Mentioned" if probe.brand_mentioned else "ABSENT"

@@ -154,5 +154,6 @@ export function visibilityState(report: ScanReport): VisibilityState {
   const allDemo =
     report.visibility.mode === "demo" || prompts.every((p) => p.mode === "demo");
   if (allDemo) return "simulated";
+  if (report.visibility.visibility_score == null || !prompts.some(p => !p.error && p.mode !== "demo")) return "unconfigured";
   return "measured";
 }

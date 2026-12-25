@@ -88,7 +88,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
         {
           label: "Readable without JavaScript",
           pass: audit.render_check.ssr_extractable,
-          value: audit.render_check.ssr_extractable ? "Server-rendered" : "Needs JavaScript",
+          value: audit.render_check.ssr_extractable ? "Text found" : "Check page source",
         },
         {
           label: "Main heading (H1) in the HTML",

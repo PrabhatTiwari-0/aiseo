@@ -50,6 +50,24 @@ async def send_password_reset_email(to_email: str, reset_link: str, settings: Se
         "<p>If you did not request this, you can safely ignore this email.</p>"
     )
 
+    return await _deliver(settings, to_email, subject, text_body, html_body)
+
+
+async def send_digest(settings: Settings, recipient: str, brand: str, score: int,
+                      previous: str, scan_id: str) -> bool:
+    from html import escape
+    from urllib.parse import quote
+
+    change = f" ({score - int(previous):+d} since your last email)" if previous else " (first weekly report)"
+    link = f"{settings.app_base_url.rstrip('/')}/workspace?scan={quote(scan_id, safe='')}"
+    text = f"{brand} site readiness: {score}/100{change}."
+    footer = "You can turn off weekly emails in Workspace settings under Scheduled scans."
+    return await _deliver(settings, recipient, "Your weekly OpticGEO site check",
+                          f"{text}\nOpen your report: {link}\n{footer}",
+                          f'<p>{escape(text)}</p><p><a href="{escape(link)}">Open your report</a></p><p>{footer}</p>')
+
+
+async def _deliver(settings: Settings, to_email: str, subject: str, text_body: str, html_body: str) -> bool:
     if settings.resend_api_key.strip():
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:

@@ -209,21 +209,19 @@ def aggregate_visibility(
     provider_list: list[VisibilityProvider] = (
         list(providers) if isinstance(providers, Sequence) else [providers]
     )
-    visibility_score, mention_rate_pct, avg_rank = _compute_score_stats(prompt_results)
-    all_simulated = bool(prompt_results) and all(p.mode == "demo" for p in prompt_results)
-    if all_simulated:
+    measured = [p for p in prompt_results if p.mode != "demo" and not p.error]
+    visibility_score, mention_rate_pct, avg_rank = _compute_score_stats(measured)
+    if not measured:
         visibility_score = None
 
     by_engine: dict[EngineName, list[PromptProbeResult]] = defaultdict(list)
-    for res in prompt_results:
+    for res in measured:
         by_engine[res.engine].append(res)
 
     provider_map = {p.engine: p for p in provider_list}
     engine_breakdown: list[EngineSummary] = []
     for eng, eng_results in by_engine.items():
         e_score, e_mention_rate, e_avg_rank = _compute_score_stats(eng_results)
-        if all(r.mode == "demo" for r in eng_results):
-            e_score = None
         prov = provider_map.get(eng)
         engine_breakdown.append(
             EngineSummary(
@@ -238,7 +236,7 @@ def aggregate_visibility(
         )
 
     brand_counts: Counter[str] = Counter()
-    for res in prompt_results:
+    for res in measured:
         seen_in_prompt: set[str] = set()
         for name in res.mentioned_brands:
             key = name.strip()
@@ -273,7 +271,7 @@ def aggregate_visibility(
     domain_counter: Counter[str] = Counter()
     url_counter: Counter[str] = Counter()
     url_map: dict[str, CitedSource] = {}
-    for res in prompt_results:
+    for res in measured:
         for src in res.cited_sources:
             domain_counter[src.domain] += 1
             url_counter[src.url] += 1
@@ -297,8 +295,29 @@ def aggregate_visibility(
         visibility_score=visibility_score,
         mention_rate_pct=mention_rate_pct,
         avg_rank=avg_rank,
-        competitor_shares=shares,
+        competitor_shares=shares if measured else [],
         top_citation_domains=[DomainCount(domain=dom, count=cnt) for dom, cnt in domain_counter.most_common(8)],
         top_citation_urls=[url_map[u] for u, _ in url_counter.most_common(8)],
         prompt_results=prompt_results,
     )
+
+
+def measured_report(report):
+    """Sanitize historical and mixed-mode results for public and downloadable reports."""
+    from app.services.scoring import compute_overall_score
+
+    vis = report.visibility
+    usable = [p for p in vis.prompt_results if p.mode != "demo" and not p.error]
+    if usable and len(usable) == len(vis.prompt_results) and vis.visibility_score is not None:
+        return report
+    clean = aggregate_visibility(usable, report.brand_name, [], [])
+    clean.mode = vis.mode
+    clean.model_used = vis.model_used
+    for summary in clean.engine_breakdown:
+        source = next((item for item in vis.engine_breakdown if item.engine == summary.engine), None)
+        if source:
+            summary.model_used = source.model_used
+    return report.model_copy(update={
+        "visibility": clean,
+        "overall_score": compute_overall_score(report.technical_audit.readiness_score, clean.visibility_score),
+    })

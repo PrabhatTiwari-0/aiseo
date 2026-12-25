@@ -40,6 +40,7 @@ const UPGRADE_TIERS: Array<{
 
 export function UpgradeModal() {
   const modal = useAiseoStore((s) => s.upgradeModal);
+  const billingReady = useAiseoStore((s) => s.health?.billing_ready);
   const user = useAiseoStore((s) => s.user);
   const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
   const router = useRouter();
@@ -81,7 +82,7 @@ export function UpgradeModal() {
     <Dialog
       open={modal.open}
       onClose={close}
-      title="Upgrade your OpticGEO plan"
+      title={billingReady ? "Upgrade your OpticGEO plan" : "Paid plans are coming after beta"}
       description={
         modal.reason ||
         "Unlock multi-engine AI probes, headless JS-vs-HTML diffing, and higher scan quotas."
@@ -113,11 +114,11 @@ export function UpgradeModal() {
                   type="button"
                   size="sm"
                   variant={isRecommended ? "primary" : "secondary"}
-                  disabled={isCurrent || loadingTier !== null}
+                  disabled={!billingReady || isCurrent || loadingTier !== null}
                   onClick={() => handleUpgrade(item.tier)}
                 >
                   {loadingTier === item.tier && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{isCurrent ? "Current Plan" : user ? `Switch to ${item.name}` : "Sign in to Upgrade"}</span>
+                  <span>{isCurrent ? "Current Plan" : !billingReady ? "Coming after beta" : user ? `Switch to ${item.name}` : "Sign in to Upgrade"}</span>
                 </Button>
               </div>
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">

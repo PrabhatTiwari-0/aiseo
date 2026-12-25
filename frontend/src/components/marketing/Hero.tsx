@@ -12,10 +12,10 @@ import type { QuickAuditResponse } from "@/types/aiseo";
 
 /** Plain-language verdict for a readiness score, so visitors know whether the number is good. */
 function verdictFor(score: number, site: string): { title: string; tone: "good" | "ok" | "bad" } {
-  if (score >= 80) return { title: `AI can read ${site} well`, tone: "good" };
-  if (score >= 60) return { title: `AI can read ${site}, with gaps`, tone: "ok" };
-  if (score >= 40) return { title: `AI struggles to read ${site}`, tone: "bad" };
-  return { title: `AI can barely read ${site}`, tone: "bad" };
+  return {
+    title: `Site readiness for ${site}`,
+    tone: score >= 80 ? "good" : score >= 60 ? "ok" : "bad",
+  };
 }
 
 const VERDICT_TONE = {
@@ -55,14 +55,22 @@ function FreeCheckVerdict({
           <div className="mt-1 text-[11px] text-muted">out of 100</div>
         </div>
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold leading-snug text-ink [text-wrap:balance]">{verdict.title}</h2>
+          <h2 className="break-words text-[17px] font-semibold leading-snug text-ink [text-wrap:balance]">{verdict.title}</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
             {issues.length === 0
               ? "Nothing major to fix. AI bots can get in, read your pages and find your key facts."
-              : `${issues.length} ${issues.length === 1 ? "thing" : "things"} to fix, worth up to +${gain} points.`}
+              : `${issues.length} ${issues.length === 1 ? "thing" : "things"} to fix, estimated gain up to ${gain} points.`}
           </p>
         </div>
       </div>
+
+      <Link
+        href={href}
+        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-accent px-4 text-[14px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
+      >
+        <span>{signedIn ? "Open the fixes in your workspace" : "Show my fixes for free"}</span>
+        <ArrowRight className="h-4 w-4" aria-hidden />
+      </Link>
 
       {issues.length > 0 && (
         <ul className="mt-4 divide-y divide-line/70 border-y border-line/70">
@@ -84,16 +92,8 @@ function FreeCheckVerdict({
       )}
 
       <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
-        This checks whether AI can <em>read</em> your site. Whether ChatGPT, Perplexity and Gemini actually{" "}
-        <em>recommend</em> you is in the full report.
+        This is a site check. Measuring recommendations requires a connected AI engine.
       </p>
-      <Link
-        href={href}
-        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-accent px-4 text-[14px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
-      >
-        <span>{signedIn ? "Open the fixes in your workspace" : "Get the fixes and AI answers — free"}</span>
-        <ArrowRight className="h-4 w-4" aria-hidden />
-      </Link>
     </section>
   );
 }
@@ -217,14 +217,14 @@ export function Hero() {
   return (
     <section id="top" className="night-lane relative isolate overflow-hidden">
       <Container>
-        <div className="grid items-center gap-2 pb-14 pt-4 sm:pb-20 lg:min-h-[calc(100svh-56px)] lg:grid-cols-12 lg:gap-6 lg:pb-16 lg:pt-6">
+        <div className="grid min-w-0 grid-cols-1 items-center gap-2 pb-8 pt-10 sm:pb-20 lg:min-h-[calc(100svh-56px)] lg:grid-cols-12 lg:gap-6 lg:pb-16 lg:pt-6">
           <div className="relative z-10 lg:col-span-5 lg:pointer-events-auto">
             <h1 className="font-display text-[34px] font-medium leading-[1.08] tracking-[-0.035em] text-ink sm:text-[46px] lg:text-[52px]">
-              Know why AI engines cite your <span className="text-success-ink">competitors</span> instead of you.
+              Can AI read <span className="text-success-ink">your website?</span>
             </h1>
 
             <p className="mt-5 max-w-md text-[16px] leading-relaxed text-ink-2">
-              See if ChatGPT, Perplexity and Gemini can read your site, and what&apos;s stopping them from recommending you. Free, 5 seconds, no sign-up.
+              See what AI search tools can read and get a list of fixes. Free, no signup required.
             </p>
 
             <form
@@ -233,7 +233,7 @@ export function Hero() {
             >
               <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-warning/80 to-transparent" />
               <label htmlFor="hero-url-input" className="sr-only">
-                Site URL to X-ray
+                Website address
               </label>
               <input
                 id="hero-url-input"
@@ -254,7 +254,7 @@ export function Hero() {
                 className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-5 text-[15px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-70"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                <span>{loading ? "Reading your site…" : "X-ray my site"}</span>
+                <span>{loading ? "Reading your site…" : "Check my site"}</span>
                 {!loading && <ArrowRight className="h-4 w-4" aria-hidden />}
               </button>
             </form>
@@ -284,7 +284,7 @@ export function Hero() {
             </div>
           </div>
 
-          <div className="hero-scene hero-drift pointer-events-none relative order-first -mx-5 h-[300px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
+          <div className="hero-scene hero-drift pointer-events-none relative -mx-5 h-[236px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
             <NightMarketHero
               findings={findings}
               phase={loading ? "scanning" : result ? "result" : "example"}

@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -90,30 +91,13 @@ export default async function PublicScorecardPage(context: {
 }) {
   const { id } = await context.params;
   const card = await loadPublicScorecard(id);
+  if (!card) notFound();
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <Navbar />
       <main className="flex-1 py-14 sm:py-20">
         <Container className="max-w-3xl">
-          {!card ? (
-            <div className="rounded-[12px] border border-line bg-surface p-8 text-center">
-              <h1 className="font-display text-[28px] font-medium text-ink">
-                Scorecard unavailable
-              </h1>
-              <p className="mt-2 text-[14px] text-ink-2">
-                This report hasn&apos;t been shared publicly or no longer exists.
-              </p>
-              <div className="mt-6 flex justify-center gap-3">
-                <Link
-                  href="/"
-                  className="inline-flex h-9 items-center rounded-[8px] bg-accent-solid px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-accent-fg"
-                >
-                  Check your own site →
-                </Link>
-              </div>
-            </div>
-          ) : (
             <div className="space-y-6">
               <div className="rounded-[14px] border border-line bg-surface p-6 shadow-quiet sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
@@ -240,7 +224,6 @@ export default async function PublicScorecardPage(context: {
                 </Link>
               </div>
             </div>
-          )}
         </Container>
       </main>
       <Footer />

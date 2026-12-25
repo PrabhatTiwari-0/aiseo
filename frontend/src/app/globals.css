@@ -152,8 +152,10 @@ a {
 }
 @media (min-width: 1024px) {
   .hero-scene {
-    -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
-    mask-image: linear-gradient(to bottom, #000 78%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent 5%, #000 46%), linear-gradient(to bottom, #000 78%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+    mask-image: linear-gradient(to right, transparent 5%, #000 46%), linear-gradient(to bottom, #000 78%, transparent);
   }
 }
 

@@ -193,7 +193,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
       .then((p) => {
         if (cancelled) return;
         setPlan(p);
-        setPlanned(new Set(p.items.filter((i) => i.status !== "verified").map((i) => i.category)));
+        setPlanned(new Set());
         setFocusedCategory(p.items[0]?.category ?? null);
       })
       .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : "Failed to load"));
@@ -521,7 +521,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
                 <span className="text-body-sm text-ink-2">
                   {plannedItems.length > 0
                     ? `if you ship ${plannedItems.length} fix${plannedItems.length === 1 ? "" : "es"}`
-                    : "Tick fixes “In plan” to see your projected score"}
+                    : "Select a fix to preview your score"}
                 </span>
               </div>
               <div
@@ -548,6 +548,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
             </div>
           </section>
 
+          <p className="text-body-sm text-ink-2">Select fixes to estimate your score. Only a successful recheck marks a fix as verified.</p>
           {/* Linear-style collapsible fix rows (single grid template on desktop, two-line list on mobile) */}
           <section className="overflow-hidden rounded-card border border-line bg-surface">
             <div className="hidden md:grid md:grid-cols-[56px_minmax(0,1fr)_104px_116px_190px_84px] md:items-center md:gap-3 border-b border-line px-4 py-2.5 text-caption text-muted">

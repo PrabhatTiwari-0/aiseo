@@ -2,7 +2,7 @@
 
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell, DefaultAuthAside } from "@/components/auth/AuthShell";
@@ -14,14 +14,13 @@ import type { PlanTier } from "@/types/aiseo";
 const PAID_PLANS = new Set<PlanTier>(["starter", "growth", "agency"]);
 
 function LoginContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get("url");
   const planParam = searchParams.get("plan") as PlanTier | null;
   const resetSuccess = searchParams.get("reset") === "1";
   // Where to return after signing in (e.g. the workspace view the visitor was on). Same-site paths only.
   const rawNext = searchParams.get("next");
-  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
+  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("\\") ? rawNext : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -49,15 +48,15 @@ function LoginContent() {
         window.localStorage.setItem(AUTH_TOKEN_KEY, res.access_token);
       }
       if (planParam && PAID_PLANS.has(planParam)) {
-        const checkoutUrl = await startStripeCheckout(planParam).catch(() => null);
+        const checkoutUrl = await startStripeCheckout(planParam, searchParams.get("annual") === "1").catch(() => null);
         if (checkoutUrl && typeof window !== "undefined") {
           window.location.href = checkoutUrl;
           return;
         }
-        router.push(`/workspace?plan=${encodeURIComponent(planParam)}`);
+        window.location.replace("/workspace/settings#billing");
         return;
       }
-      router.push(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : (nextPath ?? "/workspace"));
+      window.location.replace(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : (nextPath ?? "/workspace"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid email or password.");
     } finally {
@@ -144,7 +143,7 @@ function LoginContent() {
               nextUrl
                 ? `/signup?url=${encodeURIComponent(nextUrl)}`
                 : planParam
-                  ? `/signup?plan=${encodeURIComponent(planParam)}`
+                  ? `/signup?plan=${encodeURIComponent(planParam)}${searchParams.get("annual") === "1" ? "&annual=1" : ""}`
                   : nextPath
                     ? `/signup?next=${encodeURIComponent(nextPath)}`
                     : "/signup"

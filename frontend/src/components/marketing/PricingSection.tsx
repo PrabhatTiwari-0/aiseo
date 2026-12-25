@@ -146,9 +146,10 @@ export function PricingSection({
   headingAs?: "h1" | "h2";
 }) {
   const Heading = headingAs;
-  const [annual, setAnnual] = useState(true);
+  const [annual, setAnnual] = useState(false);
   const [showMatrix, setShowMatrix] = useState(!compact);
   const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
+  const billingReady = Boolean(billingPlans[0]?.billing_ready);
   const session = useSessionUser();
   const userTier: PlanTier | null = session.status === "user" ? session.user.plan_tier : null;
   const [upgrading, setUpgrading] = useState<PlanTier | null>(null);
@@ -265,8 +266,9 @@ export function PricingSection({
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div data-reveal="focus" className="max-w-xl">
             <Heading className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
-              The site audit is free forever. Pay to track AI answers.
+              {billingReady ? "Start free. Upgrade as you grow." : "Start with a free site audit."}
             </Heading>
+            {!billingReady && <p className="mt-4 text-body text-ink-2">Free beta is open. Paid plans are shown for comparison and aren’t available for purchase yet.</p>}
           </div>
 
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
@@ -291,7 +293,7 @@ export function PricingSection({
               </button>
             </div>
             <span className="text-[11px] text-muted">
-              {annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
+              {!billingReady ? "Preview prices" : annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
             </span>
           </div>
         </div>
@@ -303,14 +305,14 @@ export function PricingSection({
             const rank = PLAN_ORDER.indexOf(card.plan.tier);
             const userRank = userTier ? PLAN_ORDER.indexOf(userTier) : -1;
             const isCurrent = userTier === card.plan.tier;
-            const featured = userTier ? isCurrent : card.featured;
+            const featured = userTier ? isCurrent : card.plan.tier === "free";
 
             return (
               <div
                 key={card.plan.tier}
                 className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[18px] border p-6 md:w-auto ${
                   featured
-                    ? "glass order-first !border-accent/70 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--accent)_45%,transparent),0_40px_90px_-40px_color-mix(in_srgb,var(--accent)_55%,transparent)] md:order-none"
+                    ? "glass !border-accent/70 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--accent)_45%,transparent),0_40px_90px_-40px_color-mix(in_srgb,var(--accent)_55%,transparent)] md:order-none"
                     : "glass"
                 }`}
               >
@@ -321,7 +323,7 @@ export function PricingSection({
                       <Badge tone="accent">Your plan</Badge>
                     ) : (
                       !userTier &&
-                      card.featured && <Badge tone="accent">Most popular</Badge>
+                      featured && <Badge tone="accent">Start here</Badge>
                     )}
                   </div>
                   <p className="mt-1.5 text-[13px] text-ink-2">{card.audience}</p>
@@ -352,10 +354,12 @@ export function PricingSection({
                   </ul>
                 </div>
 
-                {!userTier ? (
+                {!billingReady && card.plan.tier !== "free" && !isCurrent ? (
+                  <p className="mt-6 rounded-control border border-line px-3 py-3 text-center text-body-sm text-muted">Coming after beta</p>
+                ) : !userTier ? (
                   <ButtonLink
-                    href={card.href}
-                    variant={card.featured ? "primary" : "secondary"}
+                    href={annual && card.plan.tier !== "free" ? `${card.href}&annual=1` : card.href}
+                    variant={featured ? "primary" : "secondary"}
                     size="md"
                     className="mt-6 w-full"
                   >

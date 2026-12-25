@@ -9,7 +9,7 @@ import type { QuickAuditResponse } from "@/types/aiseo";
 
 const ISSUE_CODE_LABELS: Record<string, string> = {
   crawlers: "AI bots blocked",
-  rendering: "Content needs JavaScript",
+  rendering: "Check the page HTML",
   schema: "No structured data",
   llms_txt: "No /llms.txt guide",
   content: "Hard for AI to quote",
@@ -33,7 +33,7 @@ function shortIssueLabel(
   if (l.includes("llms.txt")) return "No /llms.txt guide";
   if (l.includes("robots") || l.includes("blocked")) return "AI bots blocked";
   if (l.includes("json-ld") || l.includes("schema")) return "No structured data";
-  if (/\bjavascript\b|\bjs\b|raw html|js-rendering/.test(l)) return "Content needs JavaScript";
+  if (/\bjavascript\b|\bjs\b|raw html|js-rendering/.test(l)) return "Check the page HTML";
   if (l.includes("answer-first") || l.includes("q&a")) return "Hard for AI to quote";
   return label.split(" ").slice(0, 4).join(" ");
 }
@@ -51,7 +51,7 @@ function isPartial(code: string | undefined, result: QuickAuditResponse): boolea
 
 const AREA_LABEL: Record<string, Record<"good" | "warn" | "bad", string>> = {
   crawlers: { good: "AI search bots allowed in", warn: "Some AI bots blocked", bad: "AI search bots blocked" },
-  rendering: { good: "Readable without JavaScript", warn: "Some content needs JavaScript", bad: "Content needs JavaScript" },
+  rendering: { good: "Readable without JavaScript", warn: "Check the page HTML", bad: "Check the page HTML" },
   schema: { good: "Structured data complete", warn: "Structured data incomplete", bad: "No structured data" },
   llms_txt: { good: "/llms.txt guide present", warn: "/llms.txt incomplete", bad: "No /llms.txt guide" },
   content: { good: "Easy for AI to quote", warn: "Could be easier to quote", bad: "Hard for AI to quote" },

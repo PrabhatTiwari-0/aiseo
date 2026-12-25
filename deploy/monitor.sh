@@ -10,7 +10,7 @@ for url in http://127.0.0.1:3000/ http://127.0.0.1:3000/api/health; do
     }
 done
 logs=$(docker compose logs --no-color --since 5m backend frontend)
-if printf '%s\n' "$logs" | grep -Eq 'HTTP/[0-9.]+" 5[0-9]{2}|Started server process|Reset delivery failed|Application startup failed'; then
+if printf '%s\n' "$logs" | grep -Eq 'HTTP/[0-9.]+" 5[0-9]{2}|Started server process|Reset delivery failed|Digest delivery failed|Application startup failed'; then
     echo "OpticGEO reported a restart, server error or email failure. Check recent container logs." >&2
     failed=1
 fi

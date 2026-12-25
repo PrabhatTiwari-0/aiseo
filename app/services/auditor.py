@@ -363,15 +363,19 @@ def analyze_html_document(
     internal_links = _extract_internal_links(soup, base_url)
     social_profiles = _extract_social_profiles(soup)
 
-    for tag in soup(["script", "style", "noscript", "svg"]):
+    for tag in soup(["head", "script", "style", "noscript", "svg", "template"]):
         tag.decompose()
 
     visible_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
     word_count = len(visible_text.split())
 
-    html_lower = html.lower()
-    detected_spa_shell = any(marker in html_lower for marker in SPA_MARKERS) and word_count < 120
-    ssr_extractable = word_count >= 120 and not detected_spa_shell
+    # Text length is evidence of content depth, not of client-side rendering.
+    shell_text = not visible_text or bool(re.fullmatch(
+        r"(?:loading|please wait|(?:please )?enable javascript(?: to .*?)?|you need to enable javascript.*)[. …!]*",
+        visible_text, re.IGNORECASE,
+    ))
+    detected_spa_shell = shell_text and any(marker in html.lower() for marker in SPA_MARKERS)
+    ssr_extractable = bool(visible_text) and not detected_spa_shell
 
     h1_tags = soup.find_all("h1")
     h2_h3_tags = soup.find_all(["h2", "h3"])
@@ -526,6 +530,11 @@ def _answer_first_points(answer_first: AnswerFirstMetrics) -> tuple[int, int, in
     return headings, structure, facts, quotable
 
 
+def _render_gap(check: RenderCheck) -> bool:
+    diff = check.js_diff
+    return diff.checked and (diff.hidden_pct >= 40 or diff.pricing_hidden_in_js)
+
+
 def readiness_components(
     render_check: RenderCheck,
     crawler_statuses: list[CrawlerRuleStatus],
@@ -581,6 +590,17 @@ def readiness_components(
             category="rendering", label="Readable without JavaScript", earned=0, max_points=25,
             summary="The page could not be fetched, so nothing was readable.",
         )
+    elif _render_gap(render_check):
+        diff = render_check.js_diff
+        # Credit visible text proportionally, retaining a penalty for hidden pricing.
+        visible = max(0.0, min(1.0, 1 - diff.hidden_pct / 100))
+        rendering = ScoreComponent(
+            category="rendering", label="Readable without JavaScript",
+            earned=min(20 if diff.pricing_hidden_in_js else 25, round(25 * visible)) if render_check.ssr_extractable else 0,
+            max_points=25,
+            summary=f"{diff.raw_word_count} words in HTML, {diff.rendered_word_count} after rendering."
+                    + (" Pricing appears only after rendering." if diff.pricing_hidden_in_js else ""),
+        )
     elif render_check.ssr_extractable:
         rendering = ScoreComponent(
             category="rendering", label="Readable without JavaScript", earned=25, max_points=25,
@@ -589,8 +609,8 @@ def readiness_components(
     else:
         rendering = ScoreComponent(
             category="rendering", label="Readable without JavaScript",
-            earned=8 if words > 40 else 0, max_points=25,
-            summary=f"Only {words} words are readable without running JavaScript.",
+            earned=0, max_points=25,
+            summary="Only a loading screen was found." if render_check.detected_spa_shell else "No readable body text was found.",
         )
 
     # Structured data (20)
@@ -686,50 +706,28 @@ def score_technical_readiness(
                 recommendation="Check the URL opens publicly over HTTPS and returns a normal page (HTTP 200).",
             )
         )
+    elif _render_gap(render_check):
+        diff = render_check.js_diff
+        findings.append(AuditFinding(
+            category="rendering", severity="critical" if diff.pricing_hidden_in_js else "warning",
+            title="Some content appears only after rendering",
+            detail=f"The HTML contains {diff.raw_word_count} words. A browser shows {diff.rendered_word_count}."
+                   + (" Pricing only appears after rendering." if diff.pricing_hidden_in_js else ""),
+            recommendation="Include important content in the HTML sent by your server.",
+        ))
     elif render_check.ssr_extractable:
-        findings.append(
-            AuditFinding(
-                category="rendering",
-                severity="pass",
-                title="AI bots can read this page without JavaScript",
-                detail=f"{answer_first.word_count} words are in the raw HTML the server sends.",
-                recommendation="Keep product, pricing and FAQ text in that HTML.",
-            )
-        )
+        findings.append(AuditFinding(
+            category="rendering", severity="pass", title="Readable text is present in the HTML",
+            detail=f"We found {answer_first.word_count} words without running JavaScript.",
+            recommendation="Keep important text in the HTML.",
+        ))
     else:
-        findings.append(
-            AuditFinding(
-                category="rendering",
-                severity="critical",
-                title="Most of this page needs JavaScript to appear",
-                detail=(
-                    f"Only {answer_first.word_count} words are in the raw HTML"
-                    + (
-                        ", and the page is an empty JavaScript app shell until scripts run."
-                        if render_check.detected_spa_shell
-                        else "."
-                    )
-                ),
-                recommendation="Render landing, pricing and comparison pages on the server (SSR or static pages).",
-            )
-        )
-
-    # 1b. Optional Headless JS-vs-Raw-HTML Diff
-    js_diff = render_check.js_diff
-    if js_diff.checked and (js_diff.hidden_pct >= 40.0 or js_diff.pricing_hidden_in_js):
-        findings.append(
-            AuditFinding(
-                category="rendering",
-                severity="critical" if js_diff.pricing_hidden_in_js else "warning",
-                title="Part of this page only appears after JavaScript runs",
-                detail=(
-                    f"A browser shows {js_diff.rendered_word_count} words; the raw HTML has "
-                    f"{js_diff.raw_word_count}, so AI bots miss {js_diff.hidden_pct}%."
-                    + (" Pricing only appears after JavaScript runs." if js_diff.pricing_hidden_in_js else "")
-                ),
-                recommendation="Render tabs, pricing tables and feature sections on the server.",
-            )
-        )
+        findings.append(AuditFinding(
+            category="rendering", severity="warning",
+            title="Only a loading screen was found" if render_check.detected_spa_shell else "No readable body text found",
+            detail="The downloaded HTML did not contain usable page text.",
+            recommendation="Check the page source and include important text in the initial HTML.",
+        ))
 
     # 2. AI Search Bot Policies (20 pts)
     search_bots = [c for c in crawler_statuses if c.purpose == "search"] or list(crawler_statuses)

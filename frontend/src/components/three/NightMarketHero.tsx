@@ -73,7 +73,6 @@ const Scene = dynamic(
               findings={props.findings}
               phase={props.phase}
               showLabels={props.showLabels}
-              siteLabel={props.siteLabel}
               theme={props.theme}
               offsetX={props.offsetX ?? (props.wide ? 1.6 : -0.95)}
               labelRefs={labelRefs}
@@ -81,18 +80,16 @@ const Scene = dynamic(
           </SceneShell>
           {props.showLabels && (
             <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-              {props.phase === "example" && (
-                // Positioned by the scene (slot after the rows): marks the sample as not anyone's result.
-                <div
-                  ref={(el) => {
-                    labelRefs.current[props.findings.length] = el;
-                  }}
-                  className="absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/85 px-2.5 py-0.5 text-[11px] text-ink-2 opacity-0"
-                >
-                  <span className="font-semibold text-ink">Example</span>
-                  <span className="font-mono">{props.siteLabel}</span>
-                </div>
-              )}
+              {/* Keep all labels in the same React root during route changes. */}
+              <div
+                ref={(el) => {
+                  labelRefs.current[props.findings.length] = el;
+                }}
+                className="absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/85 px-2.5 py-0.5 text-[11px] text-ink-2 opacity-0"
+              >
+                {props.phase === "example" && <span className="font-semibold text-ink">Example</span>}
+                <span className="font-mono">{props.siteLabel}</span>
+              </div>
               {props.findings.map((f, i) => (
                 <div
                   key={`${i}-${f.label}`}

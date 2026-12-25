@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import {
   changePassword,
   deleteSchedule,
+  setWeeklyEmail,
   fetchBillingPlans,
   fetchHealth,
   fetchMe,
@@ -80,6 +81,8 @@ export default function WorkspaceSettingsPage() {
   const [openaiKey, setOpenaiKey] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState<PlanTier | null>(null);
+  const [savingDigest, setSavingDigest] = useState(false);
+  const [digestError, setDigestError] = useState("");
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const [pwOpen, setPwOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -390,6 +393,8 @@ export default function WorkspaceSettingsPage() {
 
           {user?.subscription_open ? (
             <Button type="button" size="sm" disabled={checkoutLoading !== null} onClick={() => void handleUpgrade(activeTier)}>Manage billing or cancel</Button>
+          ) : !health?.billing_ready ? (
+            <p className="text-body-sm text-ink-2">Free beta · Paid plans are not available yet.</p>
           ) : user && activeTier !== "agency" && (
             <div className="flex flex-wrap items-center gap-2">
               {(["starter", "growth", "agency"] as PlanTier[])
@@ -424,6 +429,7 @@ export default function WorkspaceSettingsPage() {
             </p>
           </div>
 
+          {digestError && <p role="alert" className="text-body-sm text-error-ink">{digestError}</p>}
           {loadingSchedules ? (
             <p className="text-body-sm text-muted">Loading schedules…</p>
           ) : schedules.length === 0 ? (
@@ -440,6 +446,26 @@ export default function WorkspaceSettingsPage() {
                     </div>
                     <div className="truncate font-mono text-caption text-muted">{sched.url}</div>
                   </div>
+                  {(health?.email_ready || sched.digest === "weekly") && (
+                    <label className="flex items-center gap-2 text-body-sm text-ink">
+                      <input type="checkbox" checked={sched.digest === "weekly"} disabled={savingDigest}
+                        onChange={async event => {
+                          const enabled = event.target.checked;
+                          setSavingDigest(true);
+                          setDigestError("");
+                          try {
+                            await setWeeklyEmail(sched.id, enabled);
+                            setSchedules(items => items.map(item => item.id === sched.id
+                              ? { ...item, digest: enabled ? "weekly" : "" } : item));
+                          } catch {
+                            setDigestError("Could not update weekly emails. Please try again.");
+                          } finally {
+                            setSavingDigest(false);
+                          }
+                        }} />
+                      Email my weekly readiness score
+                    </label>
+                  )}
                   <Button
                     type="button"
                     size="sm"

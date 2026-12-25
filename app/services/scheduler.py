@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import logging
 
 from app.core.config import Settings
@@ -11,6 +11,7 @@ from app.core.entitlements import EntitlementError, get_entitlements, validate_s
 from app.models import ScanRequest
 from app.repositories.sqlite import SQLiteScanRepository
 from app.services.scan_service import ScanService
+from app.services.mailer import send_digest
 
 logger = logging.getLogger(__name__)
 _SCHEDULE_LOCKS: dict[str, asyncio.Lock] = {}
@@ -63,7 +64,7 @@ async def run_due_schedules(
             try:
                 validate_scan_request(
                     tier=tier,
-                    engines=engines,
+                    engines=engines[:1],
                     prompt_count=3,
                     run_js_diff=False,
                     scans_used_this_month=used_scans,
@@ -87,7 +88,15 @@ async def run_due_schedules(
                 repository.increment_usage(user_id, probes=len(report.visibility.prompt_results))
                 repository.mark_schedule_ran(sid, sched.get("cadence", "weekly"), current)
                 executed += 1
-                # TODO(email): Send weekly change digest email when an email provider is configured.
+                if sched.get("digest") == "weekly" and (settings.smtp_host or settings.resend_api_key):
+                    last = sched.get("last_digest_at")
+                    if not last or current - datetime.fromisoformat(last) >= timedelta(days=7):
+                        score = report.technical_audit.readiness_score
+                        if await send_digest(settings, user["email"], sched["brand_name"], score,
+                                             sched.get("last_digest_score", ""), report.id):
+                            repository.record_digest(sid, current, score)
+                        else:
+                            logger.warning("Digest delivery failed")
             except Exception as exc:  # noqa: BLE001 — keep other schedules running
                 logger.warning("Scheduled scan %s failed: %s", sid, exc)
 

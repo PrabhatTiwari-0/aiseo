@@ -167,6 +167,10 @@ class SQLiteScanRepository:
                 )
                 """
             )
+            schedule_cols = {row["name"] for row in conn.execute("PRAGMA table_info(scheduled_scans)")}
+            for column in ("digest", "last_digest_at", "last_digest_score"):
+                if column not in schedule_cols:
+                    conn.execute(f"ALTER TABLE scheduled_scans ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             conn.execute("DELETE FROM scheduled_scans WHERE TRIM(user_id) = ''")
             # Backfill legacy demo-only scans so overall == readiness and visibility_score is null (-1)
             legacy_demo = conn.execute(
@@ -769,6 +773,16 @@ class SQLiteScanRepository:
                 (user_id,),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def set_digest(self, schedule_id: str, user_id: str, enabled: bool) -> bool:
+        with self._connect() as conn:
+            return conn.execute("UPDATE scheduled_scans SET digest=? WHERE id=? AND user_id=?",
+                                ("weekly" if enabled else "", schedule_id, user_id)).rowcount == 1
+
+    def record_digest(self, schedule_id: str, now: datetime, score: int) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE scheduled_scans SET last_digest_at=?, last_digest_score=? WHERE id=?",
+                         (now.isoformat(), str(score), schedule_id))
 
     def delete_schedule(self, schedule_id: str, user_id: str = "") -> bool:
         """Delete a recurring scan schedule owned by user_id."""

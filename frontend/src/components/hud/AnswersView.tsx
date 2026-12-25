@@ -64,6 +64,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
   const isUnconfigured = visState === "unconfigured";
   const isSimulated = visState === "simulated";
   const allProbes = report.visibility.prompt_results;
+  const usable = useMemo(() => allProbes.filter(p => p.mode !== "demo" && !p.error), [allProbes]);
 
   // Row ids come from each answer's position in the full list, before any filtering,
   // so the same id always means the same answer (drawer lookup, ?item= links).
@@ -77,15 +78,16 @@ export function AnswersView({ report }: { report: ScanReport }) {
     [indexedProbes, engineFilter],
   );
 
-  const mentionedCount = byEngine.filter((r) => r.probe.brand_mentioned).length;
-  const absentCount = byEngine.length - mentionedCount;
+  const validRows = byEngine.filter(r => !r.probe.error && r.probe.mode !== "demo");
+  const mentionedCount = validRows.filter(r => r.probe.brand_mentioned).length;
+  const absentCount = validRows.length - mentionedCount;
 
   const rows: AnswerRow[] = useMemo(
     () =>
       byEngine.filter((r) =>
         mentionFilter === "all"
           ? true
-          : mentionFilter === "mentioned"
+          : r.probe.error || r.probe.mode === "demo" ? false : mentionFilter === "mentioned"
             ? r.probe.brand_mentioned
             : !r.probe.brand_mentioned,
       ),
@@ -98,7 +100,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
   );
 
   const kpis: KpiTileProps[] = useMemo(() => {
-    if (isUnconfigured) {
+    if (isUnconfigured || isSimulated) {
       const openKeys = () => setScanModalOpen(true, true);
       return [
         { label: "Mentioned in", empty: { message: "Not measured", ctaLabel: "Connect engine", onCta: openKeys } },
@@ -108,8 +110,8 @@ export function AnswersView({ report }: { report: ScanReport }) {
       ];
     }
 
-    const mentionTotal = mentionTotals(allProbes);
-    const ranks = allProbes.map((p) => p.brand_rank).filter((r): r is number => typeof r === "number");
+    const mentionTotal = mentionTotals(usable);
+    const ranks = usable.map((p) => p.brand_rank).filter((r): r is number => typeof r === "number");
     const avgVal = ranks.length ? ranks.reduce((a, b) => a + b, 0) / ranks.length : null;
     const avgRank = avgVal === null ? null : Number.isInteger(avgVal) ? String(avgVal) : avgVal.toFixed(1);
     const isPlaceholderComp = (name: string) => /^competitor\s+[a-z0-9]$/i.test(name.trim());
@@ -117,7 +119,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       .filter((s) => !s.is_target_brand && !isPlaceholderComp(s.name))
       .sort((a, b) => b.mentions - a.mentions)[0];
     const citedCount = new Set(
-      allProbes.flatMap((p) => p.cited_sources.map((s) => s.url)).filter(Boolean),
+      usable.flatMap((p) => p.cited_sources.map((s) => s.url)).filter(Boolean),
     ).size;
 
     return [
@@ -149,7 +151,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
         value: citedCount,
       },
     ];
-  }, [allProbes, isSimulated, isUnconfigured, report.visibility.competitor_shares, setScanModalOpen]);
+  }, [usable, isSimulated, isUnconfigured, report.visibility.competitor_shares, setScanModalOpen]);
 
   const columns: Array<DataTableColumn<AnswerRow>> = [
     {
@@ -177,6 +179,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       header: "You",
       width: "150px",
       render: (r) => {
+        if (r.probe.mode === "demo") return <StatusPill tone="simulated">Sample</StatusPill>;
         if (r.probe.error) return <StatusPill tone="warning">Failed</StatusPill>;
         return (
           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -270,7 +273,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       <PageHeader
         title="AI answers"
         tooltip="Buyer questions probed across configured AI search engines."
-        kpis={kpis}
+        kpis={isSimulated ? [] : kpis}
       />
 
       {isSimulated && (
@@ -283,7 +286,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
       {/* Toolbar (one row) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <Segmented<MentionFilter>
+          {!isSimulated && <Segmented<MentionFilter>
             ariaLabel="Filter by brand mention"
             value={mentionFilter}
             onChange={setMentionFilter}
@@ -292,7 +295,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
               { id: "mentioned", label: "Mentioned", count: mentionedCount },
               { id: "absent", label: "Not mentioned", count: absentCount },
             ]}
-          />
+          />}
 
           {availableEngines.length > 1 && (
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by engine">
@@ -496,7 +499,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
         </ul>
       )}
 
-      {!isUnconfigured && <CompetitorTable brandName={report.brand_name} probes={allProbes} />}
+      {usable.length > 0 && <CompetitorTable brandName={report.brand_name} probes={usable} />}
 
       {!isUnconfigured && (
         <div className="space-y-2">

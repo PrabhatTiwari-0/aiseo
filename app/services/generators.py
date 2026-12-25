@@ -372,7 +372,7 @@ async def build_generated_fixes(
     if api_key.strip():
         try:
             client = genai.Client(api_key=api_key.strip())
-            missed_prompts = [p.prompt for p in visibility.prompt_results if not p.brand_mentioned]
+            missed_prompts = [p.prompt for p in visibility.prompt_results if not p.brand_mentioned and not p.error and p.mode != "demo"]
             prompt = (
                 f"Create 3 concise 'Answer-First' H2 Q&A blocks for {brand_name} ({url}, industry: {industry or 'general'}).\n"
                 f"Competitors: {', '.join(competitors) if competitors else 'N/A'}.\n"
@@ -424,6 +424,9 @@ async def build_generated_fixes(
 
 def render_markdown_report(report: ScanReport) -> str:
     """Export a client-ready Markdown AI Visibility & Readiness Report."""
+    from app.services.visibility import measured_report
+
+    report = measured_report(report)
     ta = report.technical_audit
     vis = report.visibility
 
@@ -433,7 +436,8 @@ def render_markdown_report(report: ScanReport) -> str:
         f"- **Scanned At:** {report.created_at}",
         f"- **Overall score:** {report.overall_score}/100",
         f"- **Technical AI-Readiness:** {ta.readiness_score}/100",
-        f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate, mode: `{vis.mode}`)",
+        (f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate)"
+         if vis.visibility_score is not None else "- **AI visibility was not measured.** This score covers site readiness only."),
         "",
         "## 1. Technical AI-Readiness Findings",
     ]
@@ -445,7 +449,7 @@ def render_markdown_report(report: ScanReport) -> str:
     for bot in ta.crawler_statuses:
         lines.append(f"- `{bot.bot_name}` ({bot.owner}): **{bot.status.upper()}** ({bot.matched_rule})")
 
-    lines.extend(["", "## 3. Gemini Visibility & Citation Matrix"])
+    lines.extend(["", "## 3. Measured AI answers and citations" if vis.prompt_results else "## 3. No measured AI answers"])
     for probe in vis.prompt_results:
         status = (
             f"Mentioned (#{probe.brand_rank})"
@@ -453,7 +457,7 @@ def render_markdown_report(report: ScanReport) -> str:
             else ("Mentioned" if probe.brand_mentioned else "Absent")
         )
         lines.extend([
-            f"### Prompt: {probe.prompt}",
+            f"### {probe.engine.upper()} · {probe.prompt}",
             f"- **Status:** {status} | **Sentiment:** {probe.sentiment}",
         ])
         if probe.competitors_mentioned:

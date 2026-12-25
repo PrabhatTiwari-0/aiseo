@@ -32,6 +32,7 @@ const SECTIONS = [
     title: "3. Public scorecards & scheduled scans",
     body: [
       "Reports remain scoped to your workspace unless you explicitly turn on public sharing for a scan or open the built-in read-only example report.",
+      "If you opt into weekly emails for a schedule, we send your site readiness and a private report link to your account email. You can opt out in Settings.",
       "If you configure daily or weekly scheduled scans, our background scheduler re-runs your saved scan configuration at the cadence you choose while your plan allows it, until you pause or delete the schedule.",
     ],
   },

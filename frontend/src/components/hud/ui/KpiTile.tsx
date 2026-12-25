@@ -136,7 +136,7 @@ export function KpiTile({
       <div className="mt-2 flex items-end justify-between gap-3">
         <div className="flex items-baseline gap-1">
           <span
-            className={`${isMonoMetric ? "font-mono" : "font-sans font-semibold"} text-kpi tabular-nums text-ink`}
+            className={`${isMonoMetric ? "font-mono" : "font-sans font-semibold"} ${value === "Not measured" ? "text-lg sm:text-kpi" : "text-kpi"} tabular-nums text-ink`}
           >
             {numericTarget !== null ? animated : value}
           </span>

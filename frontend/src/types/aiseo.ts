@@ -256,6 +256,8 @@ export interface ScanRequestPayload {
 }
 
 export interface HealthStatus {
+  email_ready?: boolean;
+  billing_ready?: boolean;
   status: string;
   gemini_configured: boolean;
   gemini_model: string;
@@ -359,6 +361,7 @@ export interface AuthResponse {
 }
 
 export interface BillingPlan {
+  billing_ready?: boolean;
   tier: PlanTier;
   monthly_price_usd: number;
   annual_price_usd: number;

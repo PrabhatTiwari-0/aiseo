@@ -81,7 +81,7 @@ from app.services.graph import (
 from app.services.mailer import send_password_reset_email
 from app.services.pdf_exporter import render_pdf_report
 from app.services.scan_service import SandboxReadOnlyError, ScanService
-from app.services.visibility import build_default_prompts
+from app.services.visibility import build_default_prompts, measured_report
 
 router = APIRouter(prefix="/api", tags=["opticgeo"])
 
@@ -100,11 +100,19 @@ def count_visit(page: Literal["home", "signup"], repo: ScanRepository = Depends(
     return Response(status_code=204)
 
 
+def _billing_ready(settings: Settings) -> bool:
+    return bool(settings.stripe_secret_key.strip() and settings.stripe_webhook_secret.strip()
+                and all(settings.stripe_prices.get(f"{tier}_{period}")
+                        for tier in PLAN_LIMITS if tier != "free" for period in ("month", "year")))
+
+
 @router.get("/health")
 async def health_check(settings: Settings = Depends(get_app_settings)) -> dict[str, object]:
     """Return service status and configured AI engine keys."""
     return {
         "status": "ok",
+        "billing_ready": _billing_ready(settings),
+        "email_ready": bool(settings.smtp_host.strip() or settings.resend_api_key.strip()),
         "gemini_configured": bool(settings.gemini_api_key.strip()),
         "gemini_model": settings.gemini_model,
         "perplexity_configured": bool(settings.perplexity_api_key.strip()),
@@ -529,12 +537,13 @@ async def reset_password(
 
 
 @router.get("/billing/plans")
-async def list_billing_plans() -> dict[str, object]:
+async def list_billing_plans(settings: Settings = Depends(get_app_settings)) -> dict[str, object]:
     """Return available subscription tiers and their feature limits."""
     return {
         "plans": [
             {
                 "tier": ent.tier,
+                "billing_ready": _billing_ready(settings),
                 "monthly_price_usd": ent.monthly_price_usd,
                 "annual_price_usd": ent.annual_price_usd,
                 "max_brands": ent.max_brands,
@@ -894,6 +903,7 @@ async def get_public_scorecard(
     if not report:
         raise HTTPException(status_code=404, detail="Scan report not found.")
 
+    report = measured_report(report)
     engines: dict[str, bool] = {}
     for p in report.visibility.prompt_results:
         if p.mode == "demo" or p.error:
@@ -939,6 +949,22 @@ async def get_public_scorecard(
     }
 
 
+@router.get("/scans/{scan_id}/share")
+@router.delete("/scans/{scan_id}/share")
+async def manage_sharing(
+    scan_id: str,
+    request: Request,
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] = Depends(require_current_user),
+) -> dict[str, object]:
+    """Only the owner may inspect or revoke a share without deleting the scan."""
+    if repo.get_scan_owner(scan_id) != user["id"]:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
+    if request.method == "DELETE":
+        repo.set_scan_public(scan_id, False)
+    return {"scan_id": scan_id, "is_public": repo.is_scan_public(scan_id)}
+
+
 @router.post("/scans/{scan_id}/share")
 async def share_scan(
     scan_id: str,
@@ -948,6 +974,8 @@ async def share_scan(
 ) -> dict[str, object]:
     """Opt-in to make a scan's summary scorecard publicly shareable."""
     _require_accessible_scan(scan_id, repo, user, settings, allow_sandbox=False)
+    if not user or repo.get_scan_owner(scan_id) != user["id"]:
+        raise HTTPException(status_code=404, detail="Scan report not found.")
     if not hasattr(repo, "set_scan_public") or not repo.set_scan_public(scan_id, True):
         raise HTTPException(status_code=404, detail="Scan report not found.")
     return {"scan_id": scan_id, "is_public": True}
@@ -1224,6 +1252,21 @@ async def create_schedule(
         brand_name=payload.brand_name,
         cadence=payload.cadence,
     )  # type: ignore[no-any-return]
+
+
+@router.put("/schedules/{schedule_id}/digest")
+async def update_digest(
+    schedule_id: str,
+    enabled: bool,
+    repo: ScanRepository = Depends(get_scan_repository),
+    user: dict[str, str] = Depends(require_current_user),
+    settings: Settings = Depends(get_app_settings),
+) -> dict[str, bool]:
+    if enabled and not (settings.smtp_host.strip() or settings.resend_api_key.strip()):
+        raise HTTPException(409, "Email delivery is not configured.")
+    if not repo.set_digest(schedule_id, user["id"], enabled):
+        raise HTTPException(404, "Schedule not found.")
+    return {"enabled": enabled}
 
 
 @router.delete("/schedules/{schedule_id}", status_code=204)

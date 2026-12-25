@@ -1,16 +1,10 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { LensMascot, type LensMood } from "@/components/lens/LensMascot";
-import {
-  readTipsSeen,
-  readTourDone,
-  useLens,
-  writeTipsSeen,
-  writeTourDone,
-} from "@/components/lens/lensStore";
+import { useLens } from "@/components/lens/lensStore";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 
 type TourStep = {
@@ -73,42 +67,6 @@ const STEPS: TourStep[] = [
       "Run a new scan after you make changes to see your score move. Want this tour again? Press my button up here.",
   },
 ];
-
-const TIPS: Record<ActiveWorkspace, { mood: LensMood; body: string }> = {
-  overview: {
-    mood: "hello",
-    body: "One score for whether AI can read your site and whether it recommends you. The pages on the left go deeper.",
-  },
-  constellation: {
-    mood: "point",
-    body: "Each row is a buyer question we asked AI. Open one to read the full answer and see who it named.",
-  },
-  xray: {
-    mood: "think",
-    body: "Five checks of what AI crawlers see on your site. Anything that isn't passing has a fix waiting in the Action plan.",
-  },
-  fixes: {
-    mood: "point",
-    body: "Start at the top: fixes are sorted by points. Press Verify after you ship one and I'll re-check your live site.",
-  },
-  outreach: {
-    mood: "point",
-    body: "AI engines cited these pages in their answers. Getting mentioned on them can help you appear next time.",
-  },
-  trends: {
-    mood: "think",
-    body: "Every scan adds a point here. Scan again after you ship fixes to see whether your score moved.",
-  },
-};
-
-const TAB_NAMES: Record<ActiveWorkspace, string> = {
-  overview: "Overview",
-  constellation: "AI answers",
-  xray: "Site audit",
-  fixes: "Action plan",
-  outreach: "Outreach",
-  trends: "Trends",
-};
 
 function clearHighlight() {
   document.querySelectorAll("[data-lens-active]").forEach((el) => el.removeAttribute("data-lens-active"));
@@ -173,10 +131,7 @@ const primaryBtn =
 const quietBtn =
   "inline-flex min-h-[32px] items-center rounded-btn px-2.5 text-body-sm font-medium text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink";
 
-/**
- * Lens's guided tour (first visit, or replayed from the top bar) and the
- * one-time tip on each page for people who skipped the tour.
- */
+/** On-demand guided tour, opened from the workspace toolbar. */
 export function LensGuide() {
   const report = useAiseoStore((s) => s.report);
   const liveScanOpen = useAiseoStore((s) => s.liveScanOpen);
@@ -186,36 +141,15 @@ export function LensGuide() {
   const activeWorkspace = useAiseoStore((s) => s.activeWorkspace);
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
 
-  const { tourOpen, step, userStarted, startTour, setStep, closeTour } = useLens();
-
-  const [tourDone, setTourDone] = useState<boolean | null>(null);
-  const [tipsSeen, setTipsSeen] = useState<Set<string> | null>(null);
-  const [tipReady, setTipReady] = useState(false);
-  // Arrived on a specific page from a link (e.g. "Open its action plan")? Then don't start the
-  // tour, which would pull them back to Overview; show that page's tip instead.
-  const [deepLinked, setDeepLinked] = useState(false);
+  const { tourOpen, step, userStarted, setStep, closeTour } = useLens();
 
   const primaryRef = useRef<HTMLButtonElement>(null);
   const tourLabel = useId();
-  const tipLabel = useId();
 
   const blocked = !report || liveScanOpen || scanModalOpen || upgradeOpen || commandOpen;
   const brand = report?.brand_name || "your site";
 
-  useEffect(() => {
-    setTourDone(readTourDone());
-    setTipsSeen(readTipsSeen());
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    setDeepLinked(Boolean(tab && tab !== "overview"));
-  }, []);
-
-  // First visit with a report on screen: Lens offers the tour by itself.
-  useEffect(() => {
-    if (tourDone !== false || blocked || tourOpen || deepLinked) return;
-    const t = window.setTimeout(() => startTour(false), 900);
-    return () => window.clearTimeout(t);
-  }, [tourDone, blocked, tourOpen, startTour, deepLinked]);
-
+  // Start only from the explicit Lens control. No overlay on first view.
   // Each stop opens its page.
   useEffect(() => {
     if (!tourOpen) return;
@@ -241,49 +175,16 @@ export function LensGuide() {
     if (tourOpen && !blocked && (userStarted || step > 0)) primaryRef.current?.focus();
   }, [tourOpen, blocked, userStarted, step]);
 
-  // Tips wait a moment so they don't flash while someone hops between pages.
-  useEffect(() => {
-    setTipReady(false);
-    const t = window.setTimeout(() => setTipReady(true), 700);
-    return () => window.clearTimeout(t);
-  }, [activeWorkspace]);
-
-  const markTipsSeen = (tabs: ActiveWorkspace[]) => {
-    setTipsSeen((prev) => {
-      const next = new Set(prev ?? []);
-      tabs.forEach((t) => next.add(t));
-      writeTipsSeen(next);
-      return next;
-    });
-  };
-
-  const finishTour = () => {
-    // Pages the tour already explained don't need a tip later.
-    const covered = STEPS.slice(0, step + 1)
-      .map((s) => s.tab)
-      .filter((t): t is ActiveWorkspace => t !== null);
-    markTipsSeen([...covered, activeWorkspace]);
-    writeTourDone();
-    setTourDone(true);
-    closeTour();
-  };
-
   const showTour = tourOpen && !blocked;
-  const tip = TIPS[activeWorkspace];
-  const showTip =
-    !tourOpen && !blocked && (tourDone === true || deepLinked) && tipReady && tipsSeen !== null && !tipsSeen.has(activeWorkspace);
-
-  // Esc ends the tour or dismisses the tip.
+  const finishTour = closeTour;
   useEffect(() => {
-    if (!showTour && !showTip) return;
+    if (!showTour) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (showTour) finishTour();
-      else markTipsSeen([activeWorkspace]);
+      if (e.key === "Escape") closeTour();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [showTour, closeTour]);
 
   if (showTour) {
     const s = STEPS[step];
@@ -327,37 +228,6 @@ export function LensGuide() {
         }
       >
         {s.body(brand)}
-      </LensCard>
-    );
-  }
-
-  if (showTip && tip) {
-    return (
-      <LensCard
-        mood={tip.mood}
-        labelId={tipLabel}
-        onClose={() => markTipsSeen([activeWorkspace])}
-        closeLabel="Dismiss tip"
-        heading={
-          <>
-            <p className="text-caption text-muted">Tip from Lens</p>
-            <h2 id={tipLabel} className="mt-0.5 text-[15px] font-semibold leading-snug text-ink">
-              {TAB_NAMES[activeWorkspace]}
-            </h2>
-          </>
-        }
-        footer={
-          <>
-            <button type="button" onClick={() => startTour(true)} className={quietBtn}>
-              Take the tour
-            </button>
-            <button type="button" onClick={() => markTipsSeen([activeWorkspace])} className={primaryBtn}>
-              Got it
-            </button>
-          </>
-        }
-      >
-        {tip.body}
       </LensCard>
     );
   }

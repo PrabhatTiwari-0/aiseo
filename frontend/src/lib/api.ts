@@ -232,7 +232,15 @@ export async function upgradePlan(plan_tier: PlanTier, annual = false): Promise<
   return res.json();
 }
 
+export async function setWeeklyEmail(id: string, enabled: boolean): Promise<void> {
+  const res = await fetch(`/api/schedules/${encodeURIComponent(id)}/digest?enabled=${enabled}`, {
+    method: "PUT", headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Could not update weekly emails. Please try again.");
+}
+
 export interface ScanSchedule {
+  digest?: string;
   id: string;
   user_id: string;
   url: string;

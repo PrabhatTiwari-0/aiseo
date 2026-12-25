@@ -41,7 +41,7 @@ export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
         ? `${audit.render_check.js_diff.hidden_pct}% hidden in JS`
         : audit.render_check.ssr_extractable
           ? `${audit.answer_first.word_count} SSR words extractable`
-          : "Low raw HTML / JS shell trap",
+          : "Check the page source",
       severity: findSeverity("rendering"),
     },
     {

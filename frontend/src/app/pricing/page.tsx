@@ -26,7 +26,7 @@ const BILLING_FAQ = [
   },
   {
     q: "Can I switch plans or cancel anytime?",
-    a: "Yes. You can upgrade or switch tiers directly from your workspace billing modal, and you can cancel future renewals before your next billing date.",
+    a: "When billing is available, you can manage your subscription in Workspace settings and cancel renewal before the next billing date.",
   },
 ];
 

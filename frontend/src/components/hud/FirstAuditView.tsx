@@ -27,18 +27,16 @@ const WHAT_YOU_GET = [
 /** Full-page first-run onboarding when there are no scans yet. */
 export function FirstAuditView() {
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-5 sm:p-10">
-      <section className="rounded-[14px] border border-line bg-surface p-6 shadow-quiet sm:p-8">
+    <div className="mx-auto max-w-4xl space-y-6 p-3 sm:p-10">
+      <section className="rounded-[14px] border border-line bg-surface p-4 shadow-quiet sm:p-8">
         <div className="flex items-start gap-3 sm:gap-4">
-          <LensMascot mood="hello" size={64} className="-ml-1 mt-0.5 shrink-0" />
+          <LensMascot mood="hello" size={64} className="-ml-1 mt-0.5 hidden shrink-0 sm:block" />
           <div className="min-w-0">
-            <h1 className="font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
+            <h1 className="font-display text-[22px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
               Run your first audit
             </h1>
             <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-2">
-              Hi, I&apos;m Lens. Confirm your site details, add optional competitors and buyer
-              questions, and I&apos;ll launch your first full AI visibility scan. When it&apos;s done,
-              I&apos;ll show you around.
+              Confirm your details to start. Competitors and buyer questions are optional.
             </p>
           </div>
         </div>

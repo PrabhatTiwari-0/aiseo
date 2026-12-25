@@ -149,8 +149,7 @@ export function OverviewView() {
     ? shownOverall - (visMeasured ? prevPoint.overall_score : prevPoint.readiness_score)
     : null;
 
-  const prompts = report.visibility.prompt_results;
-  const mentionedCount = prompts.filter((p) => p.brand_mentioned).length;
+  const prompts = report.visibility.prompt_results.filter(p => !p.error && (p.mode !== "demo" || report.id === EXAMPLE_SCAN_ID));
   const mentionTotal = mentionTotals(prompts);
   const shares = [...report.visibility.competitor_shares].sort(
     (a, b) => b.share_pct - a.share_pct || b.mentions - a.mentions,
@@ -254,17 +253,17 @@ export function OverviewView() {
         ) : (
           <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-caption text-muted">Mentioned in</span>
+              <span className="text-caption text-muted">AI visibility</span>
             </div>
-            <div className="mt-2 font-sans text-kpi font-semibold tabular-nums text-ink">
-              {visState === "simulated" ? `${mentionedCount} of ${prompts.length}` : "0 answers"}
+            <div className="mt-2 font-sans text-lg sm:text-kpi font-semibold tabular-nums text-ink">
+              Not measured
             </div>
             <button
               type="button"
               onClick={() => setActiveWorkspace("constellation")}
               className="mt-2 inline-flex min-h-[32px] w-max items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
             >
-              <span>Inspect answers</span>
+              <span>{visState === "simulated" ? "See samples" : "Check engines"}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </button>
           </div>
@@ -272,6 +271,16 @@ export function OverviewView() {
       </section>
 
       {/* Getting-started checklist (real user scans only, dismissible) */}
+      {openActions[0] && (
+        <button type="button" onClick={() => setActiveWorkspace("fixes")}
+          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-card border border-accent/40 bg-accent/5 p-4 text-left hover:bg-accent/10">
+          <span className="min-w-0">
+            <span className="block text-caption font-medium text-accent-ink">What to fix first</span>
+            <span className="mt-1 block text-body font-medium text-ink">{openActions[0].title}</span>
+          </span>
+          <span className="flex items-center gap-2 text-body-sm text-accent-ink">Open action plan <ArrowRight className="h-4 w-4" aria-hidden /></span>
+        </button>
+      )}
       {report.id !== EXAMPLE_SCAN_ID && !checklistDismissed && (
         <section className="rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Getting started checklist">
           <div className="flex items-start justify-between gap-3">
@@ -380,7 +389,7 @@ export function OverviewView() {
               <section className="flex flex-col justify-between rounded-card border border-line bg-surface p-5 lg:col-span-7">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-title-sm text-ink">What AI says about you</h2>
+                    <h2 className="text-title-sm text-ink">{visMeasured ? "What AI says about you" : "Example answer"}</h2>
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 text-caption text-ink-2">
                         <EngineLogo engine={featured.engine} size={14} />

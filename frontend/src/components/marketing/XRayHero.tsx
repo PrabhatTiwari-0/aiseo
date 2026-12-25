@@ -75,7 +75,7 @@ export const DEFAULT_REGIONS: XRayRegion[] = [
     ),
     crawler: {
       tone: "bad",
-      label: "Pricing needs JavaScript: AI sees nothing",
+      label: "Pricing only appears after rendering",
       code: '<div id="pricing-root"></div>',
     },
   },

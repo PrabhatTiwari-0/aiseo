@@ -1,6 +1,6 @@
 "use client";
 
-import { Environment, Html, Lightformer, Line, MeshTransmissionMaterial, RoundedBox } from "@react-three/drei";
+import { Environment, Lightformer, Line, MeshTransmissionMaterial, RoundedBox } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -337,13 +337,11 @@ function Stall({
   findings,
   lit,
   showLabels,
-  siteLabel,
   light,
 }: {
   findings: Finding[];
   lit: React.MutableRefObject<number[]>;
   showLabels: boolean;
-  siteLabel: string;
   light: boolean;
 }) {
   const rowBase = useMemo(() => new THREE.Color(light ? "#EEEDF6" : "#121A2B"), [light]);
@@ -444,13 +442,6 @@ function Stall({
             />
           </group>
         ))}
-      {showLabels && (
-        <Html position={[0, 1.32, 0.08]} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-          <div aria-hidden className="whitespace-nowrap font-mono text-[11px] text-ink-2">
-            {siteLabel}
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
@@ -524,7 +515,6 @@ export function NightMarketScene({
   findings,
   phase,
   showLabels,
-  siteLabel,
   theme = "dark",
   offsetX = 0,
   labelRefs,
@@ -532,7 +522,6 @@ export function NightMarketScene({
   findings: Finding[];
   phase: ScenePhase;
   showLabels: boolean;
-  siteLabel: string;
   theme?: SceneTheme;
   /** Shifts the whole stall + Lens sideways (wide canvases put it on the right). */
   offsetX?: number;
@@ -617,7 +606,7 @@ export function NightMarketScene({
       el.style.transform = `translate(${x}px, ${y}px) translate(-100%, -50%)`;
       el.style.opacity = String(Math.min(1, (lit.current[i] ?? 0) * 1.4));
     });
-    // The slot after the rows holds the "Example" tag, pinned above the first row's label.
+    // The slot after the rows holds the site label, pinned above the first row's label.
     const tag = els[findings.length];
     if (tag) {
       proj.set(-1.76, ROW_Y[0] + 0.5, 0.1).applyMatrix4(stallMatrix).project(camera);
@@ -646,7 +635,6 @@ export function NightMarketScene({
           findings={findings}
           lit={lit}
           showLabels={showLabels}
-          siteLabel={siteLabel}
           light={light}
         />
       </group>

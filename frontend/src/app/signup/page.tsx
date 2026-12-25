@@ -2,7 +2,7 @@
 
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell, DefaultAuthAside, type AuthScene } from "@/components/auth/AuthShell";
@@ -20,12 +20,11 @@ const PLAN_LABELS: Record<PlanTier, string> = {
 };
 
 function SignupContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const urlParam = searchParams.get("url");
   const planParam = searchParams.get("plan") as PlanTier | null;
   const rawNext = searchParams.get("next");
-  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
+  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("\\") ? rawNext : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -69,15 +68,15 @@ function SignupContent() {
         window.localStorage.setItem(AUTH_TOKEN_KEY, res.access_token);
       }
       if (planParam && planParam !== "free") {
-        const checkoutUrl = await startStripeCheckout(planParam).catch(() => null);
+        const checkoutUrl = await startStripeCheckout(planParam, searchParams.get("annual") === "1").catch(() => null);
         if (checkoutUrl && typeof window !== "undefined") {
           window.location.href = checkoutUrl;
           return;
         }
-        router.push(`/workspace?plan=${encodeURIComponent(planParam)}`);
+        window.location.replace("/workspace/settings#billing");
         return;
       }
-      router.push(urlParam ? `/workspace?url=${encodeURIComponent(urlParam)}` : (nextPath ?? "/workspace"));
+      window.location.replace(urlParam ? `/workspace?url=${encodeURIComponent(urlParam)}` : (nextPath ?? "/workspace"));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not create account";
       setError(msg);
@@ -144,7 +143,7 @@ function SignupContent() {
         <p className="mt-2 text-[14px] text-ink-2">Your site is saved and ready for the full workspace scan.</p>
       )}
       <p className="mt-4 border-t border-line/70 pt-4 text-[14px] leading-relaxed text-ink-2">
-        Create your free account to unlock copy-paste fixes and see what AI tells buyers about your site.
+        Create a free account to see your fixes. Live AI answers require a connected engine.
       </p>
     </div>
   ) : planParam && PLAN_LABELS[planParam] ? (
@@ -163,7 +162,7 @@ function SignupContent() {
   return (
     <AuthShell
       title="Create your free account"
-      subtitle="Keep your scans, get copy-paste fixes, and track whether AI recommends you."
+      subtitle="Save your site checks and get step-by-step fixes."
       aside={aside}
       scene={scene}
     >
@@ -242,7 +241,7 @@ function SignupContent() {
               urlParam
                 ? `/login?url=${encodeURIComponent(urlParam)}`
                 : planParam
-                  ? `/login?plan=${encodeURIComponent(planParam)}`
+                  ? `/login?plan=${encodeURIComponent(planParam)}${searchParams.get("annual") === "1" ? "&annual=1" : ""}`
                   : nextPath
                     ? `/login?next=${encodeURIComponent(nextPath)}`
                     : "/login"
