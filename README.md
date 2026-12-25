@@ -61,9 +61,11 @@ uv run uvicorn app.main:app --reload --port 8000
 
 ### 2. Start the frontend (`:3000`)
 
+Use Node.js 22.12 or later. Docker and CI use Node 22.
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
