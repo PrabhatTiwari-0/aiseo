@@ -44,6 +44,8 @@ const PAGES = [
   ["login", "/login"],
   ["signup", "/signup"],
   ["forgot-password", "/forgot-password"],
+  ["terms", "/terms"],
+  ["privacy", "/privacy"],
   ["overview", `${EXAMPLE}overview`],
   ["answers", `${EXAMPLE}answers`],
   ["site-audit", `${EXAMPLE}audit`],
@@ -92,10 +94,8 @@ async function main() {
         });
         const pageErrors = [];
         page.on("pageerror", (err) => pageErrors.push(err.message));
-        // Skip the one-time brand splash so axe sees the real page.
         await page.evaluateOnNewDocument((theme) => {
           try {
-            sessionStorage.setItem("opticgeo.splashSeen", "1");
             localStorage.setItem("opticgeo.theme", theme);
           } catch {
             /* storage unavailable */

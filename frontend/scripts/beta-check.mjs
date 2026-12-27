@@ -53,6 +53,18 @@ async function journey(width, height) {
   await p.keyboard.press("Enter");
   await has("Show my fixes for free");
   await capture(p, "result-" + width);
+  const checkPage = async () => {
+    await p.waitForSelector(".check-report");
+    assert.equal(await p.$$eval(".check-report li", items => items.length), 12);
+    const file = await p.$eval(".check-report a[download]", el => decodeURIComponent(el.href.split(",")[1]));
+    assert(file.includes("example.com") && file.includes("Sharing / Preview image") && file.includes("Accessibility / Form labels"));
+    await p.click(".check-filter");
+    await p.waitForSelector('.check-filter[aria-pressed="true"]');
+    assert(await p.evaluate(() => [...document.querySelectorAll(".check-report details")].every(d => d.open)));
+    await capture(p, "checks-" + width);
+    await p.click(".check-filter");
+  };
+  await checkPage();
   await click("Show my fixes for free");
   await p.waitForSelector("#signup-email");
   await p.type("#signup-email", "local-" + randomUUID() + "@example.org");
@@ -72,6 +84,7 @@ async function journey(width, height) {
   const scan = new URL(p.url()).searchParams.get("scan");
   assert(scan && scan !== "kova-sandbox");
   await capture(p, "overview-" + width);
+  await checkPage();
   const status = async code => {
     for (const route of ["/api/scans/"+scan+"/public", "/r/"+scan, "/api/scorecard/"+scan]) {
       const r = await fetch(base + route);

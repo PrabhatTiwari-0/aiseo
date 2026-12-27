@@ -1,9 +1,11 @@
 "use client";
 
+import { SiteDiagnostics } from "./SiteDiagnostics";
 import { ArrowRight, Check, X } from "lucide-react";
 
 import { ContentChecklist } from "@/components/hud/ContentChecklist";
 import { Meter, PageHeader, Segmented, StatusPill } from "@/components/hud/ui";
+import { PageChecks } from "@/components/PageChecks";
 import { DynamicSiteXRayStack } from "@/components/three/DynamicScenes";
 import { WebGLGuard } from "@/components/three/WebGLGuard";
 import { useScan } from "@/hooks/useScan";
@@ -327,7 +329,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Site audit"
-        tooltip="Five deterministic checks showing how AI crawlers fetch and read your pages."
+        tooltip="Select a layer to see what crawlers can read and how to improve it."
         actions={
           <div className="flex items-center gap-3">
             <span className="text-body-sm font-medium tabular-nums text-ink-2">
@@ -346,6 +348,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
         }
       />
 
+      <SiteDiagnostics key={report.id} id={report.id} example={isExample} />
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: 5 layers or 3D stack */}
         <div className="lg:col-span-5">
@@ -461,6 +464,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
           )}
         </section>
       </div>
+      <PageChecks url={audit.render_check.final_url} rows={audit.render_check.page_checks ?? []} example={isExample} />
     </div>
   );
 }

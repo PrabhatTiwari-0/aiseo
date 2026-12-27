@@ -1,8 +1,11 @@
 "use client";
 
+import { SiteHealth } from "./SiteHealth";
+
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Circle, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { PageChecks } from "@/components/PageChecks";
 import { PromptBrandGrid } from "@/components/hud/PromptBrandGrid";
 import { AnswerDrawer } from "@/components/hud/AnswerDrawer";
 import { ScoreBreakdown } from "@/components/hud/ScoreBreakdown";
@@ -12,7 +15,6 @@ import {
   engineDisplayName,
   KpiTile,
   PageHeader,
-  SimulatedBanner,
   StatusPill,
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
@@ -165,25 +167,13 @@ export function OverviewView() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Overview"
-        tooltip="Combined summary of site readiness and AI engine visibility."
+        tooltip="Your page checks, AI visibility and next recommended fix."
       />
-
-      {/* The one page-level notice when visibility is simulated or not configured */}
-      {!visMeasured && (
-        <SimulatedBanner
-          text={
-            visState === "simulated"
-              ? "AI answers on this page are simulated. Connect an engine to see real ones."
-              : "Connect an AI engine to measure real answers alongside site readiness."
-          }
-          onConnect={openKeysModal}
-        />
-      )}
 
       {/* Row 1: one headline score card, then mention metrics (3 tiles measured, 2 simulated) */}
       <section
-        className={`grid gap-4 sm:gap-6 ${
-          visMeasured ? "grid-cols-2 lg:grid-cols-3" : "grid-cols-2"
+        className={`grid gap-3 sm:gap-5 ${
+          visMeasured ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-1 min-[480px]:grid-cols-2"
         }`}
         aria-label="Key metrics"
       >
@@ -258,29 +248,23 @@ export function OverviewView() {
             <div className="mt-2 font-sans text-lg sm:text-kpi font-semibold tabular-nums text-ink">
               Not measured
             </div>
+            <p className="mt-1 text-sm text-ink-2">
+              {visState === "simulated" ? "Sample answers are simulated." : "No live answers are available yet."}
+            </p>
             <button
               type="button"
-              onClick={() => setActiveWorkspace("constellation")}
-              className="mt-2 inline-flex min-h-[32px] w-max items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
+              onClick={openKeysModal}
+              className="mt-1 inline-flex min-h-[44px] w-max items-center gap-1 text-body-sm font-medium text-accent-ink hover:underline"
             >
-              <span>{visState === "simulated" ? "See samples" : "Check engines"}</span>
+              <span>Check engines</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </button>
           </div>
         )}
       </section>
 
-      {/* Getting-started checklist (real user scans only, dismissible) */}
-      {openActions[0] && (
-        <button type="button" onClick={() => setActiveWorkspace("fixes")}
-          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-card border border-accent/40 bg-accent/5 p-4 text-left hover:bg-accent/10">
-          <span className="min-w-0">
-            <span className="block text-caption font-medium text-accent-ink">What to fix first</span>
-            <span className="mt-1 block text-body font-medium text-ink">{openActions[0].title}</span>
-          </span>
-          <span className="flex items-center gap-2 text-body-sm text-accent-ink">Open action plan <ArrowRight className="h-4 w-4" aria-hidden /></span>
-        </button>
-      )}
+      <SiteHealth key={report.id} report={report} items={allActions} loading={actionsLoading} failed={!!actionsError} />
+      <PageChecks url={report.technical_audit.render_check.final_url} rows={report.technical_audit.render_check.page_checks ?? []} example={report.id === EXAMPLE_SCAN_ID} />
       {report.id !== EXAMPLE_SCAN_ID && !checklistDismissed && (
         <section className="rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Getting started checklist">
           <div className="flex items-start justify-between gap-3">

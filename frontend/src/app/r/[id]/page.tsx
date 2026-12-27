@@ -1,3 +1,4 @@
+import { Suspense, cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -52,7 +53,7 @@ function areaTone(earned: number, max: number): string {
   return "bg-error";
 }
 
-async function loadPublicScorecard(id: string): Promise<PublicScorecard | null> {
+const loadPublicScorecard = cache(async function loadPublicScorecard(id: string): Promise<PublicScorecard | null> {
   const backend = getBackendUrl();
   try {
     const res = await fetch(`${backend}/api/scans/${encodeURIComponent(id)}/public`, {
@@ -63,7 +64,7 @@ async function loadPublicScorecard(id: string): Promise<PublicScorecard | null> 
   } catch {
     return null;
   }
-}
+});
 
 export async function generateMetadata(context: {
   params: Promise<{ id: string }>;
@@ -94,139 +95,142 @@ export default async function PublicScorecardPage(context: {
   if (!card) notFound();
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      <Navbar />
-      <main className="flex-1 py-14 sm:py-20">
-        <Container className="max-w-3xl">
-            <div className="space-y-6">
-              <div className="rounded-[14px] border border-line bg-surface p-6 shadow-quiet sm:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
-                  <div>
-                    <span className="text-[11px] uppercase tracking-wider text-muted">
-                      Shared OpticGEO Scorecard
-                    </span>
-                    <h1 className="mt-1 font-display text-[32px] font-medium leading-tight text-ink sm:text-[38px]">
-                      {card.brand_name}
-                    </h1>
-                    <p className="mt-1 font-mono text-[13px] text-ink-2">{card.url}</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[12px] text-muted">
-                      {card.created_at.slice(0, 10)}
+    // Keep the resolved scorecard in its own hydration boundary during route streaming.
+    <Suspense fallback={null}>
+      <div className="flex min-h-screen flex-col bg-canvas text-ink [overflow-wrap:anywhere]">
+        <Navbar />
+        <main className="flex-1 py-14 sm:py-20">
+          <Container className="max-w-3xl">
+              <div className="space-y-6">
+                <div className="rounded-[14px] border border-line bg-surface p-6 shadow-quiet sm:p-8">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+                    <div>
+                      <span className="text-[11px] uppercase tracking-wider text-muted">
+                        Shared OpticGEO Scorecard
+                      </span>
+                      <h1 className="mt-1 font-display text-[32px] font-medium leading-tight text-ink sm:text-[38px]">
+                        {card.brand_name}
+                      </h1>
+                      <p className="mt-1 font-mono text-[13px] text-ink-2">{card.url}</p>
                     </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
-                  <div>
-                    <div className="text-[13px] font-medium text-muted">{card.headline_label}</div>
-                    <div className="mt-1 font-mono text-[56px] font-semibold leading-none tabular-nums text-ink">
-                      {card.headline_score}
-                      <span className="text-[18px] font-normal text-muted">/100</span>
-                    </div>
-                    {card.visibility_measured && card.visibility_score !== null && (
-                      <div className="mt-2 text-[13px] text-ink-2">
-                        Readiness <span className="tabular-nums text-ink">{card.readiness_score}</span>
-                        {" · "}
-                        Visibility <span className="tabular-nums text-ink">{card.visibility_score}</span>
+                    <div className="text-right">
+                      <div className="text-[12px] text-muted">
+                        {card.created_at.slice(0, 10)}
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
+                    <div>
+                      <div className="text-[13px] font-medium text-muted">{card.headline_label}</div>
+                      <div className="mt-1 font-mono text-[56px] font-semibold leading-none tabular-nums text-ink">
+                        {card.headline_score}
+                        <span className="text-[18px] font-normal text-muted">/100</span>
+                      </div>
+                      {card.visibility_measured && card.visibility_score !== null && (
+                        <div className="mt-2 text-[13px] text-ink-2">
+                          Readiness <span className="tabular-nums text-ink">{card.readiness_score}</span>
+                          {" · "}
+                          Visibility <span className="tabular-nums text-ink">{card.visibility_score}</span>
+                        </div>
+                      )}
+                    </div>
+                    {card.visibility_measured ? (
+                      <div className="flex flex-wrap gap-2">
+                        {Object.entries(card.engines).map(([eng, mentioned]) => (
+                          <span
+                            key={eng}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium ${
+                              mentioned
+                                ? "border-success/40 bg-success-subtle text-success-ink"
+                                : "border-line bg-canvas text-ink-2"
+                            }`}
+                          >
+                            {engineLabel(eng)} · {mentioned ? "Mentioned" : "Not mentioned"}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="max-w-[260px] text-[13px] text-ink-2">
+                        Site check only. AI answers weren&apos;t checked for this report.
+                      </p>
                     )}
                   </div>
-                  {card.visibility_measured ? (
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(card.engines).map(([eng, mentioned]) => (
-                        <span
-                          key={eng}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium ${
-                            mentioned
-                              ? "border-success/40 bg-success-subtle text-success-ink"
-                              : "border-line bg-canvas text-ink-2"
-                          }`}
-                        >
-                          {engineLabel(eng)} · {mentioned ? "Mentioned" : "Not mentioned"}
-                        </span>
-                      ))}
+
+                  {card.areas.length > 0 && (
+                    <div className="mt-8 border-t border-line pt-5">
+                      <h2 className="text-[13px] font-medium text-muted">Where the score comes from</h2>
+                      <ul className="mt-3 divide-y divide-line">
+                        {card.areas.map((area) => {
+                          const pct = area.max_points > 0 ? (area.earned / area.max_points) * 100 : 0;
+                          return (
+                            <li key={area.category} className="py-3">
+                              <div className="flex items-baseline justify-between gap-4">
+                                <span className="text-[14px] font-medium text-ink">{area.label}</span>
+                                <span className="font-mono text-[13px] tabular-nums text-ink-2">
+                                  {area.earned}
+                                  <span className="text-muted">/{area.max_points}</span>
+                                </span>
+                              </div>
+                              <div
+                                className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
+                                role="img"
+                                aria-label={`${area.label}: ${area.earned} of ${area.max_points} points`}
+                              >
+                                <div
+                                  className={`h-full rounded-full ${areaTone(area.earned, area.max_points)}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              {area.summary && (
+                                <p className="mt-1.5 text-[13px] text-ink-2">{area.summary}</p>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </div>
-                  ) : (
-                    <p className="max-w-[260px] text-[13px] text-ink-2">
-                      Site check only. AI answers weren&apos;t checked for this report.
-                    </p>
+                  )}
+
+                  {card.top_fixes.length > 0 && (
+                    <div className="mt-6 border-t border-line pt-5">
+                      <h2 className="text-[13px] font-medium text-muted">Biggest fixes left</h2>
+                      <ol className="mt-3 space-y-2">
+                        {card.top_fixes.map((fix) => (
+                          <li
+                            key={fix.title}
+                            className="flex items-center justify-between gap-4 rounded-[10px] border border-line bg-canvas px-4 py-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[14px] font-medium text-ink">{fix.title}</div>
+                              <div className="text-[12px] text-muted">About {fix.effort}</div>
+                            </div>
+                            <span className="shrink-0 font-mono text-[14px] font-semibold tabular-nums text-success-ink">
+                              +{fix.readiness_points}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
                   )}
                 </div>
 
-                {card.areas.length > 0 && (
-                  <div className="mt-8 border-t border-line pt-5">
-                    <h2 className="text-[13px] font-medium text-muted">Where the score comes from</h2>
-                    <ul className="mt-3 divide-y divide-line">
-                      {card.areas.map((area) => {
-                        const pct = area.max_points > 0 ? (area.earned / area.max_points) * 100 : 0;
-                        return (
-                          <li key={area.category} className="py-3">
-                            <div className="flex items-baseline justify-between gap-4">
-                              <span className="text-[14px] font-medium text-ink">{area.label}</span>
-                              <span className="font-mono text-[13px] tabular-nums text-ink-2">
-                                {area.earned}
-                                <span className="text-muted">/{area.max_points}</span>
-                              </span>
-                            </div>
-                            <div
-                              className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
-                              role="img"
-                              aria-label={`${area.label}: ${area.earned} of ${area.max_points} points`}
-                            >
-                              <div
-                                className={`h-full rounded-full ${areaTone(area.earned, area.max_points)}`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            {area.summary && (
-                              <p className="mt-1.5 text-[13px] text-ink-2">{area.summary}</p>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-
-                {card.top_fixes.length > 0 && (
-                  <div className="mt-6 border-t border-line pt-5">
-                    <h2 className="text-[13px] font-medium text-muted">Biggest fixes left</h2>
-                    <ol className="mt-3 space-y-2">
-                      {card.top_fixes.map((fix) => (
-                        <li
-                          key={fix.title}
-                          className="flex items-center justify-between gap-4 rounded-[10px] border border-line bg-canvas px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-[14px] font-medium text-ink">{fix.title}</div>
-                            <div className="text-[12px] text-muted">About {fix.effort}</div>
-                          </div>
-                          <span className="shrink-0 font-mono text-[14px] font-semibold tabular-nums text-success-ink">
-                            +{fix.readiness_points}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-line bg-surface px-5 py-4">
+                  <p className="text-[14px] text-ink-2">
+                    See how ready your own site is for AI search.
+                  </p>
+                  <Link
+                    href="/#top"
+                    className="inline-flex h-9 items-center rounded-[8px] bg-accent-solid px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-accent-fg"
+                  >
+                    Check your own site free →
+                  </Link>
+                </div>
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-line bg-surface px-5 py-4">
-                <p className="text-[14px] text-ink-2">
-                  See how ready your own site is for AI search.
-                </p>
-                <Link
-                  href="/#top"
-                  className="inline-flex h-9 items-center rounded-[8px] bg-accent-solid px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-accent-fg"
-                >
-                  Check your own site free →
-                </Link>
-              </div>
-            </div>
-        </Container>
-      </main>
-      <Footer />
-    </div>
+          </Container>
+        </main>
+        <Footer />
+      </div>
+    </Suspense>
   );
 }

@@ -22,7 +22,7 @@ const PRODUCT_MENU = [
 ];
 
 const NAV_LINKS = [
-  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#checks", label: "Website checks" },
   { href: "/why-geo", label: "Why GEO" },
   { href: "/pricing", label: "Pricing" },
   { href: "/workspace?scan=kova-sandbox", label: "Example report" },
@@ -66,20 +66,20 @@ export function Navbar() {
     setMobileOpen(false);
     const input = document.getElementById("hero-url-input") as HTMLInputElement | null;
     if (input) {
-      input.scrollIntoView({ behavior: "smooth", block: "center" });
-      window.setTimeout(() => input.focus(), 250);
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center" });
     }
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/55 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/95 backdrop-blur-xl">
       <Container className="flex h-14 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center focus-visible:outline-none">
             <BrandWordmark />
           </Link>
 
-          <nav className="hidden items-center gap-6 md:flex" aria-label="Primary navigation">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary navigation">
             <div ref={productRef} className="relative">
               <button
                 type="button"
@@ -132,7 +132,7 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2.5 lg:flex">
           <ThemeToggle />
           {session.status === "user" ? (
             <>
@@ -156,7 +156,7 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
         <ThemeToggle />
         <button
           type="button"
@@ -173,7 +173,7 @@ export function Navbar() {
       {mobileOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 top-14 z-50 flex flex-col justify-between overflow-y-auto border-t border-line bg-canvas px-5 py-6 md:hidden">
+          <div className="fixed inset-0 top-14 z-50 flex flex-col justify-between overflow-y-auto border-t border-line bg-canvas px-5 py-6 lg:hidden">
             <nav className="flex flex-col gap-3" aria-label="Mobile navigation">
               <div className="text-[12px] font-medium text-muted">Product</div>
               {PRODUCT_MENU.map((item) => (

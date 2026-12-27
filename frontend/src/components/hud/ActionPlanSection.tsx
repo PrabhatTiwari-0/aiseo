@@ -1,5 +1,7 @@
 "use client";
 
+import { SiteHealth } from "./SiteHealth";
+
 import {
   Check,
   ChevronDown,
@@ -167,6 +169,7 @@ function CodeTabPanel({ item, report }: { item: ActionItem; report: ScanReport }
 
 export function ActionPlanSection({ report }: { report: ScanReport }) {
   const isScanning = useAiseoStore((s) => s.isScanning);
+  const [focusRequest, setFocusRequest] = useState(0);
   const requestedFixItem = useAiseoStore((s) => s.requestedFixItem);
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const { runScan } = useScan();
@@ -217,10 +220,10 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
       return next;
     });
     const frame = window.requestAnimationFrame(() => {
-      rowRefs.current[requestedFixItem]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      rowRefs.current[requestedFixItem]?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [items, requestedFixItem]);
+  }, [items, requestedFixItem, focusRequest]);
   // One scale for every gain bar, so bar lengths can be compared (+25 longer than +15).
   const maxGain = useMemo(
     () => Math.max(1, ...items.map((it) => actionGain(it, visMeasured))),
@@ -443,7 +446,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Action plan"
-        tooltip="Fixes ordered by point impact. Ticked fixes count toward the projected score; Verify re-checks a fix on your live site."
+        tooltip="Select fixes to preview your score. Verify checks the published page."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -484,6 +487,8 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
           </div>
         }
       />
+
+      <SiteHealth key={report.id} report={report} items={items} plan onFocusFix={() => setFocusRequest(n => n + 1)} loading={!plan && !loadError} failed={!!loadError} />
 
       {loadError ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-error/30 bg-error-subtle p-4 text-body-sm text-error-ink" role="alert">
@@ -548,7 +553,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
             </div>
           </section>
 
-          <p className="text-body-sm text-ink-2">Select fixes to estimate your score. Only a successful recheck marks a fix as verified.</p>
+          <p className="text-body-sm text-ink-2">Select fixes to estimate your score. Verification applies to readiness fixes only. Rerun the site crawl to refresh link and markup findings.</p>
           {/* Linear-style collapsible fix rows (single grid template on desktop, two-line list on mobile) */}
           <section className="overflow-hidden rounded-card border border-line bg-surface">
             <div className="hidden md:grid md:grid-cols-[56px_minmax(0,1fr)_104px_116px_190px_84px] md:items-center md:gap-3 border-b border-line px-4 py-2.5 text-caption text-muted">

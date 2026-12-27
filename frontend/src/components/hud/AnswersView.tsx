@@ -272,7 +272,7 @@ export function AnswersView({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="AI answers"
-        tooltip="Buyer questions probed across configured AI search engines."
+        tooltip="Compare answers, mentions and sources for each buyer question."
         kpis={isSimulated ? [] : kpis}
       />
 

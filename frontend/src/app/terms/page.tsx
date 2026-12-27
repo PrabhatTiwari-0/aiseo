@@ -54,9 +54,9 @@ export default function TermsPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <Navbar />
-      <main className="flex-1 py-16 sm:py-20">
+      <main className="legal-page flex-1 py-12 sm:py-20">
         <Container className="max-w-3xl">
-          <p className="text-[11px] uppercase tracking-[0.08em] text-muted">Legal</p>
+          <p className="eyebrow">Legal</p>
           <h1 className="mt-2 font-display text-[36px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[44px]">
             Terms of Service
           </h1>

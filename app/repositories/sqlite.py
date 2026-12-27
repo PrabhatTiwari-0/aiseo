@@ -39,6 +39,17 @@ class SQLiteScanRepository:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS diagnostics (
+                  scan_id TEXT PRIMARY KEY, started REAL DEFAULT 0, status TEXT DEFAULT 'idle',
+                  done INTEGER DEFAULT 0, result TEXT, token TEXT UNIQUE, origin TEXT
+                );
+                CREATE TABLE IF NOT EXISTS vitals (
+                  scan_id TEXT, name TEXT, device TEXT, metric_id TEXT, value REAL, at REAL,
+                  PRIMARY KEY(scan_id,name,metric_id)
+                );
+                CREATE INDEX IF NOT EXISTS vitals_window ON vitals(scan_id,at);
+            """)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS scans (
@@ -331,6 +342,8 @@ class SQLiteScanRepository:
     def delete(self, scan_id: str) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+            conn.execute("DELETE FROM diagnostics WHERE scan_id=?", (scan_id,))
+            conn.execute("DELETE FROM vitals WHERE scan_id=?", (scan_id,))
             conn.execute("DELETE FROM action_status WHERE scan_id = ?", (scan_id,))
             conn.execute("DELETE FROM outreach_targets WHERE last_scan_id = ?", (scan_id,))
         return cur.rowcount > 0

@@ -233,8 +233,9 @@ def _normalize_quick_url(raw_url: str) -> tuple[str, str]:
     host = (parsed.hostname or "").strip()
     if not host or ("." not in host and host != "localhost"):
         raise HTTPException(status_code=400, detail="not_a_url")
-    origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
-    return cleaned, origin
+    # A pricing page and the homepage can have entirely different checks.
+    page = parsed._replace(fragment="", path=parsed.path or "/").geturl()
+    return cleaned.split("#", 1)[0], page
 
 
 def _check_quick_audit_rate_limit(ip: str, now_ts: float) -> None:
@@ -298,14 +299,14 @@ async def quick_audit(
     settings: Settings = Depends(get_app_settings),
 ) -> QuickAuditResponse:
     """Run a fast, deterministic readiness-only audit (no AI calls, not saved to DB)."""
-    normalized_url, origin = _normalize_quick_url(payload.url)
+    normalized_url, cache_key = _normalize_quick_url(payload.url)
     try:
         await _ensure_public_url(normalized_url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     now_ts = time.time()
-    cached = _QUICK_AUDIT_CACHE.get(origin)
+    cached = _QUICK_AUDIT_CACHE.get(cache_key)
     if cached and (now_ts - cached[0]) < _QUICK_CACHE_TTL_SEC:
         return cached[1]
 
@@ -351,11 +352,12 @@ async def quick_audit(
         price_visible_in_html=audit.answer_first.has_pricing_signals,
         title=audit.extracted_context.title,
         h1=h1,
+        page_checks=audit.render_check.page_checks,
         top_issues=issues,
     )
     _prune_quick_cache(now_ts)
-    _QUICK_AUDIT_CACHE.pop(origin, None)
-    _QUICK_AUDIT_CACHE[origin] = (now_ts, resp)
+    _QUICK_AUDIT_CACHE.pop(cache_key, None)
+    _QUICK_AUDIT_CACHE[cache_key] = (now_ts, resp)
     return resp
 
 

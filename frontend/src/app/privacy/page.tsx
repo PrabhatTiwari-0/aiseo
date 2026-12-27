@@ -17,6 +17,8 @@ const SECTIONS = [
     title: "1. What we collect",
     body: [
       "When you run a quick audit or full scan, OpticGEO fetches publicly accessible pages from the URL you submit (such as HTML, robots.txt, sitemap metadata, and /llms.txt) and stores the resulting diagnostic report, generated fix files, and prompt responses.",
+      "Optional site crawls store discovered links, link text, response timings and page findings in your private report. You can also choose to check external destinations.",
+      "Optional Web Vitals monitoring sends metric names, values, random measurement IDs and device class. It omits page URLs and respects Do Not Track and Global Privacy Control. Reports use up to 30,000 observations from the last 28 days. Older samples are cleared on the next submission. Disabling monitoring deletes the samples.",
       "We count daily home and signup page views, registrations and completed scans. These totals contain no visitor identifiers. Page view counting respects your browser’s Do Not Track setting.",
       "If you create an account, we store your email address, optional display name, hashed password, subscription tier, and monthly scan and AI check usage counts.",
     ],
@@ -56,9 +58,9 @@ export default function PrivacyPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <Navbar />
-      <main className="flex-1 py-16 sm:py-20">
+      <main className="legal-page flex-1 py-12 sm:py-20">
         <Container className="max-w-3xl">
-          <p className="text-[11px] uppercase tracking-[0.08em] text-muted">Legal</p>
+          <p className="eyebrow">Legal</p>
           <h1 className="mt-2 font-display text-[36px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[44px]">
             Privacy Policy
           </h1>

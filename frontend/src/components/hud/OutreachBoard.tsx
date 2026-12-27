@@ -496,7 +496,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Outreach"
-        tooltip="Third-party pages cited by AI engines when answering buyer questions."
+        tooltip="Review cited pages and track the publishers you contact."
         kpis={kpis}
         actions={
           <div className="relative">
@@ -586,6 +586,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented<OutreachStatus | "all">
+          className="max-w-full flex-wrap"
           ariaLabel="Filter outreach by status"
           value={filterStatus}
           onChange={setFilterStatus}

@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-import { AuthShell, DefaultAuthAside, type AuthScene } from "@/components/auth/AuthShell";
+import { AuthShell, DefaultAuthAside } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { AUTH_TOKEN_KEY, quickAudit, registerUser, startStripeCheckout } from "@/lib/api";
-import { findingsFromResult, fixesFromResult } from "@/lib/findings";
+import { fixesFromResult } from "@/lib/findings";
 import type { PlanTier, QuickAuditResponse } from "@/types/aiseo";
 
 const PLAN_LABELS: Record<PlanTier, string> = {
@@ -91,18 +91,6 @@ function SignupContent() {
   const gain = fixes.reduce((sum, f) => sum + f.points_lost, 0);
   const site = urlParam ? urlParam.replace(/^https?:\/\//i, "").replace(/^www\./, "").replace(/\/$/, "") : "";
 
-  // The stall on the right shows the visitor's own site once their free check is back.
-  const scene: AuthScene | undefined = xray
-    ? {
-        findings: findingsFromResult(xray),
-        siteLabel: site,
-        phase: "result",
-        label: `Lens reading ${site}: ${findingsFromResult(xray)
-          .map((f) => f.label)
-          .join("; ")}`,
-      }
-    : undefined;
-
   const aside = urlParam ? (
     <div>
       <h2 className="font-display text-[22px] font-medium leading-tight tracking-[-0.03em] text-ink">
@@ -162,9 +150,8 @@ function SignupContent() {
   return (
     <AuthShell
       title="Create your free account"
-      subtitle="Save your site checks and get step-by-step fixes."
+      subtitle={site ? `Save your check for ${site} and get step-by-step fixes.` : "Save your site checks and get step-by-step fixes."}
       aside={aside}
-      scene={scene}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

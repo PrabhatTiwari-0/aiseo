@@ -1,22 +1,14 @@
 import { VisitCounter } from "@/components/VisitCounter";
 import { site } from "@/lib/site";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Unbounded } from "next/font/google";
-import { BrandSplash } from "@/components/brand/BrandSplash";
+import { Geist, Geist_Mono } from "next/font/google";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
+import "./product.css";
 
 const geist = Geist({
   subsets: ["latin"],
   variable: "--font-sans",
-  display: "swap",
-});
-
-// Display: wide, signage-like letters for headlines and big numbers (the market's lit signs).
-const unbounded = Unbounded({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-display",
   display: "swap",
 });
 
@@ -28,8 +20,8 @@ const geistMono = Geist_Mono({
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F6F5FB" },
-    { media: "(prefers-color-scheme: dark)", color: "#07090F" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F8F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#101817" },
   ],
 };
 
@@ -43,7 +35,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   title: "OpticGEO — Generative Engine Optimization & AI Search Visibility",
   description:
-    "Audit AI crawler readiness, measure brand share-of-voice across Gemini, Perplexity, and ChatGPT Search, and deploy schema and llms.txt fixes.",
+    "Check AI readiness, search metadata, accessibility, mobile markup and social previews. Get specific fixes and track live answers with connected engines.",
 };
 
 export default function RootLayout({
@@ -56,7 +48,7 @@ export default function RootLayout({
       lang="en"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${geist.variable} ${unbounded.variable} ${geistMono.variable}`}
+      className={`${geist.variable} ${geistMono.variable}`}
     >
       <head>
         {/* eslint-disable-next-line react/no-danger */}
@@ -64,7 +56,6 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased ">
         <VisitCounter />
-        <BrandSplash />
         {children}
       </body>
     </html>

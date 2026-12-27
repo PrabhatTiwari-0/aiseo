@@ -2,97 +2,75 @@
 
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { PageChecks } from "@/components/PageChecks";
+import { ScoreDial } from "./ScoreDial";
 import { Container } from "@/components/layout/Container";
-import { NightMarketHero } from "@/components/three/NightMarketHero";
-import { exampleFindings, findingsFromResult, fixesFromResult } from "@/lib/findings";
+import { fixesFromResult } from "@/lib/findings";
 import { getStoredToken, quickAudit, QuickAuditFetchError, QuickAuditRateLimitError } from "@/lib/api";
 import type { QuickAuditResponse } from "@/types/aiseo";
 
-/** Plain-language verdict for a readiness score, so visitors know whether the number is good. */
-function verdictFor(score: number, site: string): { title: string; tone: "good" | "ok" | "bad" } {
-  return {
-    title: `Site readiness for ${site}`,
-    tone: score >= 80 ? "good" : score >= 60 ? "ok" : "bad",
-  };
-}
+const sample = [
+  { key: "copy", label: "Use buyer questions as headings", points_lost: 13 },
+  { key: "schema", label: "Add structured data", points_lost: 10 },
+  { key: "llms", label: "Publish an /llms.txt file", points_lost: 5 },
+  { key: "access", label: "Allow AI search crawlers", points_lost: 3 },
+];
 
-const VERDICT_TONE = {
-  good: { score: "text-success-ink", ring: "border-success/30", dot: "bg-success" },
-  ok: { score: "text-warning-ink", ring: "border-warning/40", dot: "bg-warning" },
-  bad: { score: "text-ink-2", ring: "border-line", dot: "border border-muted" },
-} as const;
-
-function FreeCheckVerdict({
-  result,
-  site,
-  signedIn,
-}: {
-  result: QuickAuditResponse;
+function AuditSheet({ result, site, signedIn }: {
+  result: QuickAuditResponse | null;
   site: string;
   signedIn: boolean;
 }) {
-  const score = result.readiness_score;
-  const verdict = verdictFor(score, site);
-  const tone = VERDICT_TONE[verdict.tone];
-  const issues = fixesFromResult(result);
-  const gain = issues.reduce((sum, i) => sum + i.points_lost, 0);
-  const target = result.url || result.final_url;
-  const href = signedIn
-    ? `/workspace?url=${encodeURIComponent(target)}`
-    : `/signup?url=${encodeURIComponent(target)}`;
-
+  const [selected, setSelected] = useState<string[]>([]);
+  const fixes = result ? fixesFromResult(result) : sample;
+  const score = result?.readiness_score ?? 69;
+  const gain = fixes.reduce((sum, fix) => sum + (selected.includes(fix.key) ? fix.points_lost : 0), 0);
+  const estimate = Math.min(100, score + gain);
+  const flags = result?.page_checks?.filter(row => row.state === "review").length;
+  const target = result ? encodeURIComponent(result.url || result.final_url) : "";
   return (
-    <section
-      aria-live="polite"
-      aria-label={`Result for ${site}`}
-      className={`glass mt-5 max-w-xl rounded-[16px] p-4 sm:p-5`}
-    >
-      <div className="flex items-start gap-4">
-        <div className="shrink-0 text-center">
-          <div className={`font-display text-[46px] font-medium leading-none tracking-[-0.04em] tabular-nums ${tone.score}`}>{score}</div>
-          <div className="mt-1 text-[11px] text-muted">out of 100</div>
-        </div>
-        <div className="min-w-0">
-          <h2 className="break-words text-[17px] font-semibold leading-snug text-ink [text-wrap:balance]">{verdict.title}</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
-            {issues.length === 0
-              ? "Nothing major to fix. AI bots can get in, read your pages and find your key facts."
-              : `${issues.length} ${issues.length === 1 ? "thing" : "things"} to fix, estimated gain up to ${gain} points.`}
-          </p>
+    <section className="audit-sheet" aria-label={result ? "Site check results" : "Interactive sample audit"}>
+      <header>
+        <h2 className="min-w-0 break-words font-semibold">{result ? site : "kovacrm.com"}</h2>
+        <span className="sheet-label shrink-0">{result ? "Site check" : "Sample audit"}</span>
+      </header>
+      <div className="instrument">
+        <ScoreDial score={score} estimate={estimate} />
+        <div>
+          <p className="sheet-label">{result ? "Current score" : "Example score"}</p>
+          <p className="sheet-score">{score}<span> / 100</span></p>
+          <output aria-live="polite">
+            {gain ? <>Estimated <strong className="whitespace-nowrap">{estimate} / 100</strong></> : "Select fixes to preview"}
+          </output>
+          {result && flags !== undefined && !!result.page_checks?.length && (
+            <a href="#page-checks" className="block pt-3 text-sm font-semibold underline underline-offset-4">
+              {flags ? `Review ${flags} ${flags === 1 ? "item" : "items"} ↓` : "View page checks ↓"}
+            </a>
+          )}
         </div>
       </div>
-
-      <Link
-        href={href}
-        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-accent px-4 text-[14px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
-      >
-        <span>{signedIn ? "Open the fixes in your workspace" : "Show my fixes for free"}</span>
-        <ArrowRight className="h-4 w-4" aria-hidden />
-      </Link>
-
-      {issues.length > 0 && (
-        <ul className="mt-4 divide-y divide-line/70 border-y border-line/70">
-          {issues.map((issue) => (
-            <li key={issue.key} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-              <span className="flex min-w-0 items-center gap-2 text-ink">
-                <span
-                  aria-hidden
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${issue.severity === "bad" ? "border border-muted" : "bg-warning"}`}
-                />
-                <span className="truncate" title={issue.label}>
-                  {issue.label}
-                </span>
-              </span>
-              <span className="shrink-0 font-medium tabular-nums text-success-ink">+{issue.points_lost}</span>
-            </li>
-          ))}
-        </ul>
+      {result && (
+        <Link className="sheet-link" href={(signedIn ? "/workspace?url=" : "/signup?url=") + target}>
+          {signedIn ? "Open the fixes in your workspace" : "Show my fixes for free"} <ArrowRight size={16} aria-hidden />
+        </Link>
       )}
-
-      <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
-        This is a site check. Measuring recommendations requires a connected AI engine.
+      <fieldset className="min-w-0">
+        <legend className="sr-only">Estimate how much each fix could improve readiness</legend>
+        {fixes.map(fix => (
+          <label key={fix.key}>
+            <input type="checkbox" checked={selected.includes(fix.key)}
+              onChange={e => setSelected(e.target.checked ? [...selected, fix.key] : selected.filter(k => k !== fix.key))} />
+            <span className="flex-1">{fix.label}</span>
+            <b>+{fix.points_lost}</b>
+          </label>
+        ))}
+      </fieldset>
+      <p className="mt-4 text-[13px] leading-relaxed">
+        {fixes.length === 0 ? "No point deductions in this check. " : ""}
+        {result ? "AI recommendations were not measured. " : ""}
+        {gain ? "Only a new audit can confirm these gains." : "Points show the maximum potential gain."}
       </p>
     </section>
   );
@@ -174,15 +152,15 @@ export function Hero() {
     setSignedIn(Boolean(getStoredToken()));
   }, []);
   const [result, setResult] = useState<QuickAuditResponse | null>(null);
-  const [wide, setWide] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const apply = () => setWide(mq.matches);
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
+    if (!result || !sheet.current) return;
+    sheet.current.focus({ preventScroll: true });
+    if (window.innerWidth < 1024 || sheet.current.getBoundingClientRect().top < 60) {
+      sheet.current.scrollIntoView({ block: "start" });
+    }
+  }, [result]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,33 +183,30 @@ export function Hero() {
   let domainLabel = "yourbrand.com";
   if (result) {
     try {
-      domainLabel = new URL(result.final_url).hostname.replace(/^www\./, "");
+      const page = new URL(result.final_url);
+      domainLabel = page.hostname.replace(/^www\./, "") + (page.pathname === "/" ? "" : page.pathname);
     } catch {
       domainLabel = result.final_url;
     }
   }
 
-  const findings = result ? findingsFromResult(result) : exampleFindings();
-  const siteLabel = result ? domainLabel : "yourbrand.com";
-
   return (
-    <section id="top" className="night-lane relative isolate overflow-hidden">
+    <>
+    <section id="top" className="audit-hero">
+      <svg className="optics" viewBox="0 0 900 900" aria-hidden="true">
+        {Array.from({length: 50}, (_, i) => (
+          <ellipse key={i} cx="450" cy="450" rx="434" ry="238" transform={`rotate(${i * 3.6} 450 450)`} />
+        ))}
+      </svg>
       <Container>
-        <div className="grid min-w-0 grid-cols-1 items-center gap-2 pb-8 pt-10 sm:pb-20 lg:min-h-[calc(100svh-56px)] lg:grid-cols-12 lg:gap-6 lg:pb-16 lg:pt-6">
-          <div className="relative z-10 lg:col-span-5 lg:pointer-events-auto">
-            <h1 className="font-display text-[34px] font-medium leading-[1.08] tracking-[-0.035em] text-ink sm:text-[46px] lg:text-[52px]">
-              Can AI read <span className="text-success-ink">your website?</span>
-            </h1>
-
-            <p className="mt-5 max-w-md text-[16px] leading-relaxed text-ink-2">
-              See what AI search tools can read and get a list of fixes. Free, no signup required.
+        <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div className="min-w-0">
+            <p className="eyebrow flex items-center gap-3"><span className="lens-dot" aria-hidden /> Website diagnostics</p>
+            <h1>See what AI<br /><em>can read.</em></h1>
+            <p className="mt-5 max-w-md text-base leading-relaxed text-ink-2 sm:text-lg">
+              Check how your page appears to crawlers. Find fixes for search, accessibility, mobile layouts and shared links.
             </p>
-
-            <form
-              onSubmit={handleSubmit}
-              className="glass relative mt-7 flex max-w-xl flex-col gap-2 rounded-[18px] p-2 transition-shadow focus-within:shadow-[0_0_0_2px_var(--ai),0_30px_80px_-30px_rgb(0_0_0/0.75)] sm:flex-row"
-            >
-              <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-warning/80 to-transparent" />
+            <form onSubmit={handleSubmit} className="site-check">
               <label htmlFor="hero-url-input" className="sr-only">
                 Website address
               </label>
@@ -242,19 +217,23 @@ export function Hero() {
                 autoComplete="url"
                 autoCapitalize="none"
                 spellCheck={false}
+                readOnly={loading}
                 required
                 value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="yourbusiness.com"
-                className="h-12 min-w-0 flex-1 rounded-[12px] bg-transparent px-4 text-[16px] text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none"
+                onChange={(e) => {
+                  setUrlInput(e.target.value);
+                  setNotice(null);
+                }}
+                placeholder="Enter a page URL"
+                className="h-12 min-w-0 flex-1 rounded-[7px] bg-transparent px-4 text-[16px] text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none"
               />
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[12px] bg-accent px-5 text-[15px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-70"
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-[7px] bg-accent px-5 text-[15px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-70"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                <span>{loading ? "Reading your site…" : "Check my site"}</span>
+                <span>{loading ? "Checking…" : "Check my site"}</span>
                 {!loading && <ArrowRight className="h-4 w-4" aria-hidden />}
               </button>
             </form>
@@ -275,31 +254,31 @@ export function Hero() {
               </p>
             )}
 
-            {result && <FreeCheckVerdict result={result} site={domainLabel} signedIn={signedIn} />}
-
-            <div className="mt-5 flex flex-wrap items-center gap-4 text-[13px]">
-              <Link href="/workspace?scan=kova-sandbox" className="font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <span className="text-ink-2">Free · No signup required</span>
+              <Link href="/workspace?scan=kova-sandbox" className="font-medium text-accent-ink underline-offset-4 hover:underline">
                 See an example report →
               </Link>
             </div>
           </div>
-
-          <div className="hero-scene hero-drift pointer-events-none relative -mx-5 h-[236px] sm:mx-0 sm:h-[420px] lg:absolute lg:inset-0 lg:mx-0 lg:h-auto">
-            <NightMarketHero
-              findings={findings}
-              phase={loading ? "scanning" : result ? "result" : "example"}
-              showLabels={wide}
-              wide={wide}
-              siteLabel={siteLabel}
-              label={
-                result
-                  ? `Lens reading ${domainLabel}: ${findings.map((f) => f.label).join("; ")}`
-                  : "Example: Lens reading a sample site and marking what AI can and can't read"
-              }
-            />
+          <div ref={sheet} tabIndex={-1} className="min-w-0 scroll-mt-3 rounded-xl" aria-busy={loading}>
+            {loading ? (
+              <div role="status" className="audit-sheet flex min-h-[340px] flex-col items-center justify-center gap-5">
+                <Loader2 className="animate-spin" aria-hidden /> Checking crawler access and page content…
+              </div>
+            ) : <AuditSheet result={result} site={domainLabel} signedIn={signedIn} />}
           </div>
         </div>
       </Container>
     </section>
+    {result && (
+      <Container className="pb-12">
+        <div id="page-checks" className="scroll-mt-5">
+          {result.page_checks?.length ? <PageChecks url={result.final_url} rows={result.page_checks} /> :
+            <p role="status">No HTML checks are available for this page.</p>}
+        </div>
+      </Container>
+    )}
+    </>
   );
 }

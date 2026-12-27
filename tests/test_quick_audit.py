@@ -88,14 +88,18 @@ def test_quick_audit_success_cache_ssrf_and_rate_limit(tmp_path: Path) -> None:
         # Does NOT save to DB
         assert client.get("/api/scans").json() == []
 
-        # 3. Cached on repeat call (same origin) and does NOT consume another rate-limit hit
-        res2 = client.post("/api/audit/quick", json={"url": "https://acme.example.com/pricing"})
+        # 3. Cached on repeat call (same page) and does NOT consume another rate-limit hit
+        res2 = client.post("/api/audit/quick", json={"url": "https://acme.example.com/#top"})
         assert res2.status_code == 200
         assert mock_auditor.await_count == 1
         assert len(routes._QUICK_AUDIT_WINDOW_HITS["testclient"]) == 1
 
+        pricing = client.post("/api/audit/quick", json={"url": "https://acme.example.com/pricing"})
+        assert pricing.json()["url"].endswith("/pricing")
+        assert mock_auditor.await_count == 2
+
         # 4. Rate limit: 5 distinct cache-miss checks allowed per 10m, 6th returns 429 with retry_after
-        for idx in range(1, 5):
+        for idx in range(1, 4):
             assert client.post("/api/audit/quick", json={"url": f"https://rate{idx}.example.com"}).status_code == 200
         limited = client.post("/api/audit/quick", json={"url": "https://rate99.example.com"})
         assert limited.status_code == 429

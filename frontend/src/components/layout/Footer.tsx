@@ -14,7 +14,7 @@ export function Footer() {
               <BrandWordmark size="sm" />
             </Link>
             <p className="max-w-xs text-[13px] leading-relaxed text-ink-2">
-              Find out whether ChatGPT, Perplexity and Gemini recommend your business, and fix what&apos;s stopping them.
+              Inspect a page, fix the markup, and track what connected AI engines say about your business.
             </p>
           </div>
 
@@ -25,6 +25,7 @@ export function Footer() {
             <ul className="space-y-2 text-[13px] text-ink-2">
               <li><Link href="/workspace" className="hover:text-ink">Workspace</Link></li>
               <li><Link href="/workspace?scan=kova-sandbox" className="hover:text-ink">Example report</Link></li>
+              <li><Link href="/#checks" className="hover:text-ink">Website checks</Link></li>
               <li><Link href="/#how-it-works" className="hover:text-ink">How it works</Link></li>
               <li><Link href="/pricing" className="hover:text-ink">Pricing</Link></li>
             </ul>

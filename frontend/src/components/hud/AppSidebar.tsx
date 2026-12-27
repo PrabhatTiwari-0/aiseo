@@ -244,7 +244,7 @@ export function AppSidebar() {
         const badge =
           id === "constellation" && answersCount > 0
             ? answersCount
-            : (id === "fixes" || id === "xray") && openFixesCount > 0
+            : id === "xray" && openFixesCount > 0
               ? openFixesCount
               : id === "outreach" && unpitchedOutreachCount > 0
                 ? unpitchedOutreachCount

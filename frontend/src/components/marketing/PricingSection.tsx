@@ -146,6 +146,7 @@ export function PricingSection({
   headingAs?: "h1" | "h2";
 }) {
   const Heading = headingAs;
+  const [mobilePlan, setMobilePlan] = useState<PlanTier>("free");
   const [annual, setAnnual] = useState(false);
   const [showMatrix, setShowMatrix] = useState(!compact);
   const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
@@ -261,10 +262,10 @@ export function PricingSection({
   }, [billingPlans]);
 
   return (
-    <section id="pricing" data-scene className="relative isolate border-t border-line/60 py-20 sm:py-28">
+    <section id="pricing" className="relative isolate border-t border-line/60 py-12 sm:py-20">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <div data-reveal="focus" className="max-w-xl">
+          <div className="max-w-xl">
             <Heading className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
               {billingReady ? "Start free. Upgrade as you grow." : "Start with a free site audit."}
             </Heading>
@@ -275,8 +276,9 @@ export function PricingSection({
             <div className="inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface p-1 text-[13px]">
               <button
                 type="button"
+                aria-pressed={!annual}
                 onClick={() => setAnnual(false)}
-                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                className={`min-h-10 rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
                   !annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
                 }`}
               >
@@ -284,8 +286,9 @@ export function PricingSection({
               </button>
               <button
                 type="button"
+                aria-pressed={annual}
                 onClick={() => setAnnual(true)}
-                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                className={`min-h-10 rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
                   annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
                 }`}
               >
@@ -298,10 +301,17 @@ export function PricingSection({
           </div>
         </div>
 
-        <div data-reveal-stagger className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
+        <div className="mt-5 grid grid-cols-4 border-b border-line md:hidden" role="group" aria-label="Select a plan">
+          {cards.map(({ name, plan }) => (
+            <button type="button" key={plan.tier} aria-pressed={mobilePlan === plan.tier}
+              className={`min-h-12 border-b-2 text-[13px] font-medium ${mobilePlan === plan.tier ? "border-accent text-accent-ink" : "border-transparent text-ink-2"}`}
+              onClick={() => setMobilePlan(plan.tier)}>{name}</button>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 md:mt-10 md:grid-cols-2 lg:grid-cols-4">
           {cards.map((card) => {
             const price = annual ? card.plan.annual_price_usd : card.plan.monthly_price_usd;
-            // Signed in: their own plan is the highlighted card; otherwise Growth is.
+            // Signed in: their own plan is the highlighted card; otherwise Free is.
             const rank = PLAN_ORDER.indexOf(card.plan.tier);
             const userRank = userTier ? PLAN_ORDER.indexOf(userTier) : -1;
             const isCurrent = userTier === card.plan.tier;
@@ -310,11 +320,7 @@ export function PricingSection({
             return (
               <div
                 key={card.plan.tier}
-                className={`flex w-[78vw] max-w-[340px] shrink-0 snap-center flex-col justify-between rounded-[18px] border p-6 md:w-auto ${
-                  featured
-                    ? "glass !border-accent/70 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--accent)_45%,transparent),0_40px_90px_-40px_color-mix(in_srgb,var(--accent)_55%,transparent)] md:order-none"
-                    : "glass"
-                }`}
+                className={`${mobilePlan === card.plan.tier ? "flex" : "hidden"} min-w-0 flex-col justify-between rounded-xl border bg-surface p-5 md:flex ${featured ? "border-accent" : "border-line"}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -436,7 +442,7 @@ export function PricingSection({
 
             {showMatrix && (
               <div
-                className="glass mt-5 overflow-x-auto rounded-[16px]"
+                className="border border-line bg-surface mt-5 overflow-x-auto rounded-[16px]"
                 tabIndex={0}
                 role="region"
                 aria-label="Plan comparison (scrolls sideways)"
@@ -477,7 +483,7 @@ export function PricingSection({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 glass rounded-[16px] px-5 py-4 text-[13px]">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-line bg-surface rounded-[16px] px-5 py-4 text-[13px]">
               <div>
                 <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
                 <span className="text-ink-2">

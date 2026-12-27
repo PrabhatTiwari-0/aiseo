@@ -1,12 +1,6 @@
-import { DEFAULT_REGIONS, mapQuickAuditToRegions } from "@/components/marketing/XRayHero";
-import type { Finding } from "@/components/three/NightMarketScene";
 import type { QuickAuditResponse } from "@/types/aiseo";
 
-/**
- * One source for "what did the free check find": the verdict card, the hero stall and the
- * sign-up stall all read from here, so they always name the same things.
- */
-
+// Shared wording for the homepage and the saved check on signup.
 const ISSUE_CODE_LABELS: Record<string, string> = {
   crawlers: "AI bots blocked",
   rendering: "Check the page HTML",
@@ -49,21 +43,17 @@ function isPartial(code: string | undefined, result: QuickAuditResponse): boolea
   return false;
 }
 
-const AREA_LABEL: Record<string, Record<"good" | "warn" | "bad", string>> = {
-  crawlers: { good: "AI search bots allowed in", warn: "Some AI bots blocked", bad: "AI search bots blocked" },
-  rendering: { good: "Readable without JavaScript", warn: "Check the page HTML", bad: "Check the page HTML" },
-  schema: { good: "Structured data complete", warn: "Structured data incomplete", bad: "No structured data" },
-  llms_txt: { good: "/llms.txt guide present", warn: "/llms.txt incomplete", bad: "No /llms.txt guide" },
-  content: { good: "Easy for AI to quote", warn: "Could be easier to quote", bad: "Hard for AI to quote" },
+const AREA_LABEL: Record<string, Record<"warn" | "bad", string>> = {
+  crawlers: { warn: "Review blocked crawlers", bad: "Check AI crawler permissions" },
+  rendering: { warn: "Check the page HTML", bad: "Check the page HTML" },
+  schema: { warn: "Complete the structured data", bad: "Add structured data" },
+  llms_txt: { warn: "Complete the /llms.txt guide", bad: "Publish an /llms.txt guide" },
+  content: { warn: "Clarify headings and answers", bad: "Write direct answers to buyer questions" },
 };
-const AREA_ORDER = ["crawlers", "rendering", "schema", "llms_txt", "content"];
 
 export type VerdictFix = { key: string; label: string; severity: "bad" | "warn"; points_lost: number };
 
-/**
- * Every area that lost points, biggest loss first. Built from the same score breakdown as the
- * stall's rows, so the card and the 3D scene always name the same things and the points add up.
- */
+/** Show the largest deductions first, using the same breakdown as the audit. */
 export function fixesFromResult(result: QuickAuditResponse): VerdictFix[] {
   const parts = result.score_breakdown ?? [];
   if (parts.length === 0) {
@@ -84,27 +74,4 @@ export function fixesFromResult(result: QuickAuditResponse): VerdictFix[] {
       const severity = c.earned <= 0 ? "bad" : "warn";
       return { key: c.category, label: AREA_LABEL[c.category][severity], severity, points_lost: Math.round(c.max_points - c.earned) };
     });
-}
-
-/** The stall's five rows from the real score breakdown, so they always agree with the verdict card. */
-export function findingsFromResult(result: QuickAuditResponse): Finding[] {
-  const parts = result.score_breakdown ?? [];
-  if (parts.length === 0) {
-    return mapQuickAuditToRegions(result)
-      .slice(0, 5)
-      .map((r) => ({ tone: r.crawler.tone, label: r.crawler.label }));
-  }
-  return AREA_ORDER.flatMap((cat) => {
-    const c = parts.find((p) => p.category === cat);
-    if (!c) return [];
-    const tone: Finding["tone"] = c.earned >= c.max_points ? "good" : c.earned <= 0 ? "bad" : "warn";
-    let label = AREA_LABEL[cat][tone];
-    if (cat === "schema" && result.jsonld_types.length > 0) label += ` (found: ${result.jsonld_types.slice(0, 2).join(", ")})`;
-    return [{ tone, label }];
-  });
-}
-
-/** The worked example shown before anyone runs a check. */
-export function exampleFindings(): Finding[] {
-  return DEFAULT_REGIONS.slice(0, 5).map((r) => ({ tone: r.crawler.tone, label: r.crawler.label }));
 }

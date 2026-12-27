@@ -1,11 +1,9 @@
 "use client";
 
 import { Check, FileCode2, Globe, LineChart } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Container } from "@/components/layout/Container";
-import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
-import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
 import { Badge } from "@/components/ui/Badge";
 
 const XRAY_LAYERS = [
@@ -23,17 +21,9 @@ const SPARK_POINTS = [18, 24, 29, 41, 56, 68];
 const SPARK_DOMAINS = ["g2.com", "reddit.com", "capterra.com"];
 
 export function FeaturesSection() {
-  const reducedMotion = usePrefersReducedMotion();
   const [fixedLayers, setFixedLayers] = useState<string[]>(["rendering", "content"]);
   const [actionView, setActionView] = useState<"code" | "ai">("code");
   const [verified, setVerified] = useState(false);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setFixedLayers(XRAY_LAYERS.map((l) => l.id));
-      setVerified(true);
-    }
-  }, [reducedMotion]);
 
   const readinessScore = XRAY_LAYERS.reduce(
     (sum, layer) => (fixedLayers.includes(layer.id) ? sum + layer.weight : sum),
@@ -57,19 +47,19 @@ export function FeaturesSection() {
       <Container className="space-y-8">
         <div className="max-w-2xl">
           <h2 className="font-display text-[30px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[38px]">
-            Check what blocks AI, fix it, and track every mention.
+            Explore a sample report
           </h2>
         </div>
 
-        {/* 1. Interactive 3D Citation Orbit */}
+        {/* 1. Example citation evidence */}
         <div className="grid gap-6 rounded-[14px] border border-line bg-surface p-6 sm:p-7 lg:grid-cols-12 lg:items-center">
           <div className="space-y-3 lg:col-span-5">
-            <Badge tone="neutral">01 · See every AI answer</Badge>
+            <Badge tone="neutral">01 · Answers</Badge>
             <h3 className="text-[22px] font-medium leading-tight text-ink">
-              See every AI answer.
+              Check what an answer cites.
             </h3>
             <p className="text-[14px] leading-relaxed text-ink-2">
-              Your position in each answer, who&apos;s named instead, and which sources AI cited.
+              Compare the answer with its source. Does the price match what you publish?
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {ANSWER_CHIPS.map((chip) => (
@@ -83,7 +73,15 @@ export function FeaturesSection() {
             </div>
           </div>
           <div className="lg:col-span-7">
-            <DynamicHeroOrbit />
+            <div className="rounded-lg border border-line bg-canvas p-5">
+              <p className="font-mono text-xs uppercase tracking-wider text-success-ink">Illustrative answer</p>
+              <p className="my-4 text-lg">“Kova Starter costs $29 per month for small teams.”</p>
+              <details className="border-t border-line pt-3 text-sm">
+                <summary className="cursor-pointer py-2 font-medium text-ink">Inspect the cited source</summary>
+                <p className="mt-3 font-mono text-xs text-ink-2">kovacrm.com/pricing</p>
+                <p className="mt-2 text-ink-2">The pricing page lists the same plan and monthly price. Compare each claim against the page the assistant cites.</p>
+              </details>
+            </div>
           </div>
         </div>
 
@@ -155,20 +153,20 @@ export function FeaturesSection() {
                 <pre className="mt-3 overflow-x-auto rounded-[8px] border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-ink">
 {`{
   "@type": "SoftwareApplication",
-  "name": "YourBrand",
+  "name": "Kova",
   "offers": { "price": "29" }
 }`}
                 </pre>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-1.5 rounded-[8px] border border-line bg-canvas p-3">
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
-                    name: YourBrand
+                    name: Kova
                   </span>
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-accent">
-                    price: $29/mo
+                    price: 29
                   </span>
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
-                    rating: 4.8/5
+                    type: SoftwareApplication
                   </span>
                 </div>
               )}
@@ -187,7 +185,7 @@ export function FeaturesSection() {
                 }`}
               >
                 {verified ? <Check className="h-3.5 w-3.5" /> : null}
-                <span>{verified ? "Verified · +15 pts" : "Verify live"}</span>
+                <span>{verified ? "Example verified" : "Preview verification"}</span>
               </button>
             </div>
           </div>

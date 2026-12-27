@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   // never replaces the build a running `next start` is serving. Defaults to ".next".
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
+  // Send public scorecard metadata in the initial head for browsers and link previews.
+  // The page and metadata await the same public report.
+  htmlLimitedBots: /.*/,
   outputFileTracingRoot: path.resolve(__dirname),
   transpilePackages: ["three"],
   async headers() {

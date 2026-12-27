@@ -75,6 +75,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    from app.api.diagnostics import router as diagnostics_router
+    application.include_router(diagnostics_router)
     application.include_router(api_router)
     return application
 

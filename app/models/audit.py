@@ -31,6 +31,14 @@ class RenderDiffResult(BaseModel):
     error: str | None = None
 
 
+class PageCheck(BaseModel):
+    area: Literal["Search", "Accessibility", "Mobile", "Sharing"]
+    label: str
+    state: Literal["found", "review", "na"]
+    detail: str
+    fix: str = ""
+
+
 class RenderCheck(BaseModel):
     """Raw HTTP fetch and SSR extractability diagnostics."""
 
@@ -42,6 +50,7 @@ class RenderCheck(BaseModel):
     meta_title: str = ""
     meta_description: str = ""
     canonical_url: str = ""
+    page_checks: list[PageCheck] = Field(default_factory=list)
     js_diff: RenderDiffResult = Field(default_factory=RenderDiffResult)
 
 
@@ -202,4 +211,5 @@ class QuickAuditResponse(BaseModel):
     price_visible_in_html: bool
     title: str = ""
     h1: str = ""
+    page_checks: list[PageCheck] = Field(default_factory=list)
     top_issues: list[QuickAuditIssue] = Field(default_factory=list)

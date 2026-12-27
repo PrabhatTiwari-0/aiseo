@@ -118,6 +118,15 @@ def render_pdf_report(report: ScanReport) -> bytes:
         pdf.multi_cell(0, 4.5, _latin(f"{f.detail} Fix: {f.recommendation}"), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(1.5)
 
+    if ta.render_check.page_checks:
+        section_heading("Page checks (HTML only, separate from readiness)")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(31, 41, 55)
+        for check in ta.render_check.page_checks:
+            status = {"found": "Found", "review": "Review", "na": "Not applicable"}[check.state]
+            text = f"[{status}] {check.area} / {check.label} - {check.detail}. {check.fix}"
+            pdf.multi_cell(0, 5, _latin(text), new_x="LMARGIN", new_y="NEXT")
+
     # 2. Multi-Engine Breakdown & Share of Voice
     if vis.engine_breakdown:
         section_heading("2. AI Engine Visibility Breakdown")

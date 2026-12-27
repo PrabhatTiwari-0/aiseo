@@ -133,14 +133,14 @@ export function KpiTile({
         )}
       </div>
 
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <div className="flex items-baseline gap-1">
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+        <div className="flex items-baseline gap-1 whitespace-nowrap">
           <span
             className={`${isMonoMetric ? "font-mono" : "font-sans font-semibold"} ${value === "Not measured" ? "text-lg sm:text-kpi" : "text-kpi"} tabular-nums text-ink`}
           >
             {numericTarget !== null ? animated : value}
           </span>
-          {suffix && <span className="font-sans text-body-sm tabular-nums text-muted">{suffix}</span>}
+          {suffix && <span className="shrink-0 font-sans text-body-sm tabular-nums text-muted">{suffix}</span>}
         </div>
         {spark && spark.length >= 2 && <MiniSparkline points={spark} />}
       </div>

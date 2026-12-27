@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from bs4 import BeautifulSoup
+
+from app.services.page_checks import inspect_page
 from app.models import (
     SitemapCheck,
     AnswerFirstMetrics,
@@ -172,6 +175,15 @@ def build_kova_sandbox_report() -> ScanReport:
         render_check=RenderCheck(
             status_code=200,
             final_url="https://kovacrm.com/",
+            # The sandbox demonstrates the same inspection logic on an illustrative page.
+            page_checks=inspect_page(BeautifulSoup(
+                '<html lang="en"><head><title>Kova CRM — Modern Revenue Pipelines</title>'
+                '<meta name="description" content="A CRM for modern revenue teams.">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<meta property="og:title" content="Kova CRM"></head>'
+                '<body><h1>Kova CRM</h1><img src="/tour.png">'
+                '<label>Work email<input type="email"></label></body></html>', "html.parser"
+            )),
             ssr_extractable=True,
             detected_spa_shell=False,
             meta_title="Kova CRM — Modern Revenue Pipelines",

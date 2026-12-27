@@ -26,7 +26,16 @@ export interface RenderDiffResult {
   error?: string | null;
 }
 
+export interface PageCheck {
+  area: "Search" | "Accessibility" | "Mobile" | "Sharing";
+  label: string;
+  state: "found" | "review" | "na";
+  detail: string;
+  fix: string;
+}
+
 export interface RenderCheck {
+  page_checks?: PageCheck[];
   status_code: number | null;
   final_url: string;
   fetch_error: string | null;
@@ -377,6 +386,7 @@ export interface BillingPlan {
 }
 
 export interface QuickAuditResponse {
+  page_checks?: PageCheck[];
   url: string;
   final_url: string;
   readiness_score: number;

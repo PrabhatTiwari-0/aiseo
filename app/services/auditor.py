@@ -31,6 +31,7 @@ from app.models import (
     SitemapCheck,
     TechnicalAuditResult,
 )
+from app.services.page_checks import inspect_page
 from app.services.js_diff import diff_raw_vs_rendered
 
 AI_SEARCH_CRAWLERS: list[tuple[str, str]] = [
@@ -359,6 +360,7 @@ def analyze_html_document(
     canonical_tag = soup.find("link", attrs={"rel": re.compile(r"canonical", re.IGNORECASE)})
     canonical_url = str(canonical_tag.get("href", "")).strip() if canonical_tag else ""
 
+    page_checks = inspect_page(soup) if soup.find(True) else []
     schema_check = extract_json_ld(soup)
     internal_links = _extract_internal_links(soup, base_url)
     social_profiles = _extract_social_profiles(soup)
@@ -438,6 +440,7 @@ def analyze_html_document(
         final_url=base_url,
         ssr_extractable=ssr_extractable,
         detected_spa_shell=detected_spa_shell,
+        page_checks=page_checks,
         meta_title=meta_title,
         meta_description=meta_description,
         canonical_url=canonical_url,
@@ -1186,6 +1189,9 @@ async def audit_website(
                 page_resp.text, str(page_resp.url)
             )
             render_check.status_code = page_resp.status_code
+            content_type = page_resp.headers.get("content-type", "").lower()
+            if content_type and "html" not in content_type:
+                render_check.page_checks = []
 
             followup_url = _pick_pricing_or_faq_link(context.internal_links, str(page_resp.url))
             if followup_url:

@@ -3,15 +3,15 @@
 @tailwind utilities;
 
 :root {
-  /* The market by day: lavender-white ground, frosted glass, the same four lights deepened for contrast. */
+  --font-display: var(--font-sans);
   color-scheme: light;
-  --bg: #F6F5FB;
+  --bg: #F7F8F4;
   --surface: #FFFFFF;
-  --surface-2: #F0EFF7;
-  --text: #0B0D17;
-  --text-2: #4A5068;
-  --muted: #687089;
-  --border: #E3E2EE;
+  --surface-2: #EEF1EB;
+  --text: #13231E;
+  --text-2: #40524C;
+  --muted: #586A62;
+  --border: #D3DCD5;
   /* #047857 (emerald-700): 5.5:1 on white, for text and white-on-accent buttons (WCAG AA). */
   --accent: #047857;
   --accent-hover: #065F46;
@@ -27,13 +27,13 @@
   --success-subtle: color-mix(in srgb, var(--success) 9%, transparent);
   --warning-subtle: color-mix(in srgb, var(--warning) 10%, transparent);
   --error-subtle: color-mix(in srgb, var(--error) 8%, transparent);
-  --neutral-subtle: #EFEEF6;
+  --neutral-subtle: #E9EEE9;
   --competitor: #A3A6B8;
   /* Rank heat ramp (accent over surface; validated ordinal, light end >= 2:1).
      --heat-1 is rank #1 (strongest). Each has a text ink chosen for >= 4.5:1. */
   --heat-1: #059669;
   --heat-1-ink: #FFFFFF;
-  --heat-2: #34D399;
+  --heat-2: #80E9BD;
   --heat-2-ink: #09090B;
   --heat-3: #A7F3D0;
   --heat-3-ink: #09090B;
@@ -43,39 +43,36 @@
   --shadow-quiet-lg: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 24px 60px -24px rgb(40 30 90 / 0.22), 0 2px 6px rgb(40 30 90 / 0.06);
 }
 
-/* Night Market: the default world. A blue-black lane with exactly four lights, one job each:
-   emerald = AI can read you / recommended, amber = needs work, violet = AI's light, white = text.
-   Red stays only for genuine errors and destructive actions. */
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #07090F;
-  --surface: #0D111B;
-  --surface-2: #121826;
-  --text: #EEF2F7;
-  --text-2: #A9B3C7;
-  --muted: #8592AA;
-  --border: #1E2636;
-  --accent: #34D399;
-  --accent-hover: #6EE7B7;
+  --bg: #101817;
+  --surface: #16211F;
+  --surface-2: #1B2926;
+  --text: #F6F7F0;
+  --text-2: #C0CDC7;
+  --muted: #98ADA4;
+  --border: #354540;
+  --accent: #80E9BD;
+  --accent-hover: #A0F6D2;
   --accent-fg: #04140D;
-  --success: #34D399;
+  --success: #80E9BD;
   --warning: #FFB547;
   --error: #FF6B6B;
   --ai: #8B7BFF;
   --ai-ink: #B3A8FF;
-  --accent-solid: #34D399;
-  --accent-ink: #34D399;
-  --success-ink: #34D399;
+  --accent-solid: #80E9BD;
+  --accent-ink: #80E9BD;
+  --success-ink: #80E9BD;
   --warning-ink: #FFC46B;
   --error-ink: #FF8A8A;
   --success-subtle: color-mix(in srgb, var(--success) 13%, transparent);
   --warning-subtle: color-mix(in srgb, var(--warning) 13%, transparent);
   --error-subtle: color-mix(in srgb, var(--error) 13%, transparent);
-  --neutral-subtle: #161D2C;
+  --neutral-subtle: #22302C;
   --competitor: #4B566C;
   --shadow-quiet: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.55);
   --shadow-quiet-lg: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 60px -20px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
-  --heat-1: #34D399;
+  --heat-1: #80E9BD;
   --heat-1-ink: #04140D;
   --heat-2: #059669;
   --heat-2-ink: #FFFFFF;
@@ -122,52 +119,6 @@ a {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-/* Night Market glass: stall panels lit from inside, a hairline rim catching the light. */
-.glass {
-  background: color-mix(in srgb, var(--surface) 68%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  backdrop-filter: blur(16px) saturate(1.25);
-  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), 0 30px 80px -30px rgb(0 0 0 / 0.75);
-}
-:root:not([data-theme="dark"]) .glass {
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  border-color: color-mix(in srgb, var(--text) 9%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 30px 70px -34px rgb(40 30 90 / 0.28);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass {
-    background: var(--surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-/* The hero canvas: on phones a feathered window above the copy; on desktop the whole lane, fading out at the bottom. */
-.hero-scene {
-  -webkit-mask-image: radial-gradient(80% 75% at 50% 50%, #000 60%, transparent 100%);
-  mask-image: radial-gradient(80% 75% at 50% 50%, #000 60%, transparent 100%);
-}
-@media (min-width: 1024px) {
-  .hero-scene {
-    -webkit-mask-image: linear-gradient(to right, transparent 5%, #000 46%), linear-gradient(to bottom, #000 78%, transparent);
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
-    mask-image: linear-gradient(to right, transparent 5%, #000 46%), linear-gradient(to bottom, #000 78%, transparent);
-  }
-}
-
-/* The lane: deep ground, violet haze from AI's light, a faint emerald lantern low left. */
-.night-lane {
-  background:
-    radial-gradient(60% 50% at 78% 18%, color-mix(in srgb, var(--ai) 22%, transparent), transparent 70%),
-    var(--bg);
-}
-::selection {
-  background: color-mix(in srgb, var(--ai) 40%, transparent);
-  color: var(--text);
 }
 
 /* Lens, the guide mascot: blink, wave, and the control it is pointing at. */
@@ -287,82 +238,105 @@ a {
   animation: opticPulseRing 850ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
 }
 
-/* ---- Home page scroll motion (ScrollReveal) --------------------------------------------
-   One idea: AI's light reaching each section. The section's top edge catches a violet sweep,
-   headings come into focus like a lens, cards rise in. Only hidden once ScrollReveal has run
-   (html[data-reveal="on"]), and never with reduced motion. Animations use fill "backwards" so
-   each element returns to its own styles (hover transforms, transitions) once it has arrived. */
-:root {
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+/* The same high-contrast paper surface carries examples and real checks. */
+.audit-hero { padding: clamp(44px, 8vw, 120px) 0; }
+.audit-hero h1 {
+  font-size: clamp(42px, 7vw, 82px);
+  font-weight: 530;
+  line-height: 1.03;
+  letter-spacing: -.055em;
 }
-html[data-reveal="on"] [data-reveal]:not(.is-lit),
-html[data-reveal="on"] [data-reveal-stagger] > :not(.is-lit) {
-  opacity: 0;
+.audit-hero h1 em {
+  font: italic 1.03em Georgia, "Times New Roman", serif;
+  letter-spacing: -.055em;
+  color: var(--success-ink);
 }
-html[data-reveal="on"] [data-reveal="focus"].is-lit {
-  animation: reveal-focus 1.1s var(--ease-out-expo) backwards;
+.site-check {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  margin-top: 26px;
+  max-width: 540px;
 }
-html[data-reveal="on"] [data-reveal="rise"].is-lit,
-html[data-reveal="on"] [data-reveal-stagger] > .is-lit {
-  animation: reveal-rise 0.9s var(--ease-out-expo) backwards;
-  animation-delay: calc(var(--i, 0) * 80ms + 120ms);
+.site-check:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.site-check input { min-height: 48px; }
+.audit-sheet {
+  background: #f7f6ed;
+  color: #172620;
+  padding: clamp(18px, 3vw, 36px);
+  border: 1px solid #c7d0c6;
+  border-radius: 9px;
+  box-shadow: 0 16px 44px -22px #04181345;
+  overflow-wrap: anywhere;
 }
-@keyframes reveal-focus {
-  from {
-    opacity: 0;
-    filter: blur(12px);
-    transform: translateY(14px);
-  }
+.audit-sheet header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 2px solid;
+  padding-bottom: 16px;
 }
-@keyframes reveal-rise {
-  from {
-    opacity: 0;
-    transform: translateY(32px) scale(0.985);
-  }
+.audit-sheet :focus-visible { outline: 2px solid #086343; outline-offset: 3px; }
+.sheet-label { font: 12px/1.5 var(--font-mono), monospace; letter-spacing: .055em; text-transform: uppercase; color: #43564c; }
+.sheet-score { font-size: clamp(52px,6vw,76px); line-height: 1.05; font-weight: 510; letter-spacing: -.06em; }
+.sheet-score span { font-size: 22px; color: #485b51; letter-spacing: -.02em; }
+.audit-sheet output, .audit-sheet label b { color: #096242; }
+.audit-sheet label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: 10px;
+  border-bottom: 1px solid #ccd4ca;
 }
-
-/* The seam: a thin band of AI's light sweeps across a section's top border as it arrives. */
-[data-scene]::before {
-  content: "";
-  position: absolute;
-  inset: -1px 0 auto 0;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--ai) 50%, transparent);
-  opacity: 0;
-  transform: scaleX(0);
+.audit-sheet label:hover { background: #e9efe4; }
+.audit-sheet input { width: 17px; height: 17px; accent-color: #126849; color-scheme: light; }
+.audit-sheet label b { font: 600 14px var(--font-mono), monospace; }
+.sheet-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #11583f;
+  color: white;
+  padding: 14px;
+  margin-bottom: 10px;
+  border-radius: 7px;
+  font-weight: 600;
 }
-html[data-reveal="on"] [data-scene].is-lit::before {
-  animation: seam-sweep 1.6s var(--ease-out-expo) forwards;
+.sheet-link:hover { background: #093c2a; }
+.reading-stage { display: none; }
+.reading-step, .reading-stage { min-width: 0; }
+.reading-inline > div { height: auto; }
+@media (min-width: 540px) {
+  .site-check { flex-direction: row; }
 }
-@keyframes seam-sweep {
-  0% {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0.35;
-    transform: scaleX(1);
-  }
+@media (min-width: 1024px) and (min-height: 560px) and (prefers-reduced-motion: no-preference) {
+  .reading-step { display: flex; flex-direction: column; justify-content: center; min-height: 44vh; }
+  .reading-step[data-current="true"] { border-color: var(--accent); }
+  .reading-stage { display: block; position: sticky; align-self: start; top: calc(50vh - 155px); }
+  .reading-frame { min-height: 300px; animation: reading-change 220ms ease-out; }
+  .reading-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-
-/* The hero dims and drifts back over the first screen of scrolling (scroll-driven; skipped where
-   unsupported). Tied to the page scroller: the hero section clips overflow, so view() would bind to it. */
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .hero-drift {
-      animation: hero-drift linear both;
-      animation-timeline: scroll(root block);
-      animation-range: 0 100vh;
-    }
-  }
+@keyframes reading-change {
+  from { opacity: .65; transform: translateY(5px); }
 }
-@keyframes hero-drift {
-  to {
-    opacity: 0.2;
-    transform: translateY(-8%) scale(0.96);
-  }
+@media (max-width: 539px) {
+  .comparison tr, .comparison td { display: block; }
+  .comparison td { padding-block: 5px; }
+  .comparison tr { padding-block: 12px; }
+  .comparison thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .comparison td:last-child::before { content: "Measured by "; font-weight: 600; }
+  .audit-sheet label { font-size: 14px; gap: 9px; }
+  .audit-sheet output { font-size: 13px; }
+  .audit-hero h1 { font-size: clamp(37px, 11.6vw, 56px); }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
 }

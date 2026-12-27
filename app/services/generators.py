@@ -445,6 +445,12 @@ def render_markdown_report(report: ScanReport) -> str:
         tag = {"critical": "[CRITICAL]", "warning": "[WARNING]", "pass": "[PASS]"}[finding.severity]
         lines.append(f"- {tag} **{finding.title}** — {finding.detail} *Fix:* {finding.recommendation}")
 
+    if ta.render_check.page_checks:
+        lines.extend(["", "## Page checks", "HTML signals only. Separate from the readiness score."])
+        for check in ta.render_check.page_checks:
+            status = {"found": "Found", "review": "Review", "na": "Not applicable"}[check.state]
+            lines.append(f"- [{status}] **{check.area} / {check.label}** — {check.detail}. {check.fix}".rstrip())
+
     lines.extend(["", "## 2. AI Crawler Access (`robots.txt`)"])
     for bot in ta.crawler_statuses:
         lines.append(f"- `{bot.bot_name}` ({bot.owner}): **{bot.status.upper()}** ({bot.matched_rule})")
