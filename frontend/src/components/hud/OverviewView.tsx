@@ -171,7 +171,17 @@ export function OverviewView() {
         tooltip="Start with the suggested fix. Select any check to learn what it means."
       />
 
-      {report.id !== EXAMPLE_SCAN_ID && <AlertInbox key={report.id}/>}
+      {report.id !== EXAMPLE_SCAN_ID && (
+        <>
+          <a
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-accent-ink hover:underline"
+            href={`/workspace/sites?scan=${encodeURIComponent(report.id)}`}
+          >
+            Track fixes across websites <ArrowRight size={16} />
+          </a>
+          <AlertInbox key={report.id} />
+        </>
+      )}
       <SiteHealth key={report.id} report={report} items={allActions} loading={actionsLoading} failed={!!actionsError} />
 
       {/* Row 1: one headline score card, then mention metrics (3 tiles measured, 2 simulated) */}

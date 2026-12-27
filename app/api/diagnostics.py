@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from app.api.dependencies import get_scan_repository, require_current_user
+from app.services.fix_tracking import tracker
 from app.services.monitoring import compare, record_crawl, site_key
 from app.services.site_crawl import clean, crawl, origin
 
@@ -295,3 +296,84 @@ def toggle_crawl(
         ).rowcount:
             raise HTTPException(404, "Weekly schedule not found")
     return {"enabled": enabled}
+
+
+@router.get("/sites")
+def sites(repo=Depends(get_scan_repository), user=Depends(require_current_user)):
+    uid = user["id"]
+    with repo._connect() as db:
+        schedules = {}
+        for row in db.execute(
+            "SELECT url,cadence,next_run_at FROM scheduled_scans WHERE user_id=? ORDER BY next_run_at", (uid,)
+        ):
+            schedules.setdefault(site_key(row["url"]), dict(row))
+        rows = db.execute(
+            """WITH ranked AS (
+          SELECT site,kind,at,scan_id,summary,
+          ROW_NUMBER() OVER (PARTITION BY site,kind ORDER BY at DESC,id DESC) AS pos,
+          LEAD(summary) OVER (PARTITION BY site,kind ORDER BY at DESC,id DESC) AS prior,
+          SUM(CASE WHEN seen=0 AND alert<>'' THEN 1 ELSE 0 END) OVER (PARTITION BY site) AS alerts
+          FROM observations WHERE owner=?
+        ) SELECT r.*, s.brand_name FROM ranked r JOIN scans s ON s.id=r.scan_id
+          WHERE pos=1 AND s.user_id=? ORDER BY at DESC""",
+            (uid, uid),
+        )
+        result = {}
+        for r in rows:
+            site = r["site"]
+            entry = result.setdefault(site, dict(site=site, alerts=r["alerts"], schedule=schedules.get(site)))
+            info = json.loads(r["summary"])
+            if r["kind"] == "page":
+                entry.update(
+                    scan=r["scan_id"],
+                    brand=r["brand_name"],
+                    at=r["at"],
+                    score=info["score"],
+                    previous=json.loads(r["prior"])["score"] if r["prior"] else None,
+                    flags=info["flags"],
+                )
+            else:
+                entry.update(broken=info["broken"], crawl_at=r["at"])
+        return [x for x in result.values() if "scan" in x]
+
+
+class FixMark(BaseModel):
+    observation: int
+    issue: str = Field(pattern="^[0-9a-f]{64}$")
+    status: Literal["open", "working", "pending"]
+
+
+def tracked_site(db, uid, scan_id):
+    row = db.execute("SELECT url FROM scans WHERE user_id=? AND id=?", (uid, scan_id)).fetchone()
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    return site_key(row["url"])
+
+
+@router.get("/sites/{scan_id}/fixes")
+def fixes(scan_id: str, repo=Depends(get_scan_repository), user=Depends(require_current_user)):
+    with repo._connect() as db:
+        return tracker(db, user["id"], tracked_site(db, user["id"], scan_id))
+
+
+@router.put("/sites/{scan_id}/fixes")
+def mark_fix(
+    scan_id: str, mark: FixMark, repo=Depends(get_scan_repository), user=Depends(require_current_user)
+):
+    with repo._connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        site = tracked_site(db, user["id"], scan_id)
+        items = tracker(db, user["id"], site)
+        for item in items:
+            if (
+                item["key"] == mark.issue
+                and item["observation"] == mark.observation
+                and item["status"] not in ("verified", "unconfirmed")
+            ):
+                db.execute(
+                    "INSERT OR REPLACE INTO fix_marks(observation,issue,status) VALUES(?,?,?)",
+                    (mark.observation, mark.issue, mark.status),
+                )
+                item["status"] = mark.status
+                return items
+        raise HTTPException(409, "Check changed. Refresh before updating this fix.")

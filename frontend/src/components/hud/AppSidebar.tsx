@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Compass,
   FileSearch,
+  Globe2,
   LogOut,
   MessageSquareText,
   MoreHorizontal,
@@ -424,6 +425,7 @@ export function AppSidebar() {
               <PanelLeftOpen className="h-4 w-4" aria-hidden />
             </button>
           )}
+          {user && <Link href="/workspace/sites" aria-label="Websites" title="Websites" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink hover:bg-neutral-subtle"><Globe2 className="h-4 w-4 shrink-0" />{!collapsed && "Websites"}</Link>}
           {renderNavGroup("Monitor", MONITOR_NAV)}
           {renderNavGroup("Improve", IMPROVE_NAV)}
         </nav>
@@ -625,6 +627,7 @@ export function AppSidebar() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {user && <Link href="/workspace/sites" aria-label="Websites" title="Websites" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink hover:bg-neutral-subtle"><Globe2 className="h-4 w-4 shrink-0" />Websites</Link>}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

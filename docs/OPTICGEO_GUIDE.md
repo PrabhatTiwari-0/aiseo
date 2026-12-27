@@ -59,3 +59,13 @@ Timing changes must cross one second to response headers and differ by at least 
 The comparison view retains up to 26 checks of each type per address. When upgrading, it imports saved scans and the latest available crawl for each scan. Previously overwritten results cannot be reconstructed. Deleting a scan also deletes its observations.
 
 The site checks and private alerts work without AI or email keys. To receive a weekly email summary, configure SMTP or an existing email provider and turn on the schedule’s email option in Settings. Nothing is sent by default. Keep the API running with a persistent database for unattended checks. If the server is offline, the next scheduler cycle processes an overdue check once.
+
+## Manage websites and track fixes
+
+Choose **Websites** in the workspace sidebar or **More → Websites** on mobile. **Add website** opens the scan form. Each saved address appears under its host, with a separate readiness history for each page. The change shows points gained or lost since the previous scan of that address. Search by brand or address and filter for unread alerts or monitoring status.
+
+1. Choose **Track fixes** to see page checks, crawler access issues, crawl findings and broken destinations. Page scans and crawls have separate evidence and can show the same issue.
+2. Choose **In progress** while working, then **Marked fixed** after publishing the repair.
+3. Use **Rescan** for a page check or **Site audit** to repeat a crawl. Matching scheduled checks also count. A passing result verifies the fix automatically. A failed result reopens it. **Not rechecked** means the latest run did not provide evidence for that check.
+
+The tracker uses the last 26 retained checks of each type. Deleting a scan removes its evidence and attached status changes. Only the account that owns the scan can view and update this list.

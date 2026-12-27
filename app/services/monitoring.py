@@ -236,6 +236,11 @@ def initialize(db):
         "CREATE INDEX IF NOT EXISTS observation_history ON observations(owner,site,kind,at DESC,id DESC)"
     )
     db.execute("CREATE INDEX IF NOT EXISTS observation_scan ON observations(scan_id,kind)")
+    db.execute("""CREATE TABLE IF NOT EXISTS fix_marks(
+        observation INTEGER NOT NULL, issue TEXT NOT NULL, status TEXT NOT NULL,
+        PRIMARY KEY(observation,issue))""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS cleanup_fix_marks AFTER DELETE ON observations
+        BEGIN DELETE FROM fix_marks WHERE observation=OLD.id; END""")
     if not existing:
         for row in db.execute("SELECT id FROM scans WHERE user_id<>'' ORDER BY created_at"):
             try:

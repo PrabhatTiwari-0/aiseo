@@ -166,6 +166,15 @@ function WorkspaceShell() {
 
   // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...),
   // or restore any unsent sessionStorage prefill across page reloads.
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setScanModalOpen(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("new");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [searchParams, setScanModalOpen]);
+
   const urlParam = searchParams.get("url");
   useEffect(() => {
     if (urlParam) {
@@ -175,6 +184,7 @@ function WorkspaceShell() {
       }
       const params = new URLSearchParams(window.location.search);
       params.delete("url");
+      params.delete("new");
       const qs = params.toString();
       router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
       return;

@@ -246,3 +246,58 @@ async def test_digest_is_escaped_and_links_to_private_changes():
         await send_digest(Settings(), "local@example.org", "Sample", 73, "80", "abc", "Two <changes>")
         text, html = deliver.call_args.args[-2:]
         assert "tab=trends" in text and "-7" in text and "Two &lt;changes&gt;" in html
+
+
+def test_sites_and_tracking(setup):
+    repo, c = setup
+    save(repo, report(1, flag=True))
+    save(repo, report(2, url=URL + "pricing"))
+    save(repo, report(3, url="https://another.example/"))
+    save(repo, report(4), "other")
+    sites = c.get("/api/sites").json()
+    assert [s["scan"] for s in sites] == ["check-3", "check-2", "check-1"]
+    path = "/api/sites/check-1/fixes"
+    def title():
+        return next(i for i in c.get(path).json() if i["label"] == "Search · Page title")
+
+    issue = title()
+    data = dict(observation=issue["observation"], issue=issue["key"], status="working")
+    assert c.put("/api/sites/check-4/fixes", json=data).status_code == 404
+    assert c.put("/api/sites/check-2/fixes", json=data).status_code == 409
+    assert c.put(path, json=data).status_code == 200
+    save(repo, report(5, flag=True))
+    assert title()["status"] == "working"
+    assert c.put(path, json=data).status_code == 409
+    data.update(observation=title()["observation"], status="pending")
+    assert c.put(path, json=data).status_code == 200
+    assert title()["status"] == "pending"
+    assert c.put(path, json=data | {"status": "verified"}).status_code == 422
+    save(repo, report(6, flag=True))
+    assert title()["status"] == "open"
+    save(repo, report(7, score=90))
+    assert title()["status"] == "verified"
+    assert c.get("/api/sites").json()[0]["previous"] == 76
+    save(repo, report(8, flag=True))
+    assert title()["returned"]
+    assert title()["status"] == "open"
+
+
+def test_crawl_tracker_only_explicit_pass(setup):
+    repo, c = setup
+    save(repo, report(1))
+    path = "/api/sites/check-1/fixes"
+    with repo._connect() as db:
+        record_crawl(db, "check-1", snapshot(1, "missing", flag=True))
+    def crawl_items():
+        return [i for i in c.get(path).json() if i["kind"] == "crawl"]
+
+    items = crawl_items()
+    assert [i["status"] for i in items] == ["open", "open"]
+    with repo._connect() as db:
+        record_crawl(db, "check-1", snapshot(2) | {"pages": []})
+    assert {i["status"] for i in crawl_items()} == {"verified", "unconfirmed"}
+    result = snapshot(3)
+    result["pages"][0]["passes"] = [items[0]["label"]]
+    with repo._connect() as db:
+        record_crawl(db, "check-1", result)
+    assert all(i["status"] == "verified" for i in crawl_items())
