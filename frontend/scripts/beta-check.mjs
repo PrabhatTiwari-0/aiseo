@@ -70,7 +70,10 @@ async function journey(width, height) {
   await p.type("#signup-email", "local-" + randomUUID() + "@example.org");
   await p.type("#signup-password", randomUUID());
   await p.click("button[type=submit]");
-  await has("Skip & run now");
+  // The introductory text names the shortcut before the URL has hydrated.
+  await p.waitForFunction(() => [...document.querySelectorAll("button")].some(
+    button => button.innerText.trim() === "Skip & run now" && !button.disabled,
+  ));
   assert(await p.evaluate(() => [...document.querySelectorAll("input")].some(i=>i.value.includes("example.com"))));
   await capture(p, "setup-" + width);
   await click("Skip & run now");
