@@ -3,46 +3,61 @@ import { Accordion, type AccordionItem } from "@/components/ui/Accordion";
 
 const FAQ_ITEMS: AccordionItem[] = [
   {
+    id: "scope",
+    question: "Does one check cover the entire website?",
+    answer: "The free check starts with one page. Save a scan, open Site audit and expand Site crawl to follow links and sitemaps. Each run checks up to 200 site URLs within 150 seconds. The report shows how much was covered.",
+  },
+  {
+    id: "actions",
+    question: "What should I do with my results?",
+    answer: "Open Action plan for the first three priorities. Expand a task for instructions, or choose Print or save brief to hand it to a teammate. Publish the change on your website. Verify checks readiness fixes. Repeat the crawl to check links and page issues.",
+  },
+  {
+    id: "speed",
+    question: "Why do I see speed results but no Web Vitals?",
+    answer: "The crawler times the server response. Web Vitals describe how quickly content appears, how responsive the page feels and whether the layout moves for real visitors. Those results need visitor samples. A local Chrome test is also available in Site audit.",
+  },
+  {
     id: "llms-txt",
     question: "Is /llms.txt alone enough?",
     answer:
-      "No. /llms.txt is 15% of Readiness. AI engines also rely on server-rendered HTML, JSON-LD, and third-party citations like G2 and Reddit.",
+      "No. This optional file is a short guide to key pages. First make sure visitors and crawlers can reach those pages and read your offer.",
   },
   {
     id: "grounded-search",
-    question: "Why probe with live search grounding?",
+    question: "Do you check what AI says today?",
     answer:
-      "Buyer engines search the live web. OpticGEO enables grounding across Gemini, Perplexity, and OpenAI Search to capture current rankings and citations.",
+      "With a connected engine, we run buyer questions and show the answers and sources returned. Without one, you can still audit your site and explore labeled samples.",
   },
   {
     id: "js-diff",
-    question: "Why compare raw HTML vs. rendered DOM?",
+    question: "Why would AI miss things I can see on my site?",
     answer:
-      "Many AI fetchers skip client-side JavaScript. OpticGEO checks raw HTML first and optionally diffs headless Chrome to spot hidden pricing or copy.",
+      "Many AI tools don't run your page's scripts. If prices or descriptions only appear after scripts load, some crawlers may miss them.",
   },
   {
     id: "api-keys",
-    question: "Can I test without API keys?",
+    question: "Do I need any technical setup?",
     answer:
-      "Yes. Site readiness audits and copy-paste fix generators require zero API keys, and simulated answers preview how checks work until you connect Gemini, Perplexity, or OpenAI.",
+      "You only need a public URL for a page check. Site crawling needs a saved scan. Live AI answers need a connected engine. Measuring real visitor speed requires adding a monitoring script with appropriate consent.",
   },
   {
     id: "seo-aeo-geo",
     question: "What is the difference between SEO, AEO, and GEO?",
     answer:
-      "SEO focuses on ranking links on search result pages. AEO targets featured answer boxes. GEO makes sure AI assistants like ChatGPT Search, Perplexity, and Gemini can read your pages, cite your facts, and recommend your brand in buyer shortlists.",
+      "SEO focuses on ranking links on search result pages. AEO targets featured answer boxes. GEO helps ensure AI assistants like ChatGPT Search, Perplexity, and Gemini can read your pages, cite your facts, and recommend your brand in buyer shortlists.",
   },
   {
     id: "engines-supported",
     question: "Which AI engines do you check?",
     answer:
-      "OpticGEO probes Google Gemini, Perplexity, and OpenAI Search today using live grounded web retrieval when configured.",
+      "ChatGPT (OpenAI), Perplexity and Gemini, with live web search. Free includes Gemini, Starter adds Perplexity, and Growth and Agency include all three.",
   },
   {
     id: "vs-monitors",
     question: "How is this different from prompt-monitoring tools?",
     answer:
-      "Most GEO tools stop at tracking prompts. OpticGEO diagnoses the technical blockers hiding your product (blocked AI crawlers, JavaScript-only pricing, missing schema or /llms.txt), generates the fix code, and lets you verify improvements live.",
+      "Most tools only tell you whether AI mentions you. We also flag technical barriers, suggest edits, and let you check the published page again.",
   },
   {
     id: "guarantee",
@@ -54,7 +69,7 @@ const FAQ_ITEMS: AccordionItem[] = [
 
 export function FAQSection() {
   return (
-    <section id="faq" className="border-t border-line bg-surface py-14 sm:py-16">
+    <section id="faq" className="relative border-t border-line/60 py-12 sm:py-20">
       <Container>
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">

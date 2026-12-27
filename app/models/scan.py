@@ -12,7 +12,7 @@ from app.models.visibility import VisibilityResult
 
 
 class ScanRequest(BaseModel):
-    """Input payload for running an AISEO audit and multi-engine visibility scan."""
+    """Input payload for running an OpticGEO audit and multi-engine visibility scan."""
 
     url: str = Field(..., min_length=3, description="Target website URL or domain")
     brand_name: str = Field(..., min_length=1, max_length=120)
@@ -55,7 +55,7 @@ class ScanRequest(BaseModel):
 
 
 class ScanReport(BaseModel):
-    """Full persisted AISEO scan report."""
+    """Full persisted OpticGEO scan report."""
 
     id: str
     created_at: str

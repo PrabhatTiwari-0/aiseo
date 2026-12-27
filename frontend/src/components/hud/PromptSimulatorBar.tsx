@@ -41,7 +41,7 @@ export function PromptSimulatorBar() {
       {err && <div className="text-caption text-error-ink">{err}</div>}
       <form
         onSubmit={handleProbe}
-        className="flex w-full items-center gap-1.5 rounded-card border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md sm:w-auto"
+        className="flex w-full items-center gap-1.5 rounded-card border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 sm:w-auto"
       >
         <select
           value={engine}
@@ -51,13 +51,14 @@ export function PromptSimulatorBar() {
         >
           <option value="gemini">Gemini</option>
           <option value="perplexity">Perplexity</option>
-          <option value="openai">OpenAI</option>
+          <option value="openai">ChatGPT</option>
         </select>
         <input
           type="text"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder={`Probe a buyer question for ${report.brand_name}...`}
+          aria-label="Buyer question to ask AI"
+          placeholder={`Probe a buyer question for ${report.brand_name}…`}
           className="h-8 min-w-0 flex-1 bg-transparent px-2 text-body-sm text-ink placeholder:text-muted focus:outline-none sm:w-64 sm:flex-none"
         />
         <button

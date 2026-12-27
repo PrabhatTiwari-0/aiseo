@@ -1,3 +1,4 @@
+import { supportEmail } from "@/lib/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -16,6 +17,9 @@ const SECTIONS = [
     title: "1. What we collect",
     body: [
       "When you run a quick audit or full scan, OpticGEO fetches publicly accessible pages from the URL you submit (such as HTML, robots.txt, sitemap metadata, and /llms.txt) and stores the resulting diagnostic report, generated fix files, and prompt responses.",
+      "Optional site crawls store discovered links, link text, response timings and page findings in your private report. You can also choose to check external destinations.",
+      "Optional Web Vitals monitoring sends metric names, values, random measurement IDs and device class. It omits page URLs and respects Do Not Track and Global Privacy Control. Reports use up to 30,000 observations from the last 28 days. Older samples are cleared on the next submission. Disabling monitoring deletes the samples.",
+      "We count daily home and signup page views, registrations and completed scans. These totals contain no visitor identifiers. Page view counting respects your browser’s Do Not Track setting.",
       "If you create an account, we store your email address, optional display name, hashed password, subscription tier, and monthly scan and AI check usage counts.",
     ],
   },
@@ -30,7 +34,8 @@ const SECTIONS = [
     title: "3. Public scorecards & scheduled scans",
     body: [
       "Reports remain scoped to your workspace unless you explicitly turn on public sharing for a scan or open the built-in read-only example report.",
-      "If you configure weekly scheduled scans, our background scheduler re-runs your saved scan configuration at the cadence you choose until you pause or delete the schedule.",
+      "If you opt into weekly emails for a schedule, we send your site readiness and a private report link to your account email. You can opt out in Settings.",
+      "If you configure daily or weekly scheduled scans, our background scheduler re-runs your saved scan configuration at the cadence you choose while your plan allows it, until you pause or delete the schedule.",
     ],
   },
   {
@@ -44,7 +49,7 @@ const SECTIONS = [
     title: "5. Retention, deletion & contact",
     body: [
       "You can delete individual scan reports, outreach targets, and schedules inside your workspace at any time.",
-      "For account deletion or privacy inquiries, email support@opticgeo.dev.",
+      `For account deletion or privacy inquiries, email ${supportEmail}.`,
     ],
   },
 ];
@@ -53,9 +58,9 @@ export default function PrivacyPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <Navbar />
-      <main className="flex-1 py-16 sm:py-20">
+      <main className="legal-page flex-1 py-12 sm:py-20">
         <Container className="max-w-3xl">
-          <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">Legal</p>
+          <p className="eyebrow">Legal</p>
           <h1 className="mt-2 font-display text-[36px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[44px]">
             Privacy Policy
           </h1>

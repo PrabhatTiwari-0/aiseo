@@ -29,8 +29,14 @@ class UserProfile(BaseModel):
     email: str
     name: str
     plan_tier: PlanTier = "free"
+    subscription_open: bool = False
     scans_used_this_month: int = 0
     monthly_scan_quota: int = 5
+    probes_used_this_month: int = 0
+    monthly_probe_quota: int = 0
+    scheduled_brands: int = 0
+    max_brands: int = 1
+    usage_resets_at: str = ""  # first day of next UTC month (ISO date)
     created_at: str
 
 

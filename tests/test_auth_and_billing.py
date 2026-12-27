@@ -111,6 +111,11 @@ def test_auth_lifecycle_and_tier_enforcement(tmp_path: Path) -> None:
         me = client.get("/api/auth/me", headers=headers)
         assert me.status_code == 200
         assert me.json()["scans_used_this_month"] == 1
+        # Settings shows usage meters, so the profile carries every limit and its reset date.
+        assert me.json()["monthly_probe_quota"] > 0
+        assert me.json()["max_brands"] >= 1
+        assert me.json()["scheduled_brands"] == 0
+        assert me.json()["usage_resets_at"].endswith("-01")
 
         # 5. Upgrade to Growth unlocks OpenAI + JS diff
         up = client.post("/api/billing/upgrade", headers=headers, json={"plan_tier": "growth"})
@@ -141,6 +146,12 @@ def test_ssrf_guard_blocks_private_and_metadata_urls() -> None:
         "http://127.0.0.1/admin",
         "http://169.254.169.254/latest/meta-data/",
         "http://10.0.0.5/internal",
+        "http://100.100.100.200/latest/meta-data/",
+        "http://100.64.0.1/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::ffff:100.64.0.1]/",
+        "http://[64:ff9b::7f00:1]/",
+        "http://224.0.0.1/",
         "ftp://example.com",
     ):
         with pytest.raises(ValueError):
@@ -154,12 +165,15 @@ def test_stripe_webhook_verifies_signature_and_updates_tier(tmp_path: Path) -> N
     import hashlib
     import hmac
     import json
+    import time
 
     db_file = tmp_path / "stripe.db"
     test_settings = Settings(
         gemini_api_key="",
         database_path=str(db_file),
         auth_secret="test-secret-key",
+        stripe_secret_key="sk_test",
+        stripe_prices={"agency_month": "price_agency"},
         stripe_webhook_secret="whsec_test_123",
     )
 
@@ -178,20 +192,27 @@ def test_stripe_webhook_verifies_signature_and_updates_tier(tmp_path: Path) -> N
         uid = reg.json()["user"]["id"]
         token = reg.json()["access_token"]
 
+        app.state.repository.bind_customer(uid, "cus_agency")
         event_body = json.dumps(
             {
                 "type": "checkout.session.completed",
-                "data": {"object": {"metadata": {"user_id": uid, "plan_tier": "agency"}}},
+                "data": {"object": {"customer": "cus_agency", "metadata": {"plan_tier": "starter"}}},
             }
         ).encode("utf-8")
-        ts = "1700000000"
+        ts = str(int(time.time()))
         sig = hmac.new(b"whsec_test_123", f"{ts}.".encode("utf-8") + event_body, hashlib.sha256).hexdigest()
 
-        res = client.post(
-            "/api/billing/webhook",
-            content=event_body,
-            headers={"Stripe-Signature": f"t={ts},v1={sig}"},
-        )
+        price = {"id": "price_agency", "currency": "usd", "unit_amount": 29900,
+                 "recurring": {"interval": "month"}}
+        subscriptions = {"has_more": False, "data": [
+            {"status": "active", "items": {"data": [{"price": price}]}}
+        ]}
+        with patch("app.services.billing.stripe", return_value=subscriptions):
+            res = client.post(
+                "/api/billing/webhook",
+                content=event_body,
+                headers={"Stripe-Signature": f"t={ts},v1={sig}"},
+            )
         assert res.status_code == 200
         assert res.json() == {"received": True}
 
@@ -337,12 +358,42 @@ def test_prod_lockdown_billing_lists_and_default_secret(tmp_path: Path) -> None:
         )
         assert up.status_code == 403
 
-    # Lifespan refuses default auth_secret in prod
-    bad_prod = Settings(environment="prod", database_path=str(db_file))
-    with patch("app.main.get_settings", return_value=bad_prod):
-        with pytest.raises(RuntimeError, match="auth_secret"):
+    # Lifespan refuses default, placeholder and short auth secrets in prod
+    for bad_secret in (
+        None,  # code default
+        "change-me-to-a-long-random-secret",
+        "paste-your-generated-secret-here",
+        "short-but-not-a-placeholder",
+        "",
+    ):
+        overrides = {} if bad_secret is None else {"auth_secret": bad_secret}
+        bad_prod = Settings(environment="prod", database_path=str(db_file), **overrides)
+        with patch("app.main.get_settings", return_value=bad_prod):
+            with pytest.raises(RuntimeError, match="AUTH_SECRET"):
+                with TestClient(create_app()):
+                    pass
+
+    # A long random secret starts fine; dev still starts with the built-in default
+    good_prod = Settings(environment="prod", database_path=str(db_file), auth_secret="x" * 16 + "Q7v-9kLm2Rt8Zp4Wn")
+    dev = Settings(environment="dev", database_path=str(db_file))
+    for ok_settings in (good_prod, dev):
+        with patch("app.main.get_settings", return_value=ok_settings):
             with TestClient(create_app()):
                 pass
+
+
+def test_prod_warns_when_entitlements_disabled(tmp_path: Path, caplog) -> None:
+    from app.main import check_production_settings
+
+    open_prod = Settings(
+        environment="prod",
+        database_path=str(tmp_path / "w.db"),
+        auth_secret="a" * 40,
+        enforce_entitlements=False,
+    )
+    with caplog.at_level("WARNING", logger="app.main"):
+        check_production_settings(open_prod)
+    assert "ENFORCE_ENTITLEMENTS is off" in caplog.text
 
 
 def test_probe_preserves_ownership_and_anon_rate_limit_returns_429(tmp_path: Path) -> None:
@@ -504,4 +555,58 @@ def test_prod_reset_email_and_change_password_revokes_old_tokens(tmp_path: Path)
         new_token = changed.json()["access_token"]
         assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
         assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+
+
+def test_pdf_export_requires_growth_or_agency_plan(tmp_path: Path) -> None:
+    db_file = tmp_path / "pdf_entitlements.db"
+    prod_settings = Settings(
+        environment="prod",
+        gemini_api_key="",
+        database_path=str(db_file),
+        auth_secret="prod-pdf-secret-test",
+    )
+
+    with (
+        patch("app.api.dependencies.get_settings", return_value=prod_settings),
+        patch("app.main.get_settings", return_value=prod_settings),
+        patch("app.services.scan_service.audit_website", new=AsyncMock(return_value=_mock_audit())),
+    ):
+        app = create_app()
+        repo = SQLiteScanRepository(str(db_file))
+        app.state.repository = repo
+        client = TestClient(app)
+
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "freeuser@acme.dev", "password": "strongpassword123"},
+        )
+        assert reg.status_code == 201
+        tok = reg.json()["access_token"]
+        user_id = reg.json()["user"]["id"]
+
+        scan = client.post(
+            "/api/scan",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"url": "https://acme.dev", "brand_name": "Acme", "engines": ["gemini"], "allow_demo_fallback": True},
+        )
+        assert scan.status_code == 200
+        scan_id = scan.json()["id"]
+
+        # Free user gets 402 on report.pdf and 200 on report.md
+        pdf_free = client.get(f"/api/scans/{scan_id}/report.pdf", headers={"Authorization": f"Bearer {tok}"})
+        assert pdf_free.status_code == 402
+        assert pdf_free.json()["required_plan"] == "growth"
+
+        md_free = client.get(f"/api/scans/{scan_id}/report.md", headers={"Authorization": f"Bearer {tok}"})
+        assert md_free.status_code == 200
+
+        # Example kova-sandbox remains downloadable as PDF
+        assert client.get("/api/scans/kova-sandbox/report.pdf").status_code == 200
+
+        # Growth user gets 200 on both
+        repo.update_user_plan(user_id, "growth")
+        pdf_growth = client.get(f"/api/scans/{scan_id}/report.pdf", headers={"Authorization": f"Bearer {tok}"})
+        assert pdf_growth.status_code == 200
+        md_growth = client.get(f"/api/scans/{scan_id}/report.md", headers={"Authorization": f"Bearer {tok}"})
+        assert md_growth.status_code == 200
 

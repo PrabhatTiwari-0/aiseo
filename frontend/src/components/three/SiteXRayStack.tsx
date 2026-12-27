@@ -203,9 +203,9 @@ function Director({
     if (!ctrl || size.width === 0) return;
     const fov = (camera as THREE.PerspectiveCamera).fov ?? 38;
     const aspect = size.width / Math.max(size.height, 1);
-    const distance = 8.2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.min(1, aspect);
-    // On tall, narrow canvases (phones) shift the stack left so its labels fit.
-    const target = new THREE.Vector3(aspect < 0.8 ? 1.6 : -0.2, -0.2, 0);
+    const distance = 7.4 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.min(1, aspect);
+    // Keep the numbered markers in view on narrow canvases.
+    const target = new THREE.Vector3(-0.6, -0.2, 0);
     camera.position.copy(target.clone().add(new THREE.Vector3(0.55, 0.42, 1).normalize().multiplyScalar(distance)));
     ctrl.target.copy(target);
     ctrl.update();
@@ -290,8 +290,7 @@ function Director({
 }
 
 function XRayGuide({ hasLive, onReplay }: { hasLive: boolean; onReplay: () => void }) {
-  const [open, setOpen] = useState(true);
-  useEffect(() => setOpen(window.innerWidth >= 768), []);
+  const [open, setOpen] = useState(false);
   return (
     <section
       className="pointer-events-auto absolute left-3 top-3 z-20 w-[min(300px,calc(100%-24px))] rounded-[12px] border border-line bg-surface/95 shadow-quiet backdrop-blur-md"
@@ -305,24 +304,23 @@ function XRayGuide({ hasLive, onReplay }: { hasLive: boolean; onReplay: () => vo
           className="flex flex-1 items-center gap-1.5 text-left"
         >
           <span id="xray-guide-heading" className="text-[13px] font-semibold text-ink">
-            How to read this
+            Layer guide
           </span>
           <ChevronDown className={`h-4 w-4 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
         </button>
         <button
           type="button"
-          onClick={onReplay}
+          onClick={() => { setOpen(false); onReplay(); }}
           className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-canvas px-2 py-1 text-[12px] font-medium text-ink-2 hover:bg-subtle hover:text-ink"
         >
           <RotateCcw className="h-3 w-3" aria-hidden />
-          Replay scan
+          Replay
         </button>
       </div>
       {open && (
         <div className="space-y-1.5 border-t border-line px-4 pb-3 pt-2.5 text-[12px] leading-snug text-ink-2">
           <p>
-            <strong className="text-ink">A crawler reads your site from the top layer down.</strong> Each layer is
-            one check.
+            <strong className="text-ink">Each layer represents one readiness check.</strong> The numbers correspond to the controls below.
           </p>
           <p>
             <strong className="text-ink">Each layer fills with the points it earned:</strong>{" "}
@@ -343,79 +341,19 @@ function XRayGuide({ hasLive, onReplay }: { hasLive: boolean; onReplay: () => vo
   );
 }
 
-function buildLabels(
-  layers: StackLayer[],
-  palette: ScenePalette,
-  revealed: number,
-  selectedIndex: number,
-  readiness: number,
-): ProjectedLabel[] {
-  const labels: ProjectedLabel[] = layers.map((l) => {
-    const shown = shownPoints(l);
-    const lost = l.max - shown;
-    const score =
-      l.live !== null && l.live !== l.earned
-        ? `${l.earned} → ${l.live}/${l.max} verified`
-        : shown >= l.max
-          ? `${shown}/${l.max} · full marks`
-          : `${shown}/${l.max} · −${lost} pts`;
-    const selected = l.index === selectedIndex;
+function buildLabels(layers: StackLayer[], revealed: number, selectedIndex: number): ProjectedLabel[] {
+  return layers.map(layer => {
+    const selected = layer.index === selectedIndex;
     return {
-      id: `layer${l.index}`,
-      at: [STACK_X + SLAB.w / 2 + 0.35, l.y, selected ? SELECT_Z : 0],
+      id: layer.code,
+      at: [STACK_X + SLAB.w / 2 + 0.6, layer.y, selected ? SELECT_Z : 0],
       anchor: "left",
-      className: `min-w-[180px] max-w-[240px] rounded-card border px-2.5 py-1.5 shadow-quiet backdrop-blur-sm transition-opacity duration-300 ${
-        selected ? "border-accent bg-surface" : "border-line bg-surface/90"
-      } ${l.index < revealed ? "opacity-100" : "opacity-0"}`,
-      content: (
-        <div className="flex items-start gap-2">
-          <span
-            className="mt-1 h-2 w-2 shrink-0 rounded-full"
-            style={{ background: levelColor(palette, levelOf(shown, l.max)) }}
-          />
-          <div className="min-w-0">
-            <div className="text-caption font-semibold leading-snug text-ink">
-              <span className="font-mono font-normal text-muted">{l.code}</span> {l.label}
-            </div>
-            <div className="text-caption text-ink-2">{score}</div>
-          </div>
-        </div>
-      ),
+      className: `rounded border px-1.5 font-mono text-xs transition-opacity ${
+        selected ? "border-accent bg-accent text-accent-fg" : "border-line bg-surface text-ink"
+      } ${layer.index < revealed ? "opacity-100" : "opacity-0"}`,
+      content: layer.code,
     };
   });
-
-  const top = layers[0];
-  const bottom = layers[layers.length - 1];
-  if (top) {
-    labels.push({
-      id: "caption",
-      at: [STACK_X + SLAB.w / 2 + 0.35, top.y + 1.05, 0],
-      anchor: "left",
-      className: "whitespace-nowrap font-mono text-[10px] text-muted",
-      content: "How a crawler reads your site ↓",
-    });
-  }
-  if (bottom) {
-    const live = layers.reduce((s, l) => s + shownPoints(l), 0);
-    labels.push({
-      id: "total",
-      at: [STACK_X, bottom.y - 1.15, 0],
-      className: `whitespace-nowrap rounded-[6px] border border-line bg-surface/90 px-2 py-1 text-[12px] text-ink transition-opacity duration-300 ${
-        revealed >= layers.length ? "opacity-100" : "opacity-0"
-      }`,
-      content:
-        live !== readiness ? (
-          <>
-            Site readiness {readiness} → <strong className="text-success">{live}</strong> verified
-          </>
-        ) : (
-          <>
-            Site readiness <strong>{readiness}</strong>/100
-          </>
-        ),
-    });
-  }
-  return labels;
 }
 
 function StackScene({
@@ -444,7 +382,8 @@ function StackScene({
       <ambientLight intensity={palette.theme === "light" ? 0.95 : 0.6} />
       <directionalLight position={[10, 14, 12]} intensity={1.1} />
       <directionalLight position={[-10, -6, -8]} intensity={0.35} color={palette.accent} />
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} minDistance={8} maxDistance={48} />
+      {/* No wheel zoom or pan: the mouse wheel must keep scrolling the workspace. The camera auto-fits. */}
+      <OrbitControls makeDefault enableDamping dampingFactor={0.08} enableZoom={false} enablePan={false} />
       <Director
         layers={layers}
         refs={refs}
@@ -504,37 +443,57 @@ export function SiteXRayStack({ report }: { report: ScanReport }) {
 
   const layers = useMemo(() => buildStack(report.technical_audit, verified), [report.technical_audit, verified]);
   const labels = useMemo(
-    () => buildLabels(layers, palette, revealed, selectedIndex, report.technical_audit.readiness_score),
-    [layers, palette, revealed, selectedIndex, report.technical_audit.readiness_score],
+    () => buildLabels(layers, revealed, selectedIndex),
+    [layers, revealed, selectedIndex],
   );
+  const selectLayer = useAiseoStore(s => s.setSelectedXRayLayer);
+  const selected = layers[selectedIndex];
   const hasLive = layers.some((l) => l.live !== null && l.live !== l.earned);
 
   return (
-    <div className="relative h-full w-full">
-      <SceneShell
-        className="absolute inset-0"
-        camera={{ position: [9.5, 6.2, 20.5], fov: 38 }}
-        frameloop="demand"
-        backgroundColor={palette.bg}
-        fallback={
-          <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
-            3D isn&apos;t available in this browser. Switch to 2D to see the checklist.
-          </div>
-        }
-      >
-        <StackScene
-          layers={layers}
-          palette={palette}
-          refs={refs}
-          ready={ready}
-          replayTick={replayTick}
-          labels={labels}
-          labelRefs={labelRefs}
-          onReveal={setRevealed}
-        />
-      </SceneShell>
-      <LabelLayer labels={labels} refs={labelRefs} />
-      <XRayGuide hasLive={hasLive} onReplay={() => setReplayTick((t) => t + 1)} />
+    <div className="flex h-full flex-col">
+      <div className="relative min-h-0 flex-1">
+        <SceneShell
+          className="absolute inset-0"
+          camera={{ position: [9.5, 6.2, 20.5], fov: 38 }}
+          frameloop="demand"
+          backgroundColor={palette.bg}
+          label={`3D view of the five site audit layers. Site readiness ${report.technical_audit.readiness_score} out of 100. The List view shows the same scores as text.`}
+          fallback={
+            <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-2">
+              3D isn&apos;t available in this browser. Switch to List to see the same scores.
+            </div>
+          }
+        >
+          <StackScene
+            layers={layers}
+            palette={palette}
+            refs={refs}
+            ready={ready}
+            replayTick={replayTick}
+            labels={labels}
+            labelRefs={labelRefs}
+            onReveal={setRevealed}
+          />
+        </SceneShell>
+        <LabelLayer labels={labels} refs={labelRefs} />
+        <XRayGuide hasLive={hasLive} onReplay={() => setReplayTick((t) => t + 1)} />
+      </div>
+      <div className="border-t border-line p-3">
+        <p className="mb-2 text-sm font-medium" aria-live="polite">
+          {selected && <>{selected.label} · {shownPoints(selected)}/{selected.max}</>}
+        </p>
+        <div className="grid grid-cols-5 gap-1" role="group" aria-label="Inspect audit layers">
+          {layers.map(layer => (
+            <button type="button" key={layer.code} aria-pressed={selectedIndex === layer.index}
+              aria-label={`${layer.code} ${layer.label}, ${shownPoints(layer)} of ${layer.max} points`}
+              onClick={() => selectLayer(layer.index)}
+              className="min-h-11 rounded-md border border-line bg-canvas font-mono text-sm aria-pressed:border-accent aria-pressed:text-accent-ink">
+              {layer.code}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

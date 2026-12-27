@@ -35,6 +35,10 @@ class PromptProbeResult(BaseModel):
     web_search_queries: list[str] = Field(default_factory=list)
     cached: bool = False
     error: str | None = None
+    # The same question is asked several times because AI answers vary. This result is the
+    # representative answer (the majority outcome); these fields record all the asks.
+    runs: int = Field(default=1, ge=1)
+    mentioned_runs: int | None = Field(default=None, ge=0)
 
 
 class EngineSummary(BaseModel):

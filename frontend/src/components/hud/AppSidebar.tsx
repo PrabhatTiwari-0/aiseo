@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Compass,
   FileSearch,
+  Globe2,
   LogOut,
   MessageSquareText,
   MoreHorizontal,
@@ -18,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -85,7 +87,10 @@ export function AppSidebar() {
   const setActiveWorkspace = useAiseoStore((s) => s.setActiveWorkspace);
   const setReportAndGraph = useAiseoStore((s) => s.setReportAndGraph);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
-  const setAuthModalOpen = useAiseoStore((s) => s.setAuthModalOpen);
+  const router = useRouter();
+  // Sign-in is a full page; come back to this exact workspace view afterwards.
+  const goToSignIn = () =>
+    router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   const setAuthSession = useAiseoStore((s) => s.setAuthSession);
   const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
 
@@ -190,7 +195,7 @@ export function AppSidebar() {
     const engines: Array<{ id: "gemini" | "perplexity" | "openai"; label: string; configured: boolean }> = [
       { id: "gemini", label: "Gemini", configured: Boolean(health?.gemini_configured) },
       { id: "perplexity", label: "Perplexity", configured: Boolean(health?.perplexity_configured) },
-      { id: "openai", label: "OpenAI", configured: Boolean(health?.openai_configured) },
+      { id: "openai", label: "ChatGPT", configured: Boolean(health?.openai_configured) },
     ];
     return engines.map((e) => {
       const usedDemo = probes.some((p) => p.engine === e.id && p.mode === "demo");
@@ -240,7 +245,7 @@ export function AppSidebar() {
         const badge =
           id === "constellation" && answersCount > 0
             ? answersCount
-            : (id === "fixes" || id === "xray") && openFixesCount > 0
+            : id === "xray" && openFixesCount > 0
               ? openFixesCount
               : id === "outreach" && unpitchedOutreachCount > 0
                 ? unpitchedOutreachCount
@@ -251,6 +256,7 @@ export function AppSidebar() {
             type="button"
             disabled={liveScanOpen && isScanning}
             onClick={() => openTab(id)}
+            data-lens={`nav-${id}`}
             title={collapsed ? label : undefined}
             aria-current={active ? "page" : undefined}
             className={`flex h-9 w-full items-center rounded-control px-2.5 text-body transition-colors disabled:opacity-45 ${
@@ -266,7 +272,7 @@ export function AppSidebar() {
               {!collapsed && <span className="truncate">{label}</span>}
             </span>
             {!collapsed && badge !== null && (
-              <span className="rounded-control bg-neutral-subtle px-1.5 py-0.5 font-mono text-caption tabular-nums text-ink-2">
+              <span className="rounded-control bg-neutral-subtle px-1.5 py-0.5 text-caption tabular-nums text-ink-2">
                 {badge}
               </span>
             )}
@@ -399,7 +405,7 @@ export function AppSidebar() {
                   className="flex min-h-[32px] w-full items-center justify-between rounded-control px-2 py-1 text-left text-body-sm text-accent-ink hover:bg-neutral-subtle"
                 >
                   <span>Load example report</span>
-                  <span className="font-mono text-caption text-muted">Kova</span>
+                  <span className="text-caption text-muted">Kova</span>
                 </button>
               </div>
             </div>
@@ -419,6 +425,7 @@ export function AppSidebar() {
               <PanelLeftOpen className="h-4 w-4" aria-hidden />
             </button>
           )}
+          {user && <Link href="/workspace/sites" aria-label="Websites" title="Websites" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink hover:bg-neutral-subtle"><Globe2 className="h-4 w-4 shrink-0" />{!collapsed && "Websites"}</Link>}
           {renderNavGroup("Monitor", MONITOR_NAV)}
           {renderNavGroup("Improve", IMPROVE_NAV)}
         </nav>
@@ -431,7 +438,8 @@ export function AppSidebar() {
               <Link
                 key={eng.id}
                 href="/workspace/settings#engines"
-                aria-label={`${eng.label}: ${eng.statusLabel} — configure in Settings`}
+                // Expanded: the visible name and status are the accessible name (plus a hidden hint).
+                aria-label={collapsed ? `${eng.label}: ${eng.statusLabel}, configure in Settings` : undefined}
                 title={`${eng.label}: ${eng.statusLabel} (configure in Settings)`}
                 className={`flex min-h-[32px] w-full items-center rounded-control px-2 text-body-sm text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink ${
                   collapsed ? "justify-center" : "justify-between"
@@ -454,6 +462,7 @@ export function AppSidebar() {
                       }`}
                     />
                     <span className="text-ink-2">{eng.statusLabel}</span>
+                    <span className="sr-only">, configure in Settings</span>
                   </span>
                 )}
               </Link>
@@ -462,6 +471,8 @@ export function AppSidebar() {
 
           <div className="border-t border-line pt-2">
             {user ? (
+              <div>
+              {/* Account row; the usage meter sits on its own line below it. */}
               <div className={`flex items-center gap-1.5 ${collapsed ? "justify-center" : "justify-between"}`}>
                 <button
                   type="button"
@@ -505,6 +516,7 @@ export function AppSidebar() {
                     </button>
                   </div>
                 )}
+              </div>
                 {!collapsed && user.monthly_scan_quota > 0 && (
                   <div className="mt-2 px-2">
                     <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums text-muted">
@@ -515,7 +527,7 @@ export function AppSidebar() {
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-subtle">
                       <div
-                        className={`h-full rounded-full transition-all ${
+                        className={`h-full rounded-full transition-[width,background-color] ${
                           user.scans_used_this_month / user.monthly_scan_quota >= 0.8
                             ? "bg-warning"
                             : "bg-accent-solid"
@@ -535,7 +547,7 @@ export function AppSidebar() {
               <div className={`flex items-center gap-1.5 ${collapsed ? "justify-center" : "justify-between"}`}>
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={goToSignIn}
                   title="Sign in"
                   className={`flex min-h-[36px] flex-1 items-center gap-2 rounded-control px-2.5 text-body-sm font-medium text-ink-2 hover:bg-neutral-subtle hover:text-ink ${
                     collapsed ? "justify-center" : ""
@@ -572,6 +584,7 @@ export function AppSidebar() {
               key={id}
               type="button"
               onClick={() => openTab(id)}
+              data-lens={`nav-${id}`}
               disabled={liveScanOpen && isScanning}
               className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-caption ${
                 active ? "font-semibold text-accent-ink" : "text-ink-2"
@@ -614,6 +627,7 @@ export function AppSidebar() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {user && <Link href="/workspace/sites" aria-label="Websites" title="Websites" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink hover:bg-neutral-subtle"><Globe2 className="h-4 w-4 shrink-0" />Websites</Link>}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -679,7 +693,7 @@ export function AppSidebar() {
                     type="button"
                     onClick={() => {
                       setMoreOpen(false);
-                      setAuthModalOpen(true);
+                      goToSignIn();
                     }}
                     className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-btn border border-line bg-canvas text-body-sm font-medium text-ink"
                   >

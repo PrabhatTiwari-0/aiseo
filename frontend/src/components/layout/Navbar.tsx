@@ -5,9 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { AccountMenu } from "@/components/layout/AccountMenu";
 import { Container } from "@/components/layout/Container";
 import { BrandWordmark } from "@/components/brand/LogoMark";
 import { ButtonLink } from "@/components/ui/Button";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { PLAN_NAME, initialsFor, useSessionUser } from "@/lib/useSessionUser";
+import { useAiseoStore } from "@/store/useAiseoStore";
 
 const PRODUCT_MENU = [
   { href: "/workspace?tab=answers", label: "AI answers", desc: "See what AI says about you" },
@@ -18,7 +22,8 @@ const PRODUCT_MENU = [
 ];
 
 const NAV_LINKS = [
-  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#checks", label: "Website checks" },
+  { href: "/why-geo", label: "Why GEO" },
   { href: "/pricing", label: "Pricing" },
   { href: "/workspace?scan=kova-sandbox", label: "Example report" },
 ];
@@ -26,6 +31,8 @@ const NAV_LINKS = [
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
+  const session = useSessionUser();
+  const setAuthSession = useAiseoStore((s) => s.setAuthSession);
   const productRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -59,20 +66,20 @@ export function Navbar() {
     setMobileOpen(false);
     const input = document.getElementById("hero-url-input") as HTMLInputElement | null;
     if (input) {
-      input.scrollIntoView({ behavior: "smooth", block: "center" });
-      window.setTimeout(() => input.focus(), 250);
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center" });
     }
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/95 backdrop-blur-xl">
       <Container className="flex h-14 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center focus-visible:outline-none">
             <BrandWordmark />
           </Link>
 
-          <nav className="hidden items-center gap-6 md:flex" aria-label="Primary navigation">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary navigation">
             <div ref={productRef} className="relative">
               <button
                 type="button"
@@ -125,30 +132,48 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2.5 md:flex">
-          <ButtonLink href="/login" variant="ghost" size="sm">
-            Sign in
-          </ButtonLink>
-          <ButtonLink href="/#top" variant="primary" size="sm" onClick={focusHero}>
-            Check my site →
-          </ButtonLink>
+        <div className="hidden items-center gap-2.5 lg:flex">
+          <ThemeToggle />
+          {session.status === "user" ? (
+            <>
+              <ButtonLink href="/workspace" variant="primary" size="sm">
+                Open workspace →
+              </ButtonLink>
+              <AccountMenu user={session.user} />
+            </>
+          ) : session.status === "guest" ? (
+            <>
+              <ButtonLink href="/login" variant="ghost" size="sm">
+                Sign in
+              </ButtonLink>
+              <ButtonLink href="/#top" variant="primary" size="sm" onClick={focusHero}>
+                Check my site →
+              </ButtonLink>
+            </>
+          ) : (
+            // Signed-in state not known yet: hold the space so nothing jumps or flashes "Sign in".
+            <div aria-hidden className="h-8 w-[180px]" />
+          )}
         </div>
 
+        <div className="flex items-center gap-2 lg:hidden">
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-line bg-surface text-ink md:hidden"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-line/70 text-ink"
         >
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
+        </div>
       </Container>
 
       {mobileOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 top-14 z-50 flex flex-col justify-between overflow-y-auto border-t border-line bg-canvas px-5 py-6 md:hidden">
+          <div className="fixed inset-0 top-14 z-50 flex flex-col justify-between overflow-y-auto border-t border-line bg-canvas px-5 py-6 lg:hidden">
             <nav className="flex flex-col gap-3" aria-label="Mobile navigation">
               <div className="text-[12px] font-medium text-muted">Product</div>
               {PRODUCT_MENU.map((item) => (
@@ -186,14 +211,49 @@ export function Navbar() {
               )}
             </nav>
 
-            <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
-              <ButtonLink href="/login" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
-                Sign in
-              </ButtonLink>
-              <ButtonLink href="/#top" variant="primary" size="md" onClick={focusHero}>
-                Check my site →
-              </ButtonLink>
-            </div>
+            {session.status === "user" ? (
+              <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+                <div className="mb-2 flex items-center gap-3">
+                  <span
+                    aria-hidden
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line/80 bg-subtle text-[13px] font-semibold text-ink"
+                  >
+                    {initialsFor(session.user)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-semibold text-ink">
+                      {session.user.name?.trim() || session.user.email}
+                    </div>
+                    <div className="text-[12px] text-ink-2">{PLAN_NAME[session.user.plan_tier]} plan</div>
+                  </div>
+                </div>
+                <ButtonLink href="/workspace" variant="primary" size="md" onClick={() => setMobileOpen(false)}>
+                  Open workspace →
+                </ButtonLink>
+                <ButtonLink href="/workspace/settings" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
+                  Settings &amp; plan
+                </ButtonLink>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setAuthSession(null, null);
+                  }}
+                  className="min-h-[44px] text-[14px] font-medium text-ink-2 hover:text-ink"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : session.status === "guest" ? (
+              <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
+                <ButtonLink href="/login" variant="secondary" size="md" onClick={() => setMobileOpen(false)}>
+                  Sign in
+                </ButtonLink>
+                <ButtonLink href="/#top" variant="primary" size="md" onClick={focusHero}>
+                  Check my site →
+                </ButtonLink>
+              </div>
+            ) : null}
           </div>,
           document.body,
         )}

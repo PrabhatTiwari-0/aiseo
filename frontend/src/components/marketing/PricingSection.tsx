@@ -1,13 +1,15 @@
 "use client";
 
-import { Check, Minus } from "lucide-react";
+import { supportEmail } from "@/lib/site";
+import { Check, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { Container } from "@/components/layout/Container";
 import { Badge } from "@/components/ui/Badge";
-import { ButtonLink } from "@/components/ui/Button";
-import { fetchBillingPlans } from "@/lib/api";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { fetchBillingPlans, startStripeCheckout } from "@/lib/api";
+import { PLAN_NAME, PLAN_ORDER, useSessionUser } from "@/lib/useSessionUser";
 import type { BillingPlan, PlanTier } from "@/types/aiseo";
 
 const DEFAULT_PLANS: BillingPlan[] = [
@@ -82,7 +84,7 @@ const PLAN_COPY: Record<
   },
   starter: {
     name: "Starter",
-    audience: "Solo founders & SaaS",
+    audience: "Small businesses",
     cta: "Start Starter",
     href: "/signup?plan=starter",
     featured: false,
@@ -133,7 +135,7 @@ function CellValue({ val }: { val: string | boolean }) {
   if (val === false) {
     return <Minus className="mx-auto h-4 w-4 text-muted/60" aria-label="Not included" />;
   }
-  return <span className="font-mono text-[12px] text-ink-2">{val}</span>;
+  return <span className="text-[12px] text-ink-2">{val}</span>;
 }
 
 export function PricingSection({
@@ -144,9 +146,34 @@ export function PricingSection({
   headingAs?: "h1" | "h2";
 }) {
   const Heading = headingAs;
-  const [annual, setAnnual] = useState(true);
+  const [mobilePlan, setMobilePlan] = useState<PlanTier>("free");
+  const [annual, setAnnual] = useState(false);
   const [showMatrix, setShowMatrix] = useState(!compact);
   const [billingPlans, setBillingPlans] = useState<BillingPlan[]>(DEFAULT_PLANS);
+  const billingReady = Boolean(billingPlans[0]?.billing_ready);
+  const session = useSessionUser();
+  const userTier: PlanTier | null = session.status === "user" ? session.user.plan_tier : null;
+  const [upgrading, setUpgrading] = useState<PlanTier | null>(null);
+  const [upgradeNotice, setUpgradeNotice] = useState<{ tier: PlanTier; text: string; contact?: boolean } | null>(
+    null,
+  );
+
+  const upgradeTo = async (tier: PlanTier) => {
+    setUpgrading(tier);
+    setUpgradeNotice(null);
+    try {
+      const url = await startStripeCheckout(tier, annual);
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      setUpgradeNotice({ tier, text: "Online checkout isn't switched on yet.", contact: true });
+    } catch (err) {
+      setUpgradeNotice({ tier, text: err instanceof Error ? err.message : "Couldn't start checkout. Try again." });
+    } finally {
+      setUpgrading(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -190,66 +217,68 @@ export function PricingSection({
 
     return [
       {
-        feature: "Site AI-Readiness Audit & Copy-Paste Fixes",
+        feature: "Site AI-readiness audit and copy-paste fixes",
         values: [true, true, true, true],
       },
       {
-        feature: "Workspaces / Brands",
+        feature: "Workspaces / brands",
         values: tuple((p) => (p.max_brands === 1 ? "1 brand" : `${p.max_brands} brands`)),
       },
       {
-        feature: "Monthly Scans",
+        feature: "Scans per month",
         values: tuple((p) => `${p.monthly_scan_quota.toLocaleString()}/mo`),
       },
       {
-        feature: "Monthly AI Visibility Checks",
+        feature: "AI checks per month",
         values: tuple((p) => `${p.monthly_probe_quota.toLocaleString()}/mo${p.allow_byok ? " + BYOK" : ""}`),
       },
       {
-        feature: "Questions per Scan",
+        feature: "Questions per scan",
         values: tuple((p) => `Up to ${p.max_prompts_per_scan}`),
       },
       {
-        feature: "AI Search Engines",
+        feature: "AI search engines",
         values: tuple((p) =>
           p.allowed_engines.length >= 3
             ? p.allow_byok
-              ? "All 3 + BYOK"
+              ? "All 3 + your own API keys"
               : "All 3 engines"
             : `${p.allowed_engines.length} engine${p.allowed_engines.length > 1 ? "s" : ""}`,
         ),
       },
       {
-        feature: "Live Browser vs Raw HTML Diff",
+        feature: "Compare a rendered page with its source",
         values: tuple((p) => p.allow_js_diff),
       },
       {
-        feature: "Citation Outreach Board",
+        feature: "Citation outreach board",
         values: tuple((p) => p.allow_outreach),
       },
       {
-        feature: "Executive PDF Gap Reports",
+        feature: "Full executive PDF report",
         values: tuple((p) => p.allow_pdf_export),
       },
     ];
   }, [billingPlans]);
 
   return (
-    <section id="pricing" className="border-t border-line py-14 sm:py-16">
+    <section id="pricing" className="relative isolate border-t border-line/60 py-12 sm:py-20">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-xl">
             <Heading className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
-              The site audit is free forever. Pay to track AI answers.
+              {billingReady ? "Start free. Upgrade as you grow." : "Start with a free site audit."}
             </Heading>
+            {!billingReady && <p className="mt-4 text-body text-ink-2">Free beta is open. Paid plans are shown for comparison and aren’t available for purchase yet.</p>}
           </div>
 
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
             <div className="inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface p-1 text-[13px]">
               <button
                 type="button"
+                aria-pressed={!annual}
                 onClick={() => setAnnual(false)}
-                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                className={`min-h-10 rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
                   !annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
                 }`}
               >
@@ -257,47 +286,57 @@ export function PricingSection({
               </button>
               <button
                 type="button"
+                aria-pressed={annual}
                 onClick={() => setAnnual(true)}
-                className={`rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
+                className={`min-h-10 rounded-[6px] px-3 py-1.5 font-medium transition-colors ${
                   annual ? "bg-subtle text-ink" : "text-ink-2 hover:text-ink"
                 }`}
               >
-                Annual <span className="font-mono text-[11px] text-accent">-20%</span>
+                Annual <span className="text-[11px] text-accent">-20%</span>
               </button>
             </div>
-            <span className="font-mono text-[11px] text-muted">
-              {annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
+            <span className="text-[11px] text-muted">
+              {!billingReady ? "Preview prices" : annual ? "Billed annually · Save 20%" : "Billed monthly · Cancel anytime"}
             </span>
           </div>
         </div>
 
-        <div className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-4">
+        <div className="mt-5 grid grid-cols-4 border-b border-line md:hidden" role="group" aria-label="Select a plan">
+          {cards.map(({ name, plan }) => (
+            <button type="button" key={plan.tier} aria-pressed={mobilePlan === plan.tier}
+              className={`min-h-12 border-b-2 text-[13px] font-medium ${mobilePlan === plan.tier ? "border-accent text-accent-ink" : "border-transparent text-ink-2"}`}
+              onClick={() => setMobilePlan(plan.tier)}>{name}</button>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 md:mt-10 md:grid-cols-2 lg:grid-cols-4">
           {cards.map((card) => {
             const price = annual ? card.plan.annual_price_usd : card.plan.monthly_price_usd;
+            // Signed in: their own plan is the highlighted card; otherwise Free is.
+            const rank = PLAN_ORDER.indexOf(card.plan.tier);
+            const userRank = userTier ? PLAN_ORDER.indexOf(userTier) : -1;
+            const isCurrent = userTier === card.plan.tier;
+            const featured = userTier ? isCurrent : card.plan.tier === "free";
 
             return (
               <div
                 key={card.plan.tier}
-                className={`flex w-[85vw] shrink-0 snap-center flex-col justify-between rounded-[12px] border p-6 md:w-auto ${
-                  card.featured
-                    ? "order-first border-accent bg-surface shadow-quiet-lg ring-1 ring-accent/25 md:order-none"
-                    : "border-line bg-surface"
-                }`}
+                className={`${mobilePlan === card.plan.tier ? "flex" : "hidden"} min-w-0 flex-col justify-between rounded-xl border bg-surface p-5 md:flex ${featured ? "border-accent" : "border-line"}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[17px] font-semibold text-ink">{card.name}</h3>
-                    {card.featured && (
-                      <Badge tone="accent" mono>
-                        Most Popular
-                      </Badge>
+                    <h2 className="text-[17px] font-semibold text-ink">{card.name}</h2>
+                    {isCurrent ? (
+                      <Badge tone="accent">Your plan</Badge>
+                    ) : (
+                      !userTier &&
+                      featured && <Badge tone="accent">Start here</Badge>
                     )}
                   </div>
                   <p className="mt-1.5 text-[13px] text-ink-2">{card.audience}</p>
 
                   <div className="mt-5">
                     <div className="flex items-baseline gap-1">
-                      <span className="font-mono text-[34px] font-semibold tabular-nums text-ink">
+                      <span className="font-display text-[34px] font-medium tracking-[-0.04em] tabular-nums text-ink">
                         ${price}
                       </span>
                       <span className="text-[13px] text-muted">/month</span>
@@ -321,14 +360,52 @@ export function PricingSection({
                   </ul>
                 </div>
 
-                <ButtonLink
-                  href={card.href}
-                  variant={card.featured ? "primary" : "secondary"}
-                  size="md"
-                  className="mt-6 w-full"
-                >
-                  {card.cta}
-                </ButtonLink>
+                {!billingReady && card.plan.tier !== "free" && !isCurrent ? (
+                  <p className="mt-6 rounded-control border border-line px-3 py-3 text-center text-body-sm text-muted">Coming after beta</p>
+                ) : !userTier ? (
+                  <ButtonLink
+                    href={annual && card.plan.tier !== "free" ? `${card.href}&annual=1` : card.href}
+                    variant={featured ? "primary" : "secondary"}
+                    size="md"
+                    className="mt-6 w-full"
+                  >
+                    {card.cta}
+                  </ButtonLink>
+                ) : isCurrent ? (
+                  <ButtonLink href="/workspace/settings" variant="secondary" size="md" className="mt-6 w-full">
+                    Manage plan
+                  </ButtonLink>
+                ) : rank > userRank ? (
+                  <div className="mt-6">
+                    <Button
+                      type="button"
+                      variant={rank === userRank + 1 ? "primary" : "secondary"}
+                      size="md"
+                      className="w-full"
+                      disabled={upgrading !== null}
+                      onClick={() => upgradeTo(card.plan.tier)}
+                    >
+                      {upgrading === card.plan.tier && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                      <span>
+                        {upgrading === card.plan.tier ? "Opening checkout…" : `Upgrade to ${PLAN_NAME[card.plan.tier]}`}
+                      </span>
+                    </Button>
+                    {upgradeNotice?.tier === card.plan.tier && (
+                      <p role="status" className="mt-2 text-[12px] leading-relaxed text-ink-2">
+                        {upgradeNotice.text}{" "}
+                        {upgradeNotice.contact && (
+                          <a href={`mailto:${supportEmail}`} className="font-medium text-accent underline">
+                            Contact us to upgrade
+                          </a>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-6 flex min-h-[40px] items-center justify-center text-[13px] text-muted">
+                    Included in your plan
+                  </p>
+                )}
               </div>
             );
           })}
@@ -337,7 +414,8 @@ export function PricingSection({
         {!compact && (
           <p className="mt-4 text-center text-[13px] text-ink-2">
             <strong className="font-medium text-ink">What&apos;s an AI check?</strong>{" "}
-            1 question × 1 engine × 1 run = 1 check. Unconfigured engines stay in free simulated preview until you connect them.
+            One AI check = one buyer question asked to one AI engine. We ask it 3 times to see how often you&apos;re
+            mentioned, and that still counts as 1 check.
           </p>
         )}
 
@@ -356,14 +434,19 @@ export function PricingSection({
               <button
                 type="button"
                 onClick={() => setShowMatrix((v) => !v)}
-                className="rounded-[8px] border border-line bg-surface px-4 py-2 font-mono text-[12px] text-ink-2 transition-colors hover:border-accent/40 hover:text-ink"
+                className="rounded-[8px] border border-line bg-surface px-4 py-2 text-[12px] text-ink-2 transition-colors hover:border-accent/40 hover:text-ink"
               >
                 {showMatrix ? "Hide capability comparison" : "Compare all capabilities"}
               </button>
             </div>
 
             {showMatrix && (
-              <div className="mt-5 overflow-x-auto rounded-[12px] border border-line bg-surface">
+              <div
+                className="border border-line bg-surface mt-5 overflow-x-auto rounded-[16px]"
+                tabIndex={0}
+                role="region"
+                aria-label="Plan comparison (scrolls sideways)"
+              >
                 <table className="w-full min-w-[640px] text-left text-[13px]">
                   <thead className="border-b border-line bg-subtle/50 text-ink">
                     <tr>
@@ -377,7 +460,17 @@ export function PricingSection({
                   <tbody className="divide-y divide-line">
                     {comparisonRows.map((row) => (
                       <tr key={row.feature} className="hover:bg-subtle/30">
-                        <td className="px-5 py-3 text-ink">{row.feature}</td>
+                        <td className="px-5 py-3 text-ink">
+                          {row.feature}
+                          {row.feature === "AI checks per month" && (
+                            <span
+                              className="ml-1.5 cursor-help text-muted underline decoration-dotted underline-offset-2"
+                              title="One buyer question asked to one AI engine (3 times) = 1 check"
+                            >
+                              What&apos;s an AI check?
+                            </span>
+                          )}
+                        </td>
                         {row.values.map((val, idx) => (
                           <td key={`${row.feature}-${idx}`} className="px-4 py-3 text-center">
                             <CellValue val={val} />
@@ -390,11 +483,11 @@ export function PricingSection({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-line bg-subtle px-5 py-4 text-[13px]">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-line bg-surface rounded-[16px] px-5 py-4 text-[13px]">
               <div>
                 <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
                 <span className="text-ink-2">
-                  Use the PDF Gap Report, Outreach Board &amp; Action Plan fixes to deliver fixed-scope AI Readiness Sprints across up to 25 client brands.
+                  Manage up to 25 client brands. Send each client a report, organize follow-ups and check fixes after publication.
                 </span>
               </div>
               <ButtonLink href="/workspace?plan=agency" variant="outline" size="sm">

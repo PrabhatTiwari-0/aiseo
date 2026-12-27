@@ -1,34 +1,41 @@
-import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
-import { BrandSplash } from "@/components/brand/BrandSplash";
+import { VisitCounter } from "@/components/VisitCounter";
+import { site } from "@/lib/site";
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
+import "./product.css";
 
-const instrumentSans = Instrument_Sans({
+const geist = Geist({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
-const newsreader = Newsreader({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
   variable: "--font-mono",
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F8F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#101817" },
+  ],
+};
+
 export const metadata: Metadata = {
+  metadataBase: site,
+  openGraph: {
+    siteName: "OpticGEO",
+    type: "website",
+    images: [{ url: "/api/social", width: 1200, height: 630, alt: "Does AI recommend your business?" }],
+  },
+  twitter: { card: "summary_large_image" },
   title: "OpticGEO — Generative Engine Optimization & AI Search Visibility",
   description:
-    "Audit AI crawler readiness, measure brand share-of-voice across Gemini, Perplexity, and ChatGPT Search, and deploy schema and llms.txt fixes.",
+    "Check AI readiness, search metadata, accessibility, mobile markup and social previews. Get specific fixes and track live answers with connected engines.",
 };
 
 export default function RootLayout({
@@ -39,10 +46,16 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${instrumentSans.variable} ${newsreader.variable} ${ibmPlexMono.variable}`}
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${geist.variable} ${geistMono.variable}`}
     >
-      <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-accent/20">
-        <BrandSplash />
+      <head>
+        {/* eslint-disable-next-line react/no-danger */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased ">
+        <VisitCounter />
         {children}
       </body>
     </html>

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock } from "lucide-react";
+import { Monitoring } from "./Monitoring";
 import { useEffect, useState } from "react";
 
 import {
@@ -10,17 +10,14 @@ import {
   EngineLogo,
   type KpiTileProps,
   PageHeader,
+  SimulatedBanner,
   StatusPill,
   pushToast,
 } from "@/components/hud/ui";
 import {
-  createSchedule,
-  deleteSchedule,
   EXAMPLE_SCAN_ID,
   fetchBrandTrends,
-  fetchSchedules,
   fetchScanWithGraph,
-  type ScanSchedule,
 } from "@/lib/api";
 import { visibilityState } from "@/lib/layers";
 import { useAiseoStore } from "@/store/useAiseoStore";
@@ -189,12 +186,14 @@ function TrendLineChart({
       {activePoint && (
         <div className="mt-3 flex flex-wrap items-center gap-4 rounded-btn border border-line bg-canvas px-3 py-2 text-body-sm text-ink">
           <span className="font-medium">{formatLongDate(activePoint.created_at)}</span>
-          <span className="font-mono tabular-nums text-accent-ink">Overall {activePoint.overall_score}</span>
+          <span className="tabular-nums text-accent-ink">
+            {drawReadiness ? "Overall" : "Readiness"} {activePoint.overall_score}
+          </span>
           {drawReadiness && (
-            <span className="font-mono tabular-nums text-warning-ink">Readiness {activePoint.readiness_score}</span>
+            <span className="tabular-nums text-warning-ink">Readiness {activePoint.readiness_score}</span>
           )}
           {activePoint.mode !== "demo" && activePoint.visibility_score !== null && (
-            <span className="font-mono tabular-nums text-success-ink">
+            <span className="tabular-nums text-success-ink">
               Visibility {activePoint.visibility_score}
             </span>
           )}
@@ -212,55 +211,15 @@ export function TrendsView({ report }: { report: ScanReport }) {
   const [points, setPoints] = useState<BrandTrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [showTarget, setShowTarget] = useState(false);
-  const [schedule, setSchedule] = useState<ScanSchedule | null>(null);
-  const [togglingSchedule, setTogglingSchedule] = useState(false);
-
   const isExample = report.id === EXAMPLE_SCAN_ID;
 
   useEffect(() => {
-    if (isExample) {
-      setSchedule(null);
-      return;
-    }
-    fetchSchedules()
-      .then((list) => {
-        const match = list.find((s) => s.brand_name.toLowerCase() === report.brand_name.toLowerCase()) ?? null;
-        setSchedule(match);
-      })
-      .catch(() => {});
-  }, [isExample, report.brand_name]);
-
-  useEffect(() => {
     setLoading(true);
-    fetchBrandTrends(report.brand_name)
+    fetchBrandTrends(report.brand_name, report.id)
       .then(setPoints)
       .catch(() => setPoints([]))
       .finally(() => setLoading(false));
   }, [report.brand_name, report.id]);
-
-  const handleToggleSchedule = async () => {
-    if (togglingSchedule || isExample) return;
-    setTogglingSchedule(true);
-    try {
-      if (schedule) {
-        await deleteSchedule(schedule.id);
-        setSchedule(null);
-        pushToast("Weekly schedule paused", { tone: "info" });
-      } else {
-        const created = await createSchedule({
-          url: report.url,
-          brand_name: report.brand_name,
-          cadence: "weekly",
-        });
-        setSchedule(created);
-        pushToast("Weekly auto-track enabled", { tone: "success" });
-      }
-    } catch {
-      pushToast("Could not update schedule", { tone: "error" });
-    } finally {
-      setTogglingSchedule(false);
-    }
-  };
 
   const openScan = async (scanId: string) => {
     try {
@@ -287,53 +246,36 @@ export function TrendsView({ report }: { report: ScanReport }) {
   const drawReadiness = points.some((p) => p.readiness_score !== p.overall_score);
 
   const prompts = report.visibility.prompt_results;
-  const mentioned = prompts.filter((p) => p.brand_mentioned).length;
-  const shares = [...report.visibility.competitor_shares].sort((a, b) => b.share_pct - a.share_pct);
-  const sovRank = shares.findIndex((s) => s.is_target_brand) + 1;
 
-  const kpis: KpiTileProps[] = visMeasured
-    ? [
-        {
-          label: "Overall",
-          value: report.overall_score,
-          suffix: "/100",
-          delta: firstPt && lastPt ? lastPt.overall_score - firstPt.overall_score : undefined,
-          spark: points.map((p) => p.overall_score),
-        },
-        {
-          label: "Site readiness",
-          value: report.technical_audit.readiness_score,
-          suffix: "/100",
-          delta: firstPt && lastPt ? lastPt.readiness_score - firstPt.readiness_score : undefined,
-          spark: points.map((p) => p.readiness_score),
-        },
-        {
-          label: "Mention rate",
-          value: `${mentioned}/${prompts.length}`,
-          spark: hasMeasuredSeries
-            ? points.filter((p) => p.mode !== "demo" && p.visibility_score !== null).map((p) => p.mention_rate_pct)
-            : undefined,
-        },
-        {
-          label: "Share-of-voice rank",
-          value: sovRank > 0 ? `#${sovRank} of ${shares.length}` : "Not ranked",
-        },
-      ]
-    : [
-        {
-          label: "Overall (Readiness only)",
-          value: report.technical_audit.readiness_score,
-          suffix: "/100",
-          delta: firstPt && lastPt ? lastPt.readiness_score - firstPt.readiness_score : undefined,
-          spark: points.map((p) => p.readiness_score),
-        },
-        {
-          label: "Mentioned in",
-          value: visState === "simulated" ? `${mentioned}/${prompts.length}` : "0 answers",
-          status: visState === "simulated" ? "simulated" : undefined,
-          badge: visState === "simulated" ? "Simulated" : undefined,
-        },
-      ];
+  // Trends shows change over time only; today's scores live on Overview and the Action plan.
+  const measuredPts = points.filter((p) => p.visibility_score !== null && p.mode !== "demo");
+  const sinceLabel = firstPt
+    ? `since ${new Date(firstPt.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+    : undefined;
+  const changeTile = (label: string, series: number[]): KpiTileProps =>
+    series.length >= 2
+      ? {
+          label,
+          value: `${series[series.length - 1] - series[0] > 0 ? "+" : ""}${series[series.length - 1] - series[0]}`,
+          suffix: "pts",
+          sublabel: sinceLabel,
+          spark: series,
+        }
+      : { label, value: "—", sublabel: "After your next scan" };
+
+  const kpis: KpiTileProps[] = [
+    visMeasured
+      ? changeTile("Overall change", points.map((p) => p.overall_score))
+      : changeTile("Readiness change", points.map((p) => p.readiness_score)),
+    ...(visMeasured
+      ? [changeTile("Visibility change", measuredPts.map((p) => p.visibility_score ?? 0))]
+      : []),
+    {
+      label: "Scans tracked",
+      value: points.length,
+      sublabel: "Saved for this brand",
+    },
+  ];
 
   const enginePills = (["gemini", "perplexity", "openai"] as const).map((eng) => {
     const eb = report.visibility.engine_breakdown.find((b) => b.engine === eng);
@@ -349,7 +291,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
     return { eng, eb, simulated, configured, mentionCount, total: engineProbes.length };
   });
 
-  const columns: Array<DataTableColumn<BrandTrendPoint>> = [
+  const allColumns: Array<DataTableColumn<BrandTrendPoint>> = [
     {
       key: "date",
       header: "Scanned",
@@ -377,12 +319,9 @@ export function TrendsView({ report }: { report: ScanReport }) {
         );
       },
     },
-    {
-      key: "mode",
-      header: "Mode",
-      render: (pt) => (pt.mode === "demo" ? <StatusPill tone="simulated">Simulated</StatusPill> : null),
-    },
   ];
+  // When Overall is readiness-only, one column is enough.
+  const columns = allColumns.filter((col) => drawReadiness || col.key !== "overall");
 
   const emptyHeadline =
     points.length >= 2 && !hasRealProgression
@@ -393,14 +332,22 @@ export function TrendsView({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Trends"
-        tooltip="Score history across scans for this brand."
+        tooltip="Run a second scan after publishing changes to see whether your scores improved."
         kpis={kpis}
       />
+      {isExample ? <p className="text-sm text-ink-2">Save your own scan to compare checks and enable weekly monitoring.</p> : <Monitoring key={report.id} report={report}/>}
+
+      {visState === "simulated" && (
+        <SimulatedBanner
+          text="Visibility isn't tracked while answers are simulated. Connect an engine to chart it."
+          onConnect={() => setScanModalOpen(true, true)}
+        />
+      )}
 
       {/* Engine comparison pills (sans font per D7) */}
       <div className="flex flex-wrap items-center gap-2">
         {enginePills.map(({ eng, eb, simulated, configured, mentionCount, total }) => {
-          const name = eng === "gemini" ? "Gemini" : eng === "perplexity" ? "Perplexity" : "OpenAI";
+          const name = eng === "gemini" ? "Gemini" : eng === "perplexity" ? "Perplexity" : "ChatGPT";
           const connectedReal = eb && !simulated;
           return (
             <button
@@ -415,7 +362,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
                 {connectedReal
                   ? `${mentionCount} of ${total}`
                   : simulated
-                    ? "Simulated"
+                    ? "Connect"
                     : configured
                       ? "Ready"
                       : "Connect"}
@@ -428,11 +375,15 @@ export function TrendsView({ report }: { report: ScanReport }) {
       {/* Chart */}
       <section className="rounded-card border border-line bg-surface p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-title-sm text-ink">Score progression</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-title-sm text-ink">Score progression</h2>
+            {isExample && <StatusPill tone="neutral">Example data</StatusPill>}
+          </div>
           {hasRealProgression && (
             <div className="flex flex-wrap items-center gap-4 text-caption text-ink-2">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-accent-solid" /> Overall
+                <span className="h-2 w-2 rounded-full bg-accent-solid" />{" "}
+                {drawReadiness ? "Overall" : "Readiness"}
               </span>
               {drawReadiness && (
                 <span className="inline-flex items-center gap-1.5">
@@ -458,7 +409,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-body-sm text-muted">Loading scans...</div>
+          <div className="py-12 text-center text-body-sm text-muted">Loading scans…</div>
         ) : !hasRealProgression ? (
           <div className="space-y-4">
             <EmptyState
@@ -497,37 +448,6 @@ export function TrendsView({ report }: { report: ScanReport }) {
                 </div>
               }
             />
-            <div className="flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                disabled={togglingSchedule || isExample}
-                title={
-                  isExample
-                    ? "Example report is read-only. Run your own scan to schedule weekly tracking."
-                    : undefined
-                }
-                onClick={() => void handleToggleSchedule()}
-                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-btn border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  schedule
-                    ? "border-accent bg-neutral-subtle text-accent-ink"
-                    : "border-line bg-canvas text-ink hover:bg-neutral-subtle"
-                }`}
-              >
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden />
-                <span>
-                  {isExample
-                    ? "Schedule weekly scan (read-only)"
-                    : schedule
-                      ? "Weekly scan: On"
-                      : "Schedule weekly scan"}
-                </span>
-              </button>
-              {isExample && (
-                <span className="text-caption text-muted">
-                  Example report is read-only — run your own scan to schedule weekly tracking.
-                </span>
-              )}
-            </div>
           </div>
         ) : (
           <TrendLineChart

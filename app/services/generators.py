@@ -1,4 +1,4 @@
-"""Auto-Fix Generators for GEO / AISEO: /llms.txt, JSON-LD, robots.txt, rewrites, and reports."""
+"""Auto-fix generators for GEO: /llms.txt, JSON-LD, robots.txt, rewrites, and reports."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from app.models import (
     TechnicalAuditResult,
     VisibilityResult,
 )
-from app.services.auditor import AI_CRAWLERS
+from app.services.auditor import AI_SEARCH_CRAWLERS, AI_TRAINING_CRAWLERS
 
 
 class _RewriteList(BaseModel):
@@ -243,23 +243,34 @@ def generate_json_ld_snippets(
     )
 
 
-def generate_robots_txt_snippet(notes: Notes | None = None) -> str:
-    """Allow block covering every crawler the audit checks, so following it earns full marks."""
+def generate_robots_txt_snippet(notes: Notes | None = None, sitemap_url: str = "") -> str:
+    """Allow block covering AI search bots, plus an optional commented section for training bots.
+
+    When the site has a sitemap that robots.txt doesn't list yet, a `Sitemap:` line is added.
+    """
     notes = notes if notes is not None else {}
     lines = ["# Allow AI search and answer engines"]
-    for bot_name, owner in AI_CRAWLERS:
+    for bot_name, owner in AI_SEARCH_CRAWLERS:
         lines.extend([f"# {owner}", f"User-agent: {bot_name}", "Allow: /", ""])
+    lines.extend([
+        "# Optional: AI model training bots (worth 0 search points).",
+        "# Uncomment to allow your content to be used for AI model training.",
+    ])
+    for bot_name, owner in AI_TRAINING_CRAWLERS:
+        lines.extend([f"# {owner}", f"# User-agent: {bot_name}", "# Allow: /", ""])
+    if sitemap_url:
+        lines.extend(["# Tell every bot where your list of pages is", f"Sitemap: {sitemap_url}", ""])
     _add_note(
         notes,
         "robots_txt_snippet",
-        "Remove any existing \"Disallow: /\" rules for these bots as well. An allow block "
+        "Remove any existing \"Disallow: /\" rules for search bots as well. An allow block "
         "doesn't reliably override them.",
     )
     _add_note(
         notes,
         "robots_txt_snippet",
-        "GPTBot collects training data for OpenAI models. Drop its lines if you'd rather opt "
-        "out of training (this audit will then count it as blocked).",
+        "Training bots (GPTBot, ClaudeBot, Google-Extended) are commented out by default; "
+        "opting out of model training does not affect AI search visibility.",
     )
     return "\n".join(lines).rstrip() + "\n"
 
@@ -361,7 +372,7 @@ async def build_generated_fixes(
     if api_key.strip():
         try:
             client = genai.Client(api_key=api_key.strip())
-            missed_prompts = [p.prompt for p in visibility.prompt_results if not p.brand_mentioned]
+            missed_prompts = [p.prompt for p in visibility.prompt_results if not p.brand_mentioned and not p.error and p.mode != "demo"]
             prompt = (
                 f"Create 3 concise 'Answer-First' H2 Q&A blocks for {brand_name} ({url}, industry: {industry or 'general'}).\n"
                 f"Competitors: {', '.join(competitors) if competitors else 'N/A'}.\n"
@@ -398,24 +409,35 @@ async def build_generated_fixes(
         json_ld_organization=org_ld,
         json_ld_product_or_app=app_ld,
         json_ld_faq=faq_ld,
-        robots_txt_snippet=generate_robots_txt_snippet(notes),
+        robots_txt_snippet=generate_robots_txt_snippet(
+            notes,
+            sitemap_url=(
+                audit.sitemap.url
+                if audit.sitemap.exists and not audit.sitemap.error and not audit.sitemap.listed_in_robots
+                else ""
+            ),
+        ),
         answer_first_rewrites=rewrites,
         notes=notes,
     )
 
 
 def render_markdown_report(report: ScanReport) -> str:
-    """Export a client-ready Markdown AISEO Gap & Readiness Report."""
+    """Export a client-ready Markdown AI Visibility & Readiness Report."""
+    from app.services.visibility import measured_report
+
+    report = measured_report(report)
     ta = report.technical_audit
     vis = report.visibility
 
     lines = [
-        f"# OpticGEO / GEO Audit & Visibility Report: {report.brand_name}",
+        f"# AI Visibility & Readiness Report: {report.brand_name}",
         f"- **Website:** {report.url}",
         f"- **Scanned At:** {report.created_at}",
-        f"- **Overall OpticGEO Score:** {report.overall_score}/100",
+        f"- **Overall score:** {report.overall_score}/100",
         f"- **Technical AI-Readiness:** {ta.readiness_score}/100",
-        f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate, mode: `{vis.mode}`)",
+        (f"- **AI Search Visibility:** {vis.visibility_score}/100 ({vis.mention_rate_pct}% mention rate)"
+         if vis.visibility_score is not None else "- **AI visibility was not measured.** This score covers site readiness only."),
         "",
         "## 1. Technical AI-Readiness Findings",
     ]
@@ -423,11 +445,17 @@ def render_markdown_report(report: ScanReport) -> str:
         tag = {"critical": "[CRITICAL]", "warning": "[WARNING]", "pass": "[PASS]"}[finding.severity]
         lines.append(f"- {tag} **{finding.title}** — {finding.detail} *Fix:* {finding.recommendation}")
 
+    if ta.render_check.page_checks:
+        lines.extend(["", "## Page checks", "HTML signals only. Separate from the readiness score."])
+        for check in ta.render_check.page_checks:
+            status = {"found": "Found", "review": "Review", "na": "Not applicable"}[check.state]
+            lines.append(f"- [{status}] **{check.area} / {check.label}** — {check.detail}. {check.fix}".rstrip())
+
     lines.extend(["", "## 2. AI Crawler Access (`robots.txt`)"])
     for bot in ta.crawler_statuses:
         lines.append(f"- `{bot.bot_name}` ({bot.owner}): **{bot.status.upper()}** ({bot.matched_rule})")
 
-    lines.extend(["", "## 3. Gemini Visibility & Citation Matrix"])
+    lines.extend(["", "## 3. Measured AI answers and citations" if vis.prompt_results else "## 3. No measured AI answers"])
     for probe in vis.prompt_results:
         status = (
             f"Mentioned (#{probe.brand_rank})"
@@ -435,7 +463,7 @@ def render_markdown_report(report: ScanReport) -> str:
             else ("Mentioned" if probe.brand_mentioned else "Absent")
         )
         lines.extend([
-            f"### Prompt: {probe.prompt}",
+            f"### {probe.engine.upper()} · {probe.prompt}",
             f"- **Status:** {status} | **Sentiment:** {probe.sentiment}",
         ])
         if probe.competitors_mentioned:

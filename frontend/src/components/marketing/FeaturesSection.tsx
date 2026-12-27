@@ -1,19 +1,18 @@
 "use client";
 
 import { Check, FileCode2, Globe, LineChart } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Container } from "@/components/layout/Container";
-import { DynamicHeroOrbit } from "@/components/three/DynamicScenes";
-import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
 import { Badge } from "@/components/ui/Badge";
 
 const XRAY_LAYERS = [
-  { id: "crawlers", code: "01", name: "robots.txt", weight: 20 },
-  { id: "rendering", code: "02", name: "SSR vs JS", weight: 25 },
-  { id: "schema", code: "03", name: "JSON-LD", weight: 20 },
-  { id: "llms", code: "04", name: "/llms.txt", weight: 15 },
-  { id: "content", code: "05", name: "Answer-First", weight: 20 },
+  // Same weights as the readiness score (app/services/scoring.py): 20 + 25 + 20 + 5 + 30 = 100.
+  { id: "crawlers", code: "01", name: "AI bots allowed", weight: 20 },
+  { id: "rendering", code: "02", name: "Readable without JavaScript", weight: 25 },
+  { id: "schema", code: "03", name: "Structured data", weight: 20 },
+  { id: "llms", code: "04", name: "/llms.txt guide", weight: 5 },
+  { id: "content", code: "05", name: "Answer-ready content", weight: 30 },
 ];
 
 const ANSWER_CHIPS = ["Rank per engine", "Share of voice", "Cited URLs"];
@@ -22,17 +21,9 @@ const SPARK_POINTS = [18, 24, 29, 41, 56, 68];
 const SPARK_DOMAINS = ["g2.com", "reddit.com", "capterra.com"];
 
 export function FeaturesSection() {
-  const reducedMotion = usePrefersReducedMotion();
   const [fixedLayers, setFixedLayers] = useState<string[]>(["rendering", "content"]);
   const [actionView, setActionView] = useState<"code" | "ai">("code");
   const [verified, setVerified] = useState(false);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setFixedLayers(XRAY_LAYERS.map((l) => l.id));
-      setVerified(true);
-    }
-  }, [reducedMotion]);
 
   const readinessScore = XRAY_LAYERS.reduce(
     (sum, layer) => (fixedLayers.includes(layer.id) ? sum + layer.weight : sum),
@@ -56,25 +47,25 @@ export function FeaturesSection() {
       <Container className="space-y-8">
         <div className="max-w-2xl">
           <h2 className="font-display text-[30px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[38px]">
-            Check what blocks AI, fix it, and track every mention.
+            Explore a sample report
           </h2>
         </div>
 
-        {/* 1. Interactive 3D Citation Orbit */}
+        {/* 1. Example citation evidence */}
         <div className="grid gap-6 rounded-[14px] border border-line bg-surface p-6 sm:p-7 lg:grid-cols-12 lg:items-center">
           <div className="space-y-3 lg:col-span-5">
-            <Badge tone="neutral" mono>01 · See every AI answer</Badge>
+            <Badge tone="neutral">01 · Answers</Badge>
             <h3 className="text-[22px] font-medium leading-tight text-ink">
-              See every AI answer.
+              Check what an answer cites.
             </h3>
             <p className="text-[14px] leading-relaxed text-ink-2">
-              Your position in each answer, who&apos;s named instead, and which sources AI cited.
+              Compare the answer with its source. Does the price match what you publish?
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {ANSWER_CHIPS.map((chip) => (
                 <span
                   key={chip}
-                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 font-mono text-[11px] text-ink-2"
+                  className="rounded-[6px] border border-line bg-canvas px-2.5 py-1 text-[11px] text-ink-2"
                 >
                   {chip}
                 </span>
@@ -82,7 +73,15 @@ export function FeaturesSection() {
             </div>
           </div>
           <div className="lg:col-span-7">
-            <DynamicHeroOrbit />
+            <div className="rounded-lg border border-line bg-canvas p-5">
+              <p className="font-mono text-xs uppercase tracking-wider text-success-ink">Illustrative answer</p>
+              <p className="my-4 text-lg">“Kova Starter costs $29 per month for small teams.”</p>
+              <details className="border-t border-line pt-3 text-sm">
+                <summary className="cursor-pointer py-2 font-medium text-ink">Inspect the cited source</summary>
+                <p className="mt-3 font-mono text-xs text-ink-2">kovacrm.com/pricing</p>
+                <p className="mt-2 text-ink-2">The pricing page lists the same plan and monthly price. Compare each claim against the page the assistant cites.</p>
+              </details>
+            </div>
           </div>
         </div>
 
@@ -91,7 +90,7 @@ export function FeaturesSection() {
           {/* Card 1: Interactive 5-layer X-ray checklist */}
           <div className="rounded-[14px] border border-line bg-surface p-6">
             <div className="flex items-center justify-between">
-              <Badge tone="neutral" mono>02 · Find what blocks AI</Badge>
+              <Badge tone="neutral">02 · Find what blocks AI</Badge>
               <span className="font-mono text-[13px] font-semibold tabular-nums text-accent">
                 {readinessScore}/100
               </span>
@@ -113,12 +112,12 @@ export function FeaturesSection() {
                     }`}
                   >
                     <span className="flex items-center gap-2">
-                      <span className={`font-mono text-[11px] ${on ? "text-success" : "text-error"}`}>
+                      <span className={`text-[11px] ${on ? "text-success" : "text-error"}`}>
                         {on ? "✓" : "✕"}
                       </span>
                       <span className="font-medium">{layer.name}</span>
                     </span>
-                    <span className="font-mono text-[11px] text-muted">+{layer.weight}</span>
+                    <span className="font-mono text-[11px] text-ink-2">+{layer.weight}</span>
                   </button>
                 );
               })}
@@ -129,7 +128,7 @@ export function FeaturesSection() {
           <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <Badge tone="neutral" mono>03 · Action Plan</Badge>
+                <Badge tone="neutral">03 · Action plan</Badge>
                 <div className="inline-flex rounded-[6px] border border-line bg-canvas p-0.5 text-[11px]">
                   {(["code", "ai"] as const).map((tab) => (
                     <button
@@ -137,7 +136,7 @@ export function FeaturesSection() {
                       type="button"
                       aria-pressed={actionView === tab}
                       onClick={() => setActionView(tab)}
-                      className={`rounded-[4px] px-2 py-0.5 font-mono transition-colors ${
+                      className={`rounded-[4px] px-2 py-0.5 transition-colors ${
                         actionView === tab ? "bg-surface font-medium text-ink shadow-quiet" : "text-ink-2"
                       }`}
                     >
@@ -154,20 +153,20 @@ export function FeaturesSection() {
                 <pre className="mt-3 overflow-x-auto rounded-[8px] border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-ink">
 {`{
   "@type": "SoftwareApplication",
-  "name": "YourBrand",
+  "name": "Kova",
   "offers": { "price": "29" }
 }`}
                 </pre>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-1.5 rounded-[8px] border border-line bg-canvas p-3">
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
-                    name: YourBrand
+                    name: Kova
                   </span>
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-accent">
-                    price: $29/mo
+                    price: 29
                   </span>
                   <span className="rounded-[6px] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-ink">
-                    rating: 4.8/5
+                    type: SoftwareApplication
                   </span>
                 </div>
               )}
@@ -179,14 +178,14 @@ export function FeaturesSection() {
                 type="button"
                 aria-pressed={verified}
                 onClick={() => setVerified((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-[11px] font-medium transition-colors ${
                   verified
                     ? "border-success/40 bg-success/10 text-success"
                     : "border-line bg-canvas text-ink hover:border-accent/40"
                 }`}
               >
                 {verified ? <Check className="h-3.5 w-3.5" /> : null}
-                <span>{verified ? "Verified · +15 pts" : "Verify live"}</span>
+                <span>{verified ? "Example verified" : "Preview verification"}</span>
               </button>
             </div>
           </div>
@@ -195,7 +194,7 @@ export function FeaturesSection() {
           <div className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-6">
             <div>
               <div className="flex items-center justify-between">
-                <Badge tone="neutral" mono>04 · Outreach &amp; Trends</Badge>
+                <Badge tone="neutral">04 · Outreach &amp; trends</Badge>
                 <div className="flex gap-1.5 text-accent">
                   <Globe className="h-4 w-4" aria-hidden />
                   <LineChart className="h-4 w-4" aria-hidden />

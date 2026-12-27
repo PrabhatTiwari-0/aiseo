@@ -26,7 +26,7 @@ def _latin(text: str) -> str:
     return out.encode("latin-1", "replace").decode("latin-1")
 
 
-class _AISEOPdf(FPDF):
+class _OpticGeoPdf(FPDF):
     def footer(self) -> None:
         self.set_y(-13)
         self.set_font("Helvetica", "I", 8)
@@ -36,7 +36,7 @@ class _AISEOPdf(FPDF):
 
 def render_pdf_report(report: ScanReport) -> bytes:
     """Render a client-ready PDF Gap Report for sales sprints and executive reviews."""
-    pdf = _AISEOPdf()
+    pdf = _OpticGeoPdf()
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -47,7 +47,7 @@ def render_pdf_report(report: ScanReport) -> bytes:
     pdf.set_xy(14, 10)
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_text_color(244, 244, 245)
-    pdf.cell(0, 8, _latin(f"OpticGEO / GEO Gap Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, _latin(f"AI Visibility & Readiness Report: {report.brand_name}"), new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(14)
     pdf.set_font("Helvetica", "", 10)
@@ -61,13 +61,16 @@ def render_pdf_report(report: ScanReport) -> bytes:
     )
 
     # KPI Score Strip
+    from app.services.visibility import measured_report
+
+    report = measured_report(report)
     ta = report.technical_audit
     vis = report.visibility
     kpis = [
-        ("Overall OpticGEO", f"{report.overall_score}/100"),
+        ("Overall score", f"{report.overall_score}/100"),
         ("Tech Readiness", f"{ta.readiness_score}/100"),
-        ("AI Visibility", f"{vis.visibility_score}/100"),
-        ("Mention Rate", f"{vis.mention_rate_pct}%"),
+        ("AI Visibility", f"{vis.visibility_score}/100" if vis.visibility_score is not None else "N/A"),
+        ("Mention Rate", f"{vis.mention_rate_pct}%" if vis.visibility_score is not None else "N/A"),
     ]
     col_w = 44
     start_x = 14
@@ -115,6 +118,15 @@ def render_pdf_report(report: ScanReport) -> bytes:
         pdf.multi_cell(0, 4.5, _latin(f"{f.detail} Fix: {f.recommendation}"), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(1.5)
 
+    if ta.render_check.page_checks:
+        section_heading("Page checks (HTML only, separate from readiness)")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(31, 41, 55)
+        for check in ta.render_check.page_checks:
+            status = {"found": "Found", "review": "Review", "na": "Not applicable"}[check.state]
+            text = f"[{status}] {check.area} / {check.label} - {check.detail}. {check.fix}"
+            pdf.multi_cell(0, 5, _latin(text), new_x="LMARGIN", new_y="NEXT")
+
     # 2. Multi-Engine Breakdown & Share of Voice
     if vis.engine_breakdown:
         section_heading("2. AI Engine Visibility Breakdown")
@@ -150,11 +162,16 @@ def render_pdf_report(report: ScanReport) -> bytes:
             )
 
     # 3. Prompt & Citation Gap Matrix
-    section_heading("3. Buyer Prompt & Citation Matrix")
+    if vis.prompt_results:
+        section_heading("3. Measured buyer questions and citations")
+    else:
+        section_heading("AI visibility was not measured. This score covers site readiness only.")
     for probe in vis.prompt_results:
         status = f"Mentioned (#{probe.brand_rank})" if probe.brand_mentioned and probe.brand_rank else (
             "Mentioned" if probe.brand_mentioned else "ABSENT"
         )
+        if probe.runs > 1 and probe.mentioned_runs is not None:
+            status += f" - mentioned in {probe.mentioned_runs} of {probe.runs} answers"
         pdf.set_x(14)
         pdf.set_font("Helvetica", "B", 10)
         pdf.set_text_color(17, 24, 39)

@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { applyTheme, readDocumentTheme } from "@/lib/theme";
+
 import { worstLayerIndex } from "@/lib/layers";
 import { AUTH_TOKEN_KEY, EXAMPLE_SCAN_ID, type PlannedProbe, type ScanStageEvent } from "@/lib/api";
 
@@ -25,7 +27,6 @@ export type ActiveWorkspace =
   | "fixes";
 export type RenderDimension = "3d" | "2d";
 export type EngineFilter = "all" | "gemini" | "perplexity" | "openai";
-export type CameraPreset = "iso" | "top" | "reset";
 export type ThemeMode = "light" | "dark";
 export type ScanStep = "audit" | "visibility" | "fixes" | "done";
 
@@ -33,6 +34,26 @@ export interface ScanTarget {
   url: string;
   brandName: string;
   competitors: string[];
+}
+
+const SCAN_PREFILL_KEY = "aiseo.scanPrefill";
+
+function readStoredPrefill(): { url: string; brand: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SCAN_PREFILL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { url?: string; brand?: string };
+    return typeof parsed?.url === "string"
+      ? { url: parsed.url, brand: typeof parsed.brand === "string" ? parsed.brand : "" }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateScanPrefillFromSession(): { url: string; brand: string } | null {
+  return readStoredPrefill();
 }
 
 interface AiseoState {
@@ -45,8 +66,6 @@ interface AiseoState {
   activeWorkspace: ActiveWorkspace;
   renderDimension: RenderDimension;
   engineFilter: EngineFilter;
-  cameraPreset: CameraPreset;
-  cameraPresetTick: number;
   pullBackRevealTick: number;
   reducedMotion: boolean;
   commandOpen: boolean;
@@ -55,15 +74,12 @@ interface AiseoState {
   scanPrefill: { url: string; brand: string } | null;
   mobileSidebarOpen: boolean;
   user: UserProfile | null;
-  authModalOpen: boolean;
   upgradeModal: { open: boolean; requiredPlan?: PlanTier; reason?: string };
 
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
   selectedXRayLayer: number;
   requestedFixItem: ActionCategory | null;
-  /** Current step of the Answer Orbit guided tour (null = not touring). */
-  orbitTourStep: number | null;
 
   /** Live scan theatre state (see components/hud/LiveScanView). */
   liveScanOpen: boolean;
@@ -92,7 +108,6 @@ interface AiseoState {
   openFixItem: (cat: ActionCategory | null) => void;
   setRenderDimension: (dim: RenderDimension) => void;
   setEngineFilter: (filter: EngineFilter) => void;
-  triggerCameraPreset: (preset: CameraPreset) => void;
   triggerPullBackReveal: () => void;
   setReducedMotion: (val: boolean) => void;
   setCommandOpen: (open: boolean) => void;
@@ -100,12 +115,10 @@ interface AiseoState {
   setScanPrefill: (prefill: { url: string; brand: string } | null) => void;
   setMobileSidebarOpen: (open: boolean) => void;
   setAuthSession: (token: string | null, user: UserProfile | null) => void;
-  setAuthModalOpen: (open: boolean) => void;
   setUpgradeModal: (modal: { open: boolean; requiredPlan?: PlanTier; reason?: string }) => void;
   setSelectedNodeId: (id: string | null) => void;
   setHoveredNodeId: (id: string | null) => void;
   setSelectedXRayLayer: (layerIdx: number) => void;
-  setOrbitTourStep: (step: number | null) => void;
 
   startScanProgress: (target: ScanTarget) => void;
   setScanStage: (step: ScanStep, event: ScanStageEvent) => void;
@@ -122,12 +135,10 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   graph: null,
   history: [],
 
-  theme: "light",
+  theme: readDocumentTheme(),
   activeWorkspace: "overview",
   renderDimension: "2d",
   engineFilter: "all",
-  cameraPreset: "iso",
-  cameraPresetTick: 0,
   pullBackRevealTick: 0,
   reducedMotion: false,
   commandOpen: false,
@@ -136,14 +147,12 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   scanPrefill: null,
   mobileSidebarOpen: false,
   user: null,
-  authModalOpen: false,
   upgradeModal: { open: false },
 
   selectedNodeId: null,
   hoveredNodeId: null,
   selectedXRayLayer: 0,
   requestedFixItem: null,
-  orbitTourStep: null,
 
   liveScanOpen: false,
   isScanning: false,
@@ -160,7 +169,10 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   scanError: null,
   scanResult: null,
 
-  setTheme: (theme) => set({ theme }),
+  setTheme: (theme) => {
+    applyTheme(theme);
+    set({ theme });
+  },
   setHealth: (health) => set({ health }),
   setReportAndGraph: (report, graph) => {
     if (typeof window !== "undefined" && report.id !== EXAMPLE_SCAN_ID && report.brand_name) {
@@ -188,19 +200,26 @@ export const useAiseoStore = create<AiseoState>((set) => ({
   openFixItem: (requestedFixItem) => set({ activeWorkspace: "fixes", requestedFixItem }),
   setRenderDimension: (renderDimension) => set({ renderDimension }),
   setEngineFilter: (engineFilter) => set({ engineFilter }),
-  triggerCameraPreset: (cameraPreset) =>
-    set((s) => ({
-      cameraPreset,
-      cameraPresetTick: s.cameraPresetTick + 1,
-      ...(cameraPreset === "reset" ? { selectedNodeId: s.graph?.nodes[0]?.id ?? null } : {}),
-    })),
   triggerPullBackReveal: () =>
     set((s) => ({ pullBackRevealTick: s.pullBackRevealTick + 1 })),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   setScanModalOpen: (scanModalOpen, showKeys = false) =>
     set({ scanModalOpen, scanModalShowKeys: scanModalOpen ? showKeys : false }),
-  setScanPrefill: (scanPrefill) => set({ scanPrefill }),
+  setScanPrefill: (scanPrefill) => {
+    if (typeof window !== "undefined") {
+      try {
+        if (scanPrefill) {
+          window.sessionStorage.setItem(SCAN_PREFILL_KEY, JSON.stringify(scanPrefill));
+        } else {
+          window.sessionStorage.removeItem(SCAN_PREFILL_KEY);
+        }
+      } catch {
+        // Ignore storage errors in private browsing or restricted frames.
+      }
+    }
+    return set({ scanPrefill });
+  },
   setMobileSidebarOpen: (mobileSidebarOpen) => set({ mobileSidebarOpen }),
   setAuthSession: (token, user) => {
     if (typeof window !== "undefined") {
@@ -209,15 +228,21 @@ export const useAiseoStore = create<AiseoState>((set) => ({
     }
     set({ user });
   },
-  setAuthModalOpen: (authModalOpen) => set({ authModalOpen }),
   setUpgradeModal: (upgradeModal) => set({ upgradeModal }),
   setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
   setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),
   setSelectedXRayLayer: (selectedXRayLayer) => set({ selectedXRayLayer }),
-  setOrbitTourStep: (orbitTourStep) => set({ orbitTourStep }),
 
-  startScanProgress: (scanTarget) =>
-    set({
+  startScanProgress: (scanTarget) => {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(SCAN_PREFILL_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    return set({
+      scanPrefill: null,
       liveScanOpen: true,
       isScanning: true,
       scanTarget,
@@ -232,7 +257,8 @@ export const useAiseoStore = create<AiseoState>((set) => ({
       scanTotalPrompts: 0,
       scanError: null,
       scanResult: null,
-    }),
+    });
+  },
   setScanStage: (scanStep, event) =>
     set((state) => ({
       scanStep,

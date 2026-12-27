@@ -66,6 +66,98 @@ def compute_dom_diff_metrics(
     )
 
 
+async def _pipe_stream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    try:
+        while chunk := await reader.read(16384):
+            writer.write(chunk)
+            await writer.drain()
+    except (OSError, asyncio.CancelledError):
+        pass
+    finally:
+        try:
+            writer.close()
+        except OSError:
+            pass
+
+
+class _SSRFGuardProxy:
+    """Minimal HTTP/CONNECT proxy that blocks Chrome from navigating to non-public targets."""
+
+    def __init__(self) -> None:
+        self.blocked_non_public = False
+        self._server: asyncio.AbstractServer | None = None
+        self.port = 0
+
+    async def __aenter__(self) -> _SSRFGuardProxy:
+        self._server = await asyncio.start_server(self._handle_client, "127.0.0.1", 0)
+        sock = self._server.sockets[0]
+        self.port = int(sock.getsockname()[1])
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+
+    async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        from app.services.auditor import validate_public_url_async
+
+        try:
+            head = await reader.readuntil(b"\r\n\r\n")
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError):
+            writer.close()
+            return
+
+        first_line = head.split(b"\r\n", 1)[0].decode("latin1", errors="ignore")
+        parts = first_line.split()
+        if len(parts) < 2:
+            writer.close()
+            return
+        method, target = parts[0].upper(), parts[1]
+
+        if method == "CONNECT":
+            host, _, port_str = target.rpartition(":")
+            host = host.strip("[]") or target.strip("[]")
+            port = int(port_str) if port_str.isdigit() else 443
+            check_url = f"https://{host}"
+        else:
+            from urllib.parse import urlparse
+
+            parsed = urlparse(target)
+            host = parsed.hostname or ""
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            check_url = target
+
+        try:
+            await validate_public_url_async(check_url)
+        except ValueError:
+            self.blocked_non_public = True
+            writer.write(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+            await writer.drain()
+            writer.close()
+            return
+
+        try:
+            up_reader, up_writer = await asyncio.open_connection(host, port)
+        except OSError:
+            writer.write(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
+            await writer.drain()
+            writer.close()
+            return
+
+        if method == "CONNECT":
+            writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            await writer.drain()
+        else:
+            up_writer.write(head)
+            await up_writer.drain()
+
+        await asyncio.gather(
+            _pipe_stream(reader, up_writer),
+            _pipe_stream(up_reader, writer),
+        )
+
+
 async def diff_raw_vs_rendered(
     url: str,
     raw_word_count: int,
@@ -73,6 +165,18 @@ async def diff_raw_vs_rendered(
     timeout_seconds: float = 15.0,
 ) -> RenderDiffResult:
     """Dump hydrated DOM via headless Chrome and measure content invisible in raw HTML."""
+    from app.services.auditor import validate_public_url_async
+
+    try:
+        await validate_public_url_async(url)
+    except ValueError:
+        return RenderDiffResult(
+            checked=False,
+            engine="chrome-headless",
+            raw_word_count=raw_word_count,
+            error="Redirected to a non-public address.",
+        )
+
     chrome = find_chrome_binary()
     if not chrome:
         return RenderDiffResult(
@@ -81,28 +185,39 @@ async def diff_raw_vs_rendered(
             error="Headless Chrome binary not found locally.",
         )
 
-    proc = await asyncio.create_subprocess_exec(
-        chrome,
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--virtual-time-budget=3500",
-        "--dump-dom",
-        url,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-
-    try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_seconds)
-    except TimeoutError:
-        proc.kill()
-        return RenderDiffResult(
-            checked=False,
-            engine="chrome-headless",
-            raw_word_count=raw_word_count,
-            error=f"Headless render timed out after {timeout_seconds}s.",
+    async with _SSRFGuardProxy() as proxy:
+        proc = await asyncio.create_subprocess_exec(
+            chrome,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            f"--proxy-server=http://127.0.0.1:{proxy.port}",
+            "--proxy-bypass-list=<-loopback>",
+            "--virtual-time-budget=3500",
+            "--dump-dom",
+            url,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
+
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_seconds)
+        except TimeoutError:
+            proc.kill()
+            return RenderDiffResult(
+                checked=False,
+                engine="chrome-headless",
+                raw_word_count=raw_word_count,
+                error=f"Headless render timed out after {timeout_seconds}s.",
+            )
+
+        if proxy.blocked_non_public:
+            return RenderDiffResult(
+                checked=False,
+                engine="chrome-headless",
+                raw_word_count=raw_word_count,
+                error="Redirected to a non-public address.",
+            )
 
     if proc.returncode != 0 or not stdout:
         err_msg = stderr.decode("utf-8", errors="ignore").strip()[:200]

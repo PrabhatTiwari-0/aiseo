@@ -17,7 +17,9 @@ export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
     return "pass";
   };
 
-  const blockedCount = audit.crawler_statuses.filter((c) => c.status === "blocked").length;
+  const blockedCount = audit.crawler_statuses.filter(
+    (c) => c.purpose !== "training" && c.status === "blocked",
+  ).length;
 
   return [
     {
@@ -25,7 +27,9 @@ export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
       category: "crawlers",
       code: "01 // GATEKEEPER",
       title: "robots.txt AI Policies",
-      subtitle: blockedCount ? `${blockedCount} AI bot(s) blocked` : "All AI search bots permitted",
+      subtitle: blockedCount
+        ? `${blockedCount} AI search ${blockedCount === 1 ? "bot" : "bots"} blocked`
+        : "All AI search bots permitted",
       severity: findSeverity("crawlers"),
     },
     {
@@ -37,7 +41,7 @@ export function buildXRayLayers(audit: TechnicalAuditResult): XRayLayerInfo[] {
         ? `${audit.render_check.js_diff.hidden_pct}% hidden in JS`
         : audit.render_check.ssr_extractable
           ? `${audit.answer_first.word_count} SSR words extractable`
-          : "Low raw HTML / JS shell trap",
+          : "Check the page source",
       severity: findSeverity("rendering"),
     },
     {

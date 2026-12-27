@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from bs4 import BeautifulSoup
+
+from app.services.page_checks import inspect_page
 from app.models import (
+    SitemapCheck,
     AnswerFirstMetrics,
+    BrandTrendPoint,
     AnswerFirstRewrite,
     AuditFinding,
     CitedSource,
@@ -19,6 +24,7 @@ from app.models import (
     GraphNode,
     GraphPayload,
     LlmsTxtCheck,
+    OutreachTarget,
     PromptProbeResult,
     RenderCheck,
     ScanReport,
@@ -26,7 +32,19 @@ from app.models import (
     TechnicalAuditResult,
     VisibilityResult,
 )
+from app.services.auditor import sitemap_finding
 from app.services.scoring import compute_overall_score
+
+# Example sitemap: found, but not listed in robots.txt, so the finding shows an optional tip.
+_KOVA_SITEMAP = SitemapCheck(
+    checked=True,
+    exists=True,
+    url="https://kovacrm.com/sitemap.xml",
+    source="default location",
+    listed_in_robots=False,
+    url_count=48,
+    has_lastmod=True,
+)
 
 
 def build_citation_graph(report: ScanReport) -> GraphPayload:
@@ -157,6 +175,15 @@ def build_kova_sandbox_report() -> ScanReport:
         render_check=RenderCheck(
             status_code=200,
             final_url="https://kovacrm.com/",
+            # The sandbox demonstrates the same inspection logic on an illustrative page.
+            page_checks=inspect_page(BeautifulSoup(
+                '<html lang="en"><head><title>Kova CRM — Modern Revenue Pipelines</title>'
+                '<meta name="description" content="A CRM for modern revenue teams.">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<meta property="og:title" content="Kova CRM"></head>'
+                '<body><h1>Kova CRM</h1><img src="/tour.png">'
+                '<label>Work email<input type="email"></label></body></html>', "html.parser"
+            )),
             ssr_extractable=True,
             detected_spa_shell=False,
             meta_title="Kova CRM — Modern Revenue Pipelines",
@@ -165,43 +192,85 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         crawler_statuses=[
             CrawlerRuleStatus(
-                bot_name="OAI-SearchBot",
-                owner="OpenAI Search",
-                status="blocked",
-                matched_rule="User-agent: OAI-SearchBot -> Disallow: /",
-            ),
-            CrawlerRuleStatus(
-                bot_name="GPTBot",
-                owner="OpenAI Training/Crawl",
-                status="blocked",
-                matched_rule="User-agent: GPTBot -> Disallow: /",
-            ),
-            CrawlerRuleStatus(
-                bot_name="PerplexityBot",
-                owner="Perplexity AI",
+                bot_name="Googlebot",
+                owner="Google · Search & AI Overviews",
                 status="allowed",
                 matched_rule="User-agent: * (root '/' not restricted)",
-            ),
-            CrawlerRuleStatus(
-                bot_name="ClaudeBot",
-                owner="Anthropic Claude",
-                status="unspecified",
-                matched_rule="No matching rule (default allow)",
-            ),
-            CrawlerRuleStatus(
-                bot_name="Google-Extended",
-                owner="Google Gemini Grounding/AI",
-                status="allowed",
-                matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="search",
             ),
             CrawlerRuleStatus(
                 bot_name="Bingbot",
-                owner="Microsoft / ChatGPT Search Index",
+                owner="Microsoft · Bing, Copilot & ChatGPT index",
                 status="allowed",
                 matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="OAI-SearchBot",
+                owner="OpenAI · search results",
+                status="blocked",
+                matched_rule="User-agent: OAI-SearchBot -> Disallow: /",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="ChatGPT-User",
+                owner="OpenAI · live user browsing",
+                status="allowed",
+                matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="PerplexityBot",
+                owner="Perplexity · search index",
+                status="allowed",
+                matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="Perplexity-User",
+                owner="Perplexity · live user fetch",
+                status="allowed",
+                matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="Claude-SearchBot",
+                owner="Anthropic · search results",
+                status="unspecified",
+                matched_rule="No matching rule (default allow)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="Claude-User",
+                owner="Anthropic · live user fetch",
+                status="unspecified",
+                matched_rule="No matching rule (default allow)",
+                purpose="search",
+            ),
+            CrawlerRuleStatus(
+                bot_name="GPTBot",
+                owner="OpenAI · model training",
+                status="blocked",
+                matched_rule="User-agent: GPTBot -> Disallow: /",
+                purpose="training",
+            ),
+            CrawlerRuleStatus(
+                bot_name="ClaudeBot",
+                owner="Anthropic · model training",
+                status="unspecified",
+                matched_rule="No matching rule (default allow)",
+                purpose="training",
+            ),
+            CrawlerRuleStatus(
+                bot_name="Google-Extended",
+                owner="Google · Gemini model training",
+                status="allowed",
+                matched_rule="User-agent: * (root '/' not restricted)",
+                purpose="training",
             ),
         ],
         llms_txt=LlmsTxtCheck(exists=False, url="https://kovacrm.com/llms.txt"),
+        sitemap=_KOVA_SITEMAP,
         schema_check=SchemaCheck(
             found_types=["Organization"],
             block_count=1,
@@ -222,37 +291,38 @@ def build_kova_sandbox_report() -> ScanReport:
             AuditFinding(
                 category="crawlers",
                 severity="critical",
-                title="2 AI crawler(s) blocked in robots.txt",
-                detail="Blocked bots: OAI-SearchBot, GPTBot.",
+                title="1 AI search bot blocked in robots.txt",
+                detail="Blocked: OAI-SearchBot. (The training bot GPTBot is also blocked.)",
                 recommendation="Unblock OAI-SearchBot on public product, pricing, and docs routes.",
             ),
+            sitemap_finding(_KOVA_SITEMAP),
             AuditFinding(
                 category="schema",
                 severity="warning",
-                title="Partial JSON-LD schema coverage",
+                title="Some structured data is missing",
                 detail="Found: Organization. Missing: FAQPage, Product/SoftwareApplication.",
                 recommendation="Add SoftwareApplication with explicit $29/mo Offer and FAQPage schema.",
             ),
             AuditFinding(
                 category="llms_txt",
                 severity="warning",
-                title="Missing /llms.txt file",
-                detail="No file returned HTTP 200 at https://kovacrm.com/llms.txt.",
+                title="No /llms.txt",
+                detail="Nothing found at https://kovacrm.com/llms.txt.",
                 recommendation="Publish the generated /llms.txt at your domain root.",
             ),
             AuditFinding(
                 category="content",
                 severity="warning",
-                title="Content lacks Answer-First Q&A and pricing facts in plain HTML",
-                detail="Question H2/H3 ratio is 17%, tables: 0, pricing signals: no.",
-                recommendation="Add direct H2 answers for pricing ($29/user/mo) and comparison tables.",
+                title="Content is hard for AI to quote",
+                detail="Missing: question-style headings, pricing in the HTML, quotable facts.",
+                recommendation="Add buyer-question headings with direct answers, including pricing ($29/user/mo), and a comparison table.",
             ),
             AuditFinding(
                 category="rendering",
                 severity="pass",
-                title="Content is extractable from raw HTML (SSR/SSG)",
-                detail="Extracted 410 visible words without executing client-side JS.",
-                recommendation="Move pricing toggle copy into plain SSR HTML as well.",
+                title="AI bots can read this page without JavaScript",
+                detail="410 words are in the raw HTML the server sends.",
+                recommendation="Move the pricing toggle text into that HTML as well.",
             ),
         ],
         extracted_context=ExtractedSiteContext(
@@ -266,6 +336,7 @@ def build_kova_sandbox_report() -> ScanReport:
     prompts = [
         PromptProbeResult(
             prompt="Best CRM under $50/month for a 10-person remote team?",
+            web_search_queries=["best crm under $50 per user", "crm for small remote teams 2026", "affordable crm comparison"],
             engine="gemini",
             mode="demo",
             raw_answer=(
@@ -286,6 +357,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="Lightweight CRM for startups with 15-minute setup",
+            web_search_queries=["easy setup crm for startups", "lightweight crm reddit"],
             engine="perplexity",
             mode="demo",
             raw_answer=(
@@ -305,6 +377,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="How much does Kova CRM cost for 10 users?",
+            web_search_queries=["kova crm pricing", "kova crm price per user"],
             engine="openai",
             mode="demo",
             raw_answer=(
@@ -324,6 +397,7 @@ def build_kova_sandbox_report() -> ScanReport:
         ),
         PromptProbeResult(
             prompt="Kova CRM vs Pipedrive for B2B sales teams",
+            web_search_queries=["kova crm vs pipedrive", "pipedrive alternatives b2b"],
             engine="gemini",
             mode="demo",
             raw_answer=(
@@ -439,3 +513,77 @@ def build_kova_sandbox_report() -> ScanReport:
         visibility=visibility,
         fixes=fixes,
     )
+
+
+# Read-only pipeline stages shown on the example report, keyed by cited URL.
+_KOVA_OUTREACH_STAGES: dict[str, tuple[str, str]] = {
+    "https://www.g2.com/categories/crm": ("featured", "Example: listing updated with the new pricing tier."),
+    "https://www.reddit.com/r/SaaS/": ("featured", "Example: founder answered the thread with a demo link."),
+    "https://www.forbes.com/advisor/business/software/best-crm/": ("pitched", "Example: pitched the editor for the 2027 update."),
+    "https://www.capterra.com/customer-relationship-management-software/": ("pitched", "Example: review request sent to 20 customers."),
+}
+
+
+def build_kova_sandbox_outreach() -> list[OutreachTarget]:
+    """Return read-only outreach rows for the example report, built from its cited sources."""
+    report = build_kova_sandbox_report()
+    own_host = "kovacrm.com"
+    counts: dict[str, int] = defaultdict(int)
+    first_seen: dict[str, CitedSource] = {}
+    for probe in report.visibility.prompt_results:
+        for src in probe.cited_sources:
+            if src.domain.removeprefix("www.") == own_host:
+                continue
+            counts[src.url] += 1
+            first_seen.setdefault(src.url, src)
+    stage_order = {"featured": 0, "pitched": 1, "discovered": 2}
+
+    def rank(url: str) -> tuple[int, int, str]:
+        stage = _KOVA_OUTREACH_STAGES.get(url, ("discovered", ""))[0]
+        return (stage_order[stage], -counts[url], url)
+
+    rows: list[OutreachTarget] = []
+    for i, url in enumerate(sorted(counts, key=rank)[:6]):
+        count = counts[url]
+        src = first_seen[url]
+        status, notes = _KOVA_OUTREACH_STAGES.get(url, ("discovered", ""))
+        rows.append(
+            OutreachTarget(
+                id=f"kova-example-{i + 1}",
+                brand_name=report.brand_name,
+                domain=src.domain,
+                url=url,
+                title=src.title,
+                status=status,  # type: ignore[arg-type]
+                notes=notes,
+                citation_count=count,
+                last_scan_id=report.id,
+                updated_at=report.created_at,
+                source="answers",
+            )
+        )
+    return rows
+
+
+def build_kova_sandbox_trends() -> list[BrandTrendPoint]:
+    """Return a labelled three-scan history for the example report, ending at today's readiness."""
+    report = build_kova_sandbox_report()
+    current = report.technical_audit.readiness_score
+    history = [
+        ("kova-example-scan-1", "2026-11-13T12:00:00+00:00", max(0, current - 17)),
+        ("kova-example-scan-2", "2026-11-20T12:00:00+00:00", max(0, current - 8)),
+        (report.id, report.created_at, current),
+    ]
+    return [
+        BrandTrendPoint(
+            scan_id=scan_id,
+            created_at=created_at,
+            url=report.url,
+            overall_score=score,
+            readiness_score=score,
+            visibility_score=None,
+            mention_rate_pct=0.0,
+            mode="demo",
+        )
+        for scan_id, created_at, score in history
+    ]

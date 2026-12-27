@@ -37,7 +37,7 @@ const STEPS: Array<{ step: WizardStep; label: string }> = [
 const ENGINE_OPTIONS: Array<{ id: EngineChoice; label: string; blurb: string }> = [
   { id: "gemini", label: "Gemini", blurb: "Google Search AI grounding" },
   { id: "perplexity", label: "Perplexity", blurb: "Real-time cited web answers" },
-  { id: "openai", label: "OpenAI Search", blurb: "ChatGPT Search retrieval" },
+  { id: "openai", label: "ChatGPT", blurb: "OpenAI web search" },
 ];
 
 const PLAN_PROMPT_LIMIT: Record<PlanTier, number> = {
@@ -69,7 +69,6 @@ export function ScanWizard({
 }) {
   const searchParams = useSearchParams();
   const scanPrefill = useAiseoStore((s) => s.scanPrefill);
-  const setScanPrefill = useAiseoStore((s) => s.setScanPrefill);
   const scanModalShowKeys = useAiseoStore((s) => s.scanModalShowKeys);
   const health = useAiseoStore((s) => s.health);
   const user = useAiseoStore((s) => s.user);
@@ -79,6 +78,8 @@ export function ScanWizard({
 
   const planTier: PlanTier = user?.plan_tier ?? "free";
   const promptCap = PLAN_PROMPT_LIMIT[planTier] ?? 3;
+  // The server refuses the raw-vs-rendered comparison below Growth, so don't offer it as live.
+  const canJsDiff = planTier === "growth" || planTier === "agency";
 
   const [step, setStep] = useState<WizardStep>(1);
   const [url, setUrl] = useState("");
@@ -115,17 +116,16 @@ export function ScanWizard({
     }
   }, []);
 
-  // Sync URL/brand prefills from Hero -> Signup -> Workspace or direct ?url=...
+  // Sync URL/brand prefills from Hero -> Signup -> Workspace or sessionStorage across reloads.
   useEffect(() => {
     const fromStore = scanPrefill;
     const urlParam = searchParams.get("url");
-    if (fromStore) {
+    if (fromStore && !url) {
       setUrl(fromStore.url);
-      if (fromStore.brand) {
+      if (fromStore.brand && !brandTouched) {
         setBrandName(fromStore.brand);
         setBrandTouched(true);
       }
-      setScanPrefill(null);
       return;
     }
     if (urlParam && !url) {
@@ -133,7 +133,7 @@ export function ScanWizard({
       const guessed = guessBrand(urlParam);
       if (guessed && !brandTouched) setBrandName(guessed);
     }
-  }, [scanPrefill, setScanPrefill, searchParams, url, brandTouched]);
+  }, [scanPrefill, searchParams, url, brandTouched]);
 
   // If opened from "Connect engine", start on Step 4 with API key fields visible.
   useEffect(() => {
@@ -257,7 +257,7 @@ export function ScanWizard({
       competitors: Array.from(new Set(pendingComp)),
       prompts: selectedPrompts.slice(0, promptCap),
       engines,
-      check_js_diff: checkJsDiff,
+      check_js_diff: canJsDiff && checkJsDiff,
       use_cache: useCache,
       gemini_api_key: geminiKey.trim() || null,
       perplexity_api_key: perplexityKey.trim() || null,
@@ -268,8 +268,22 @@ export function ScanWizard({
 
   return (
     <div className="space-y-5">
+      <div className="space-y-2 sm:hidden">
+        <div className="flex justify-between gap-3 text-body-sm">
+          <span className="font-medium text-ink">{STEPS[step - 1].label}</span>
+          <span className="text-ink-2">Step {step} of {STEPS.length}</span>
+        </div>
+        <div className="flex gap-1.5" aria-hidden>
+          {STEPS.map((s) => <span key={s.step} className={`h-1 flex-1 rounded-full ${step >= s.step ? "bg-accent" : "bg-line"}`} />)}
+        </div>
+      </div>
+      {step === 1 && health && !anyEngineHasKey && (
+        <p className="rounded-control border border-line bg-subtle p-3 text-body-sm text-ink-2">
+          Your site check is live. AI answers will be simulated and won’t count as measured recommendations.
+        </p>
+      )}
       {/* 4-step progress indicator */}
-      <nav aria-label="Scan setup steps" className="grid grid-cols-4 gap-1.5">
+      <nav aria-label="Scan setup steps" className="hidden sm:grid sm:grid-cols-4 gap-1.5">
         {STEPS.map((s) => {
           const active = step === s.step;
           const done = step > s.step;
@@ -288,7 +302,7 @@ export function ScanWizard({
                     : "border-line bg-canvas text-ink-2 hover:text-ink"
               }`}
             >
-              <span className="flex items-center justify-between font-mono text-[10px] text-muted">
+              <span className="flex items-center justify-between text-[10px] text-muted">
                 <span>0{s.step}</span>
                 {done && <Check className="h-3 w-3 text-success" aria-hidden />}
               </span>
@@ -309,6 +323,10 @@ export function ScanWizard({
               <Input
                 id="wizard-url"
                 type="text"
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 autoFocus={mode === "inline"}
                 value={url}
@@ -426,7 +444,7 @@ export function ScanWizard({
               className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-canvas px-2.5 py-1 text-[12px] font-medium text-accent hover:border-accent/40 disabled:opacity-50"
             >
               {suggesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              <span>{suggesting ? "Suggesting..." : "Refresh suggestions"}</span>
+              <span>{suggesting ? "Suggesting…" : "Refresh suggestions"}</span>
             </button>
           </div>
 
@@ -484,7 +502,7 @@ export function ScanWizard({
           ) : (
             <p className="rounded-[8px] border border-dashed border-line px-3 py-2.5 text-[12px] text-ink-2">
               {suggesting
-                ? "Generating tailored buyer questions from your site..."
+                ? "Generating tailored buyer questions from your site…"
                 : "Leave unselected to auto-generate default buyer questions when the scan runs."}
             </p>
           )}
@@ -536,16 +554,16 @@ export function ScanWizard({
                         {opt.label}
                       </span>
                       {info.state === "locked" ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-muted">
                           <Lock className="h-3 w-3" aria-hidden />
                           {info.requiredPlan}
                         </span>
                       ) : info.state === "connected" || info.state === "session" ? (
-                        <span className="font-mono text-[10px] text-success">{info.label}</span>
+                        <span className="text-[10px] text-success">{info.label}</span>
                       ) : info.state === "simulated" ? (
-                        <span className="font-mono text-[10px] text-warning">{info.label}</span>
+                        <span className="text-[10px] text-warning">{info.label}</span>
                       ) : (
-                        <span className="font-mono text-[10px] text-muted">{info.label}</span>
+                        <span className="text-[10px] text-muted">{info.label}</span>
                       )}
                     </div>
                     <span className="text-[11px] text-ink-2">
@@ -567,14 +585,24 @@ export function ScanWizard({
           )}
 
           <div className="flex flex-wrap gap-4 text-[12px] text-ink-2">
-            <label className="flex cursor-pointer items-center gap-2">
+            <label
+              className={`flex items-center gap-2 ${canJsDiff ? "cursor-pointer" : "cursor-not-allowed text-muted"}`}
+              title={canJsDiff ? undefined : "Available on the Growth plan"}
+            >
               <input
                 type="checkbox"
-                checked={checkJsDiff}
+                checked={canJsDiff && checkJsDiff}
+                disabled={!canJsDiff}
                 onChange={(e) => setCheckJsDiff(e.target.checked)}
-                className="h-4 w-4 rounded border-line accent-accent"
+                className="h-4 w-4 rounded border-line accent-accent disabled:opacity-50"
               />
               <span>Compare raw HTML vs rendered page</span>
+              {!canJsDiff && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+                  <Lock className="h-3 w-3" aria-hidden />
+                  Growth
+                </span>
+              )}
             </label>
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -623,7 +651,7 @@ export function ScanWizard({
           ) : (
             <div className="flex items-center gap-2 rounded-[8px] border border-dashed border-line bg-canvas px-3 py-2 text-[12px] text-ink-2">
               <Lock className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
-              <span>Bring Your Own Key (BYOK) is available on Growth and Agency plans.</span>
+              <span>Using your own API keys is available on Growth and Agency plans.</span>
             </div>
           )}
         </div>

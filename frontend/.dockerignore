@@ -1,0 +1,9 @@
+# The image runs `npm ci` itself; never copy host (macOS) dependencies or builds over it.
+node_modules
+.next
+.next-preview
+*.tsbuildinfo
+npm-debug.log*
+# Local secrets must not be baked into the image.
+.env
+.env.*

@@ -39,6 +39,17 @@ class SQLiteScanRepository:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS diagnostics (
+                  scan_id TEXT PRIMARY KEY, started REAL DEFAULT 0, status TEXT DEFAULT 'idle',
+                  done INTEGER DEFAULT 0, result TEXT, token TEXT UNIQUE, origin TEXT
+                );
+                CREATE TABLE IF NOT EXISTS vitals (
+                  scan_id TEXT, name TEXT, device TEXT, metric_id TEXT, value REAL, at REAL,
+                  PRIMARY KEY(scan_id,name,metric_id)
+                );
+                CREATE INDEX IF NOT EXISTS vitals_window ON vitals(scan_id,at);
+            """)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS scans (
@@ -117,7 +128,13 @@ class SQLiteScanRepository:
                 )
                 """
             )
+            conn.execute("""CREATE TABLE IF NOT EXISTS daily_counts (
+                day TEXT, event TEXT, total INTEGER NOT NULL, PRIMARY KEY(day, event))""")
             user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+            for column in ("subscription_open", "billing_revision"):
+                if column not in user_cols:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_stripe_customer ON users(stripe_customer_id) WHERE stripe_customer_id != ''")
             if "token_version" not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1")
             conn.execute(
@@ -161,6 +178,13 @@ class SQLiteScanRepository:
                 )
                 """
             )
+            schedule_cols = {row["name"] for row in conn.execute("PRAGMA table_info(scheduled_scans)")}
+            from app.services.monitoring import initialize
+            initialize(conn)
+            for column in ("digest", "last_digest_at", "last_digest_score", "monitor_crawl", "last_result", "last_check"):
+                if column not in schedule_cols:
+                    conn.execute(f"ALTER TABLE scheduled_scans ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            conn.execute("DELETE FROM scheduled_scans WHERE TRIM(user_id) = ''")
             # Backfill legacy demo-only scans so overall == readiness and visibility_score is null (-1)
             legacy_demo = conn.execute(
                 "SELECT id, readiness_score, report_json FROM scans WHERE mode = 'demo' AND visibility_score != -1"
@@ -213,10 +237,12 @@ class SQLiteScanRepository:
                         (srow["id"], bdom),
                     )
 
-    def assign_scan_owner(self, scan_id: str, user_id: str) -> None:
+    def assign_scan_owner(self, scan_id: str, user_id: str, source: str = "manual") -> str | None:
         """Associate a saved scan with an authenticated user."""
         with self._connect() as conn:
+            from app.services.monitoring import record_page
             conn.execute("UPDATE scans SET user_id = ? WHERE id = ?", (user_id, scan_id))
+            return record_page(conn,scan_id,source)
 
     @staticmethod
     def _decode_visibility(val: int | None) -> int | None:
@@ -320,6 +346,10 @@ class SQLiteScanRepository:
     def delete(self, scan_id: str) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+            conn.execute("UPDATE observations SET alert='',previous=NULL WHERE previous IN (SELECT id FROM observations WHERE scan_id=?)", (scan_id,))
+            conn.execute("DELETE FROM observations WHERE scan_id=?", (scan_id,))
+            conn.execute("DELETE FROM diagnostics WHERE scan_id=?", (scan_id,))
+            conn.execute("DELETE FROM vitals WHERE scan_id=?", (scan_id,))
             conn.execute("DELETE FROM action_status WHERE scan_id = ?", (scan_id,))
             conn.execute("DELETE FROM outreach_targets WHERE last_scan_id = ?", (scan_id,))
         return cur.rowcount > 0
@@ -646,6 +676,30 @@ class SQLiteScanRepository:
             row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return dict(row) if row else None
 
+    def count_event(self, event: str) -> None:
+        with self._connect() as conn:
+            conn.execute("""INSERT INTO daily_counts VALUES(date('now'), ?, 1)
+                            ON CONFLICT(day, event) DO UPDATE SET total=total+1""", (event,))
+
+    def bind_customer(self, uid: str, customer: str) -> str:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET stripe_customer_id=? WHERE id=? AND stripe_customer_id=''",
+                         (customer, uid))
+            return conn.execute("SELECT stripe_customer_id FROM users WHERE id=?", (uid,)).fetchone()[0]
+
+    def billing_user(self, customer: str):
+        with self._connect() as conn:
+            return conn.execute("SELECT billing_revision FROM users WHERE stripe_customer_id=? AND stripe_customer_id!=''",
+                                (customer,)).fetchone()
+
+    def sync_subscription(self, customer: str, revision: int, tier: str, opened: bool) -> bool:
+        with self._connect() as conn:
+            return conn.execute(
+                """UPDATE users SET plan_tier=?, subscription_open=?, billing_revision=billing_revision+1
+                   WHERE stripe_customer_id=? AND billing_revision=? AND stripe_customer_id!=''""",
+                (tier, int(opened), customer, revision),
+            ).rowcount == 1
+
     def update_user_plan(self, user_id: str, plan_tier: str) -> dict[str, str] | None:
         """Update a user's active subscription tier."""
         with self._connect() as conn:
@@ -712,6 +766,7 @@ class SQLiteScanRepository:
         url: str,
         brand_name: str,
         cadence: str = "weekly",
+        monitor_crawl: bool = False,
     ) -> dict[str, str]:
         """Persist a recurring scan schedule for a brand."""
         now = datetime.now(UTC)
@@ -720,36 +775,50 @@ class SQLiteScanRepository:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO scheduled_scans (id, user_id, url, brand_name, cadence, next_run_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO scheduled_scans (id, user_id, url, brand_name, cadence, next_run_at, created_at, monitor_crawl)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (schedule_id, user_id, url, brand_name, cadence, next_run, now.isoformat()),
+                (schedule_id, user_id, url, brand_name, cadence, next_run, now.isoformat(), "yes" if monitor_crawl else ""),
             )
             row = conn.execute("SELECT * FROM scheduled_scans WHERE id = ?", (schedule_id,)).fetchone()
         return dict(row)
 
     def list_schedules(self, user_id: str = "") -> list[dict[str, str]]:
-        """List recurring scan schedules (scoped by user when provided)."""
+        """List recurring scan schedules owned by user_id."""
+        if not user_id:
+            return []
         with self._connect() as conn:
-            if user_id:
-                rows = conn.execute(
-                    "SELECT * FROM scheduled_scans WHERE user_id = ? ORDER BY created_at DESC",
-                    (user_id,),
-                ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM scheduled_scans ORDER BY created_at DESC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM scheduled_scans WHERE user_id = ? ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
         return [dict(r) for r in rows]
 
-    def delete_schedule(self, schedule_id: str, user_id: str = "") -> bool:
-        """Delete a recurring scan schedule."""
+    def set_digest(self, schedule_id: str, user_id: str, enabled: bool) -> bool:
         with self._connect() as conn:
-            if user_id:
-                cur = conn.execute(
-                    "DELETE FROM scheduled_scans WHERE id = ? AND user_id = ?",
-                    (schedule_id, user_id),
-                )
-            else:
-                cur = conn.execute("DELETE FROM scheduled_scans WHERE id = ?", (schedule_id,))
+            return conn.execute("UPDATE scheduled_scans SET digest=? WHERE id=? AND user_id=?",
+                                ("weekly" if enabled else "", schedule_id, user_id)).rowcount == 1
+
+    def record_digest(self, schedule_id: str, now: datetime, score: int) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE scheduled_scans SET last_digest_at=?, last_digest_score=? WHERE id=?",
+                         (now.isoformat(), str(score), schedule_id))
+
+    def delete_schedule(self, schedule_id: str, user_id: str = "") -> bool:
+        """Delete a recurring scan schedule owned by user_id."""
+        if not user_id:
+            return False
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM scheduled_scans WHERE id = ? AND user_id = ?",
+                (schedule_id, user_id),
+            )
+        return cur.rowcount > 0
+
+    def delete_orphaned_schedule(self, schedule_id: str) -> bool:
+        """Delete an orphaned scheduled scan row whose owner no longer exists."""
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM scheduled_scans WHERE id = ?", (schedule_id,))
         return cur.rowcount > 0
 
     def list_due_schedules(self, now_iso: str) -> list[dict[str, str]]:
@@ -770,3 +839,15 @@ class SQLiteScanRepository:
                 "UPDATE scheduled_scans SET next_run_at = ? WHERE id = ?",
                 (next_run, schedule_id),
             )
+
+    def claim_schedule(self, schedule: dict[str,str], now: datetime) -> bool:
+        """Compare and advance the due date in one write across scheduler workers."""
+        due=(now+timedelta(days=1 if schedule["cadence"]=="daily" else 7)).isoformat()
+        with self._connect() as db:
+            return db.execute("""UPDATE scheduled_scans SET next_run_at=?,last_check=?,last_result='running'
+                WHERE id=? AND user_id=? AND next_run_at=?""",
+                (due,now.isoformat(),schedule["id"],schedule["user_id"],schedule["next_run_at"])).rowcount==1
+
+    def schedule_result(self, sid: str, result: str) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE scheduled_scans SET last_result=? WHERE id=?",(result,sid))

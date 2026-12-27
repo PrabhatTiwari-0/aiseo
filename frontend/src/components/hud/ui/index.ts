@@ -10,3 +10,4 @@ export { Segmented, type SegmentedOption } from "./Segmented";
 export { SkeletonBlock, SkeletonTableRows, SkeletonTileRow } from "./Skeleton";
 export { StatusPill, type StatusPillTone } from "./StatusPill";
 export { ToastViewport, pushToast } from "./Toast";
+export { SimulatedBanner } from "./SimulatedBanner";

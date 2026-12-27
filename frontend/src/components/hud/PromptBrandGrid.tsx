@@ -49,7 +49,7 @@ export function PromptBrandGrid({ report }: { report: ScanReport }) {
         </h2>
         <EmptyState
           title="Visibility not measured"
-          body="Connect Gemini, Perplexity, or OpenAI to compare rankings across buyer questions."
+          body="Connect Gemini, Perplexity, or ChatGPT to compare rankings across buyer questions."
           ctaLabel="Connect engine"
           onCta={() => setScanModalOpen(true, true)}
           showEngines

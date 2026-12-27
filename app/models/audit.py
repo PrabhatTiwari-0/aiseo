@@ -14,6 +14,8 @@ class CrawlerRuleStatus(BaseModel):
     owner: str
     status: Literal["allowed", "blocked", "unspecified"]
     matched_rule: str = ""
+    purpose: Literal["search", "training"] = "search"
+    blocked_paths: list[str] = Field(default_factory=list)
 
 
 class RenderDiffResult(BaseModel):
@@ -29,6 +31,14 @@ class RenderDiffResult(BaseModel):
     error: str | None = None
 
 
+class PageCheck(BaseModel):
+    area: Literal["Search", "Accessibility", "Mobile", "Sharing"]
+    label: str
+    state: Literal["found", "review", "na"]
+    detail: str
+    fix: str = ""
+
+
 class RenderCheck(BaseModel):
     """Raw HTTP fetch and SSR extractability diagnostics."""
 
@@ -40,6 +50,7 @@ class RenderCheck(BaseModel):
     meta_title: str = ""
     meta_description: str = ""
     canonical_url: str = ""
+    page_checks: list[PageCheck] = Field(default_factory=list)
     js_diff: RenderDiffResult = Field(default_factory=RenderDiffResult)
 
 
@@ -52,6 +63,21 @@ class LlmsTxtCheck(BaseModel):
     has_h1: bool = False
     has_links: bool = False
     preview: str = ""
+
+
+class SitemapCheck(BaseModel):
+    """Whether AI and search crawlers can find a list of the site's pages (sitemap.xml)."""
+
+    checked: bool = False  # False on reports made before this check existed
+    exists: bool = False
+    url: str = ""
+    source: Literal["robots.txt", "default location", ""] = ""
+    listed_in_robots: bool = False
+    is_index: bool = False  # a sitemap index that points to other sitemaps
+    url_count: int = 0
+    count_is_partial: bool = False  # only the first part of a very large file was read
+    has_lastmod: bool = False
+    error: str | None = None
 
 
 class SchemaCheck(BaseModel):
@@ -76,6 +102,7 @@ class AnswerFirstMetrics(BaseModel):
     list_count: int = 0
     avg_paragraph_words: float = 0.0
     has_pricing_signals: bool = False
+    quotable_fact_count: int = 0
 
 
 class AuditFinding(BaseModel):
@@ -123,6 +150,7 @@ class TechnicalAuditResult(BaseModel):
     render_check: RenderCheck
     crawler_statuses: list[CrawlerRuleStatus] = Field(default_factory=list)
     llms_txt: LlmsTxtCheck
+    sitemap: SitemapCheck = Field(default_factory=SitemapCheck)
     schema_check: SchemaCheck
     answer_first: AnswerFirstMetrics
     findings: list[AuditFinding] = Field(default_factory=list)
@@ -158,6 +186,7 @@ class QuickAuditBot(BaseModel):
 
     name: str
     allowed: bool
+    purpose: Literal["search", "training"] = "search"
 
 
 class QuickAuditIssue(BaseModel):
@@ -182,4 +211,5 @@ class QuickAuditResponse(BaseModel):
     price_visible_in_html: bool
     title: str = ""
     h1: str = ""
+    page_checks: list[PageCheck] = Field(default_factory=list)
     top_issues: list[QuickAuditIssue] = Field(default_factory=list)

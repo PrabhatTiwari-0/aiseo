@@ -1,0 +1,20 @@
+# Backend build context (repo root). The Dockerfile only copies pyproject.toml,
+# uv.lock, README.md and app/, so keep everything else out of the upload.
+.git
+.venv
+**/__pycache__
+.pytest_cache
+.env
+.env.*
+!.env.example
+data
+*.db
+frontend
+docs
+tests
+.agent
+.agents
+.claude
+.codex
+.gemini
+.github

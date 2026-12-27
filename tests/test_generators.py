@@ -151,11 +151,15 @@ def test_heuristic_parse_answer_ranks_brands() -> None:
 
 
 def test_generated_robots_block_unblocks_every_audited_bot() -> None:
-    from app.services.auditor import AI_CRAWLERS, parse_robots_txt
+    from app.services.auditor import AI_SEARCH_CRAWLERS, parse_robots_txt
     from app.services.generators import generate_robots_txt_snippet
 
-    statuses = parse_robots_txt(generate_robots_txt_snippet())
-    assert {s.bot_name for s in statuses if s.status == "allowed"} == {name for name, _ in AI_CRAWLERS}
+    snippet = generate_robots_txt_snippet()
+    statuses = parse_robots_txt(snippet)
+    assert {s.bot_name for s in statuses if s.purpose == "search" and s.status == "allowed"} == {
+        name for name, _ in AI_SEARCH_CRAWLERS
+    }
+    assert "# Uncomment to allow your content to be used for AI model training." in snippet
 
 
 def test_extractor_keeps_whole_sentences_real_links_and_page_qa() -> None:

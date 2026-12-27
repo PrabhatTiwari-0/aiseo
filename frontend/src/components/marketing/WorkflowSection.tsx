@@ -1,137 +1,96 @@
 "use client";
 
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useRef, useState } from "react";
-
+import { useEffect, useRef } from "react";
 import { Container } from "@/components/layout/Container";
-import { DynamicScrollWorkflowScene } from "@/components/three/DynamicScenes";
-import { usePrefersReducedMotion } from "@/components/three/useScenePalette";
+import { useReadingStep } from "./useReadingStep";
 
-gsap.registerPlugin(ScrollTrigger);
-
-const STEPS = [
+const steps = [
   {
-    step: "01",
-    title: "Check if AI can read you",
-    summary: "Checks AI bots, JavaScript rendering, structured data, and /llms.txt.",
-    badge: "0–100",
+    title: "Inspect the original page",
+    body: "A visitor wants to know what Kova costs. The price is there, but the heading gives them no clue where to look.",
+    label: "Original page",
+    heading: "The essentials",
+    copy: "For small teams, the Starter plan is $29 a month.",
   },
   {
-    step: "02",
-    title: "Ask AI what your buyers ask",
-    summary: "See who gets recommended, at what position, and which sites AI cites.",
-    badge: "3 engines",
+    title: "Make the answer explicit",
+    body: "Use the question your customer would ask as the heading. Put the answer directly underneath it.",
+    label: "Suggested edit",
+    heading: "How much does Kova cost?",
+    copy: "Kova Starter costs $29 per month for small teams.",
   },
   {
-    step: "03",
-    title: "Fix it and get cited",
-    summary: "Ship copy-paste fixes, verify live, and pitch the sites AI trusts.",
-    badge: "1 click",
+    title: "Verify the published fix",
+    body: "Run a fresh check after publishing. Confirm that the heading and price are present in the HTML a crawler receives.",
+    label: "Example recheck",
+    heading: "Heading and price found",
+    copy: "The page contains both the question and the $29 monthly price. AI recommendations need a separate check.",
   },
 ];
 
-export function WorkflowSection() {
-  const reducedMotion = usePrefersReducedMotion();
-  const listRef = useRef<HTMLOListElement | null>(null);
-  const stepRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const progressRef = useRef(0);
-  const invalidateRef = useRef<(() => void) | null>(null);
-  const [active, setActive] = useState(0);
-
-  useEffect(() => {
-    if (reducedMotion || !listRef.current) {
-      progressRef.current = 0.5;
-      invalidateRef.current?.();
-      return;
-    }
-    const ctx = gsap.context(() => {
-      // Scene progress follows the step list while the scene card stays in view.
-      ScrollTrigger.create({
-        trigger: listRef.current,
-        start: "top 65%",
-        end: "bottom 55%",
-        scrub: 0.4,
-        onUpdate: (self) => {
-          progressRef.current = self.progress;
-          invalidateRef.current?.();
-        },
-      });
-      // The step crossing the middle of the screen is the active one.
-      stepRefs.current.forEach((el, i) => {
-        if (!el) return;
-        ScrollTrigger.create({
-          trigger: el,
-          start: "top 60%",
-          end: "bottom 60%",
-          onToggle: (self) => {
-            if (self.isActive) setActive(i);
-          },
-        });
-      });
-    });
-    return () => ctx.revert();
-  }, [reducedMotion]);
-
+function Example({ index }: { index: number }) {
+  const step = steps[index];
   return (
-    <section id="how-it-works" className="border-t border-line bg-surface py-20 sm:py-24">
+    <div className="audit-sheet reading-frame">
+      <header><span className="sheet-label">Kova / Pricing</span><strong className="text-sm">{step.label}</strong></header>
+      <p className="mt-7 text-2xl font-semibold leading-tight tracking-tight">{step.heading}</p>
+      <p className="mt-3 leading-relaxed">{step.copy}</p>
+    </div>
+  );
+}
+
+export function WorkflowSection() {
+  const { active, list } = useReadingStep();
+  const stage = useRef<HTMLDivElement>(null);
+  const previous = useRef(0);
+  useEffect(() => {
+    const node = stage.current;
+    if (!node) return;
+    const media = window.matchMedia("(min-width: 1024px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)");
+    let dispose: (() => void) | undefined;
+    let stopped = false;
+    const animate = async () => {
+      dispose?.();
+      if (!media.matches) return;
+      const { gsap } = await import("gsap");
+      if (stopped || !media.matches) return;
+      const context = gsap.context(() => {
+        gsap.from(".reading-frame", { y: 12, rotationX: -5, transformPerspective: 850, duration: 0.38, ease: "power2.out", clearProps: "transform" });
+        gsap.fromTo(".reading-progress", {scaleX: previous.current}, {scaleX: (active + 1) / steps.length, duration: 0.38, ease: "power2.out"});
+        previous.current = (active + 1) / steps.length;
+      }, node);
+      dispose = () => context.revert();
+    };
+    media.addEventListener("change", animate);
+    void animate();
+    return () => {
+      stopped = true;
+      media.removeEventListener("change", animate);
+      dispose?.();
+    };
+  }, [active]);
+  return (
+    <section id="how-it-works" className="border-t border-line py-12 lg:py-20">
       <Container>
-        <div className="max-w-2xl">
-          <h2 className="font-display text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[42px]">
-            From diagnostic scan to deployable fixes in one workflow.
-          </h2>
-        </div>
-
-        <div className="mt-10 grid items-start gap-10 lg:grid-cols-12">
-          {/* Scene: sticky isometric flyover on desktop */}
-          <div className="hidden md:block lg:order-2 lg:col-span-6">
-            <div className="lg:sticky lg:top-24">
-              <DynamicScrollWorkflowScene
-                activeStep={active}
-                progressRef={progressRef}
-                invalidateRef={invalidateRef}
-              />
-              <ol className="mt-3 flex items-center justify-center gap-2" aria-hidden>
-                {STEPS.map((item, i) => (
-                  <li
-                    key={item.step}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      i === active ? "w-6 bg-accent" : "w-1.5 bg-line"
-                    }`}
-                  />
-                ))}
-              </ol>
-            </div>
-          </div>
-
-          <ol ref={listRef} className="divide-y divide-line border-y border-line lg:order-1 lg:col-span-6">
-            {STEPS.map((item, i) => {
-              const isActive = reducedMotion || i === active;
-              return (
-                <li
-                  key={item.step}
-                  ref={(el) => {
-                    stepRefs.current[i] = el;
-                  }}
-                  aria-current={!reducedMotion && i === active ? "step" : undefined}
-                  className={`py-8 transition-opacity duration-300 lg:py-12 ${
-                    isActive ? "opacity-100" : "lg:opacity-35"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-3">
-                      <span className="font-mono text-[13px] font-semibold text-accent">{item.step}</span>
-                      <h3 className="text-[20px] font-medium text-ink">{item.title}</h3>
-                    </div>
-                    <span className="rounded-[6px] border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-2">
-                      {item.badge}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-[14px] leading-relaxed text-ink-2">{item.summary}</p>
-                </li>
-              );
-            })}
+        <p className="mb-3 font-mono text-xs uppercase tracking-widest text-success-ink">Worked example · Kova CRM</p>
+        <h2 className="text-4xl font-medium tracking-tight sm:text-5xl">How the audit works</h2>
+        <div className="mt-8 grid gap-x-16 lg:grid-cols-2">
+          <ol ref={list}>
+            {steps.map((step, i) => (
+              <li key={step.title} className="reading-step border-t border-line py-7" data-current={i === active}>
+                <span className="font-mono text-sm text-success-ink">0{i + 1} / 03</span>
+                <h3 className="mb-3 mt-4 text-2xl font-medium tracking-tight sm:text-3xl">{step.title}</h3>
+                <p className="max-w-md leading-relaxed text-ink-2">{step.body}</p>
+                <div className="reading-inline mt-6"><Example index={i} /></div>
+              </li>
+            ))}
           </ol>
+          <div ref={stage} className="reading-stage" aria-hidden="true">
+            <div className="mb-3 h-1 overflow-hidden rounded-full bg-line">
+              <div className="reading-progress h-full origin-left bg-accent" style={{ transform: "scaleX(0)" }} />
+            </div>
+            <Example key={active} index={active} />
+          </div>
         </div>
       </Container>
     </section>

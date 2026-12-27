@@ -1,4 +1,3 @@
-import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { KpiTile, type KpiTileProps } from "@/components/hud/ui/KpiTile";
@@ -19,20 +18,14 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={`space-y-4 ${className}`}>
+    <header className={`workspace-heading space-y-4 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-title text-ink">{title}</h1>
-          {badge}
-          {tooltip && (
-            <span
-              title={tooltip}
-              aria-label={tooltip}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-neutral-subtle hover:text-ink"
-            >
-              <Info className="h-4 w-4" aria-hidden />
-            </span>
-          )}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-title text-ink">{title}</h1>
+            {badge}
+          </div>
+          {tooltip && <p className="mt-1 max-w-prose text-sm text-ink-2">{tooltip}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

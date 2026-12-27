@@ -16,6 +16,7 @@ import {
   StatusPill,
 } from "@/components/hud/ui";
 import { useScan } from "@/hooks/useScan";
+import { RepeatCount } from "@/lib/answerText";
 import { LAYER_META, LAYER_ORDER, layerScore, severity, visibilityState } from "@/lib/layers";
 import { useAiseoStore, type ScanStep } from "@/store/useAiseoStore";
 import type { PromptProbeResult } from "@/types/aiseo";
@@ -122,24 +123,25 @@ export function LiveScanView() {
       : "measured";
   const isSimulated = visState === "simulated";
   const probesForSummary = scanResult ? scanResult.visibility.prompt_results : completedProbes;
-  const mentionedCount = probesForSummary.filter((p) => p.brand_mentioned).length;
+  const measured = probesForSummary.filter(p => p.mode !== "demo" && !p.error);
+  const mentionedCount = measured.filter((p) => p.brand_mentioned).length;
   const readiness = scanResult
     ? scanResult.technical_audit.readiness_score
     : liveAudit?.readiness_score ?? null;
 
   const kpis: KpiTileProps[] = isDone && scanResult
-    ? isSimulated
+    ? visState !== "measured"
       ? [
           {
             label: "Site readiness",
             value: scanResult.technical_audit.readiness_score,
             suffix: "/100",
-            sublabel: "Overall uses readiness only",
+            sublabel: "Based on your website",
           },
           {
-            label: "Mentioned in",
-            value: `${mentionedCount} of ${probesForSummary.length}`,
-            status: mentionedCount > 0 ? "success" : "error",
+            label: "AI visibility",
+            value: "Not measured",
+            sublabel: isSimulated ? "Sample answers only" : "No successful answers",
           },
         ]
       : [
@@ -155,7 +157,7 @@ export function LiveScanView() {
           },
           {
             label: "Mentioned in",
-            value: `${mentionedCount} of ${probesForSummary.length}`,
+            value: `${mentionedCount} of ${measured.length}`,
             status: mentionedCount > 0 ? "success" : "error",
           },
         ]
@@ -192,14 +194,17 @@ export function LiveScanView() {
       header: "You",
       width: "140px",
       render: (r) =>
-        r.probe.error ? (
+        r.probe.mode === "demo" ? <StatusPill tone="simulated">Simulated</StatusPill> : r.probe.error ? (
           <StatusPill tone="warning">Failed</StatusPill>
-        ) : r.probe.brand_mentioned ? (
-          <StatusPill tone="success">
-            {r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}
-          </StatusPill>
         ) : (
-          <StatusPill tone="error">Not mentioned</StatusPill>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {r.probe.brand_mentioned ? (
+              <StatusPill tone="success">{r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}</StatusPill>
+            ) : (
+              <StatusPill tone="error">Not mentioned</StatusPill>
+            )}
+            <RepeatCount probe={r.probe} compact />
+          </span>
         ),
     },
     {

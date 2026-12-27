@@ -5,11 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { AnswersView } from "@/components/hud/AnswersView";
 import { AppSidebar } from "@/components/hud/AppSidebar";
-import { AuthModal } from "@/components/hud/AuthModal";
 import { CommandBar } from "@/components/hud/CommandBar";
 import { FirstAuditView } from "@/components/hud/FirstAuditView";
 import { FixesStudio } from "@/components/hud/FixesStudio";
 import { LiveScanView } from "@/components/hud/LiveScanView";
+import { LensGuide } from "@/components/lens/LensGuide";
 import { OutreachBoard } from "@/components/hud/OutreachBoard";
 import { OverviewView } from "@/components/hud/OverviewView";
 import { ScanModal } from "@/components/hud/ScanModal";
@@ -20,7 +20,7 @@ import { SkeletonTableRows, SkeletonTileRow } from "@/components/hud/ui/Skeleton
 import { ToastViewport } from "@/components/hud/ui/Toast";
 import { UpgradeModal } from "@/components/hud/UpgradeModal";
 import { EXAMPLE_SCAN_ID, fetchHealth, fetchHistory, fetchMe, fetchSandbox, fetchScanWithGraph, getStoredToken } from "@/lib/api";
-import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
+import { hydrateScanPrefillFromSession, useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
 import type { ActionCategory } from "@/types/aiseo";
 
 const TAB_ALIASES: Record<string, ActiveWorkspace> = {
@@ -164,18 +164,37 @@ function WorkspaceShell() {
     };
   }, [scanParam, setReportAndGraph]);
 
-  // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...).
+  // Prefill onboarding / ScanModal when arriving from Hero or Signup (?url=...),
+  // or restore any unsent sessionStorage prefill across page reloads.
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setScanModalOpen(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("new");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [searchParams, setScanModalOpen]);
+
   const urlParam = searchParams.get("url");
   useEffect(() => {
-    if (!urlParam) return;
-    setScanPrefill({ url: urlParam, brand: guessBrandFromUrl(urlParam) });
-    if (useAiseoStore.getState().report) {
-      setScanModalOpen(true);
+    if (urlParam) {
+      setScanPrefill({ url: urlParam, brand: guessBrandFromUrl(urlParam) });
+      if (useAiseoStore.getState().report) {
+        setScanModalOpen(true);
+      }
+      const params = new URLSearchParams(window.location.search);
+      params.delete("url");
+      params.delete("new");
+      const qs = params.toString();
+      router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+      return;
     }
-    const params = new URLSearchParams(window.location.search);
-    params.delete("url");
-    const qs = params.toString();
-    router.replace(qs ? `/workspace?${qs}` : "/workspace", { scroll: false });
+    if (!useAiseoStore.getState().scanPrefill) {
+      const stored = hydrateScanPrefillFromSession();
+      if (stored) {
+        setScanPrefill(stored);
+      }
+    }
   }, [urlParam, setScanPrefill, setScanModalOpen, router]);
 
   // Keep the address bar in sync with what's on screen, so refresh and shared links work.
@@ -194,6 +213,10 @@ function WorkspaceShell() {
       return;
     }
     params.delete("url");
+    if (activeWorkspace !== "trends" || params.get("scan") !== reportId) {
+      params.delete("after");
+      params.delete("kind");
+    }
     params.set("scan", reportId);
     params.set("tab", canonicalTab);
     if (desiredItem) params.set("item", desiredItem);
@@ -260,7 +283,7 @@ function WorkspaceShell() {
         )}
 
         {liveScanOpen ? (
-          <main className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
+          <main key="live-scan" className="flex-1 overflow-y-auto bg-canvas pb-16 md:pb-0">
             <LiveScanView />
           </main>
         ) : noScans && !report ? (
@@ -284,7 +307,7 @@ function WorkspaceShell() {
 
             {activeWorkspace === "constellation" && (
               <div key="constellation" className="flex-1 overflow-y-auto bg-canvas">
-                <AnswersView report={report} graph={graph} />
+                <AnswersView report={report} />
               </div>
             )}
 
@@ -313,8 +336,8 @@ function WorkspaceShell() {
             )}
           </main>
         )}
-        <AuthModal />
         <UpgradeModal />
+        <LensGuide />
         <ToastViewport />
       </div>
     </div>
@@ -325,7 +348,7 @@ export default function WorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas font-mono text-xs text-muted">
+        <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted">
           Initializing workspace...
         </div>
       }

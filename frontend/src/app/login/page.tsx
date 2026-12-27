@@ -2,7 +2,7 @@
 
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell, DefaultAuthAside } from "@/components/auth/AuthShell";
@@ -14,11 +14,13 @@ import type { PlanTier } from "@/types/aiseo";
 const PAID_PLANS = new Set<PlanTier>(["starter", "growth", "agency"]);
 
 function LoginContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get("url");
   const planParam = searchParams.get("plan") as PlanTier | null;
   const resetSuccess = searchParams.get("reset") === "1";
+  // Where to return after signing in (e.g. the workspace view the visitor was on). Same-site paths only.
+  const rawNext = searchParams.get("next");
+  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("\\") ? rawNext : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,15 +48,15 @@ function LoginContent() {
         window.localStorage.setItem(AUTH_TOKEN_KEY, res.access_token);
       }
       if (planParam && PAID_PLANS.has(planParam)) {
-        const checkoutUrl = await startStripeCheckout(planParam).catch(() => null);
+        const checkoutUrl = await startStripeCheckout(planParam, searchParams.get("annual") === "1").catch(() => null);
         if (checkoutUrl && typeof window !== "undefined") {
           window.location.href = checkoutUrl;
           return;
         }
-        router.push(`/workspace?plan=${encodeURIComponent(planParam)}`);
+        window.location.replace("/workspace/settings#billing");
         return;
       }
-      router.push(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : "/workspace");
+      window.location.replace(nextUrl ? `/workspace?url=${encodeURIComponent(nextUrl)}` : (nextPath ?? "/workspace"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid email or password.");
     } finally {
@@ -63,12 +65,9 @@ function LoginContent() {
   };
 
   const aside = lastBrand ? (
-    <div className="space-y-2">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-[#34D399]">
-        Welcome back
-      </div>
-      <div className="text-[22px] font-semibold tracking-tight text-[#F4F5F4]">{lastBrand}</div>
-      <p className="text-[13.5px] leading-relaxed text-[#D4D4D8]">
+    <div>
+      <h2 className="font-display text-[22px] font-medium leading-tight tracking-[-0.03em] text-ink">{lastBrand}</h2>
+      <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
         Sign in to resume tracking your scans, verified readiness gains, and outreach pipeline.
       </p>
     </div>
@@ -91,15 +90,16 @@ function LoginContent() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-ink">
-            Work email
+            Email
           </label>
           <Input
             id="login-email"
             type="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="founder@company.com"
+            placeholder="you@yourbusiness.com"
             autoComplete="email"
           />
         </div>
@@ -132,7 +132,7 @@ function LoginContent() {
 
         <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{loading ? "Signing in..." : "Sign in"}</span>
+          <span>{loading ? "Signing in…" : "Sign in"}</span>
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
 
@@ -143,8 +143,10 @@ function LoginContent() {
               nextUrl
                 ? `/signup?url=${encodeURIComponent(nextUrl)}`
                 : planParam
-                  ? `/signup?plan=${encodeURIComponent(planParam)}`
-                  : "/signup"
+                  ? `/signup?plan=${encodeURIComponent(planParam)}${searchParams.get("annual") === "1" ? "&annual=1" : ""}`
+                  : nextPath
+                    ? `/signup?next=${encodeURIComponent(nextPath)}`
+                    : "/signup"
             }
             className="font-medium text-accent hover:underline"
           >

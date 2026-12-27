@@ -51,17 +51,29 @@ def _guide(category: ActionCategory, report: ScanReport) -> _Guide:
     origin = _origin(report.url)
 
     if category == "crawlers":
-        blocked = [c for c in audit.crawler_statuses if c.status == "blocked"]
-        names = ", ".join(c.bot_name for c in blocked) or "the blocked AI bots"
-        example = next((c.matched_rule for c in blocked if c.matched_rule), "")
+        search_bots = [c for c in audit.crawler_statuses if c.purpose != "training"] or list(audit.crawler_statuses)
+        blocked = [c for c in search_bots if c.status == "blocked"]
+        path_blocked = [c for c in search_bots if c.status != "blocked" and c.blocked_paths]
+        if blocked:
+            names = ", ".join(c.bot_name for c in blocked)
+            example = next((c.matched_rule for c in blocked if c.matched_rule), "")
+            rule_step = (
+                f"Remove the rules that block {names}"
+                + (f" (for example `{example}`)." if example else ".")
+            )
+        elif path_blocked:
+            names = ", ".join(c.bot_name for c in path_blocked)
+            paths = ", ".join(dict.fromkeys(p for c in path_blocked for p in c.blocked_paths))
+            rule_step = f"Allow {names} on {paths}."
+        else:
+            rule_step = "Verify search crawler rules on public pages."
         return _Guide(
-            title="Let AI crawlers into your site",
+            title="Let AI search bots into your site",
             effort="5 min",
             steps=[
                 f"Open {origin}/robots.txt.",
-                f"Remove the rules that block {names}"
-                + (f" (for example `{example}`)." if example else "."),
-                "Add the allow block below and deploy.",
+                rule_step,
+                "Add the search-bot allow block below and deploy.",
             ],
             fix_keys=["robots_txt_snippet"],
         )

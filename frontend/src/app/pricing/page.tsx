@@ -18,7 +18,7 @@ const BILLING_FAQ = [
   },
   {
     q: "What happens when I use simulated mode vs connected engines?",
-    a: "Simulated mode lets you preview the workflow without API keys and is always labeled Simulated. Live checks query Google Gemini, Perplexity, or OpenAI Search depending on your plan.",
+    a: "Simulated mode lets you preview the workflow without API keys and is always labeled Simulated. Live checks ask Google Gemini, Perplexity, or ChatGPT depending on your plan.",
   },
   {
     q: "How does Bring-Your-Own-Key (BYOK) work on Growth and Agency?",
@@ -26,7 +26,7 @@ const BILLING_FAQ = [
   },
   {
     q: "Can I switch plans or cancel anytime?",
-    a: "Yes. You can upgrade or switch tiers directly from your workspace billing modal, and you can cancel future renewals before your next billing date.",
+    a: "When billing is available, you can manage your subscription in Workspace settings and cancel renewal before the next billing date.",
   },
 ];
 

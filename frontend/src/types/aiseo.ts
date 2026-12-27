@@ -11,6 +11,8 @@ export interface CrawlerRuleStatus {
   owner: string;
   status: CrawlerStatus;
   matched_rule: string;
+  purpose?: "search" | "training";
+  blocked_paths?: string[];
 }
 
 export interface RenderDiffResult {
@@ -24,7 +26,16 @@ export interface RenderDiffResult {
   error?: string | null;
 }
 
+export interface PageCheck {
+  area: "Search" | "Accessibility" | "Mobile" | "Sharing";
+  label: string;
+  state: "found" | "review" | "na";
+  detail: string;
+  fix: string;
+}
+
 export interface RenderCheck {
+  page_checks?: PageCheck[];
   status_code: number | null;
   final_url: string;
   fetch_error: string | null;
@@ -45,6 +56,20 @@ export interface LlmsTxtCheck {
   preview: string;
 }
 
+export interface SitemapCheck {
+  /** False on reports made before the sitemap check existed. */
+  checked: boolean;
+  exists: boolean;
+  url: string;
+  source: "robots.txt" | "default location" | "";
+  listed_in_robots: boolean;
+  is_index: boolean;
+  url_count: number;
+  count_is_partial: boolean;
+  has_lastmod: boolean;
+  error?: string | null;
+}
+
 export interface SchemaCheck {
   found_types: string[];
   block_count: number;
@@ -63,6 +88,7 @@ export interface AnswerFirstMetrics {
   list_count: number;
   avg_paragraph_words: number;
   has_pricing_signals: boolean;
+  quotable_fact_count?: number;
 }
 
 export interface AuditFinding {
@@ -86,6 +112,7 @@ export interface TechnicalAuditResult {
   render_check: RenderCheck;
   crawler_statuses: CrawlerRuleStatus[];
   llms_txt: LlmsTxtCheck;
+  sitemap?: SitemapCheck;
   schema_check: SchemaCheck;
   answer_first: AnswerFirstMetrics;
   findings: AuditFinding[];
@@ -114,6 +141,10 @@ export interface PromptProbeResult {
   web_search_queries: string[];
   cached?: boolean;
   error?: string | null;
+  /** How many times this question was asked (AI answers vary between asks). */
+  runs?: number;
+  /** How many of those answers mentioned the brand. */
+  mentioned_runs?: number | null;
 }
 
 export interface EngineSummary {
@@ -234,6 +265,8 @@ export interface ScanRequestPayload {
 }
 
 export interface HealthStatus {
+  email_ready?: boolean;
+  billing_ready?: boolean;
   status: string;
   gemini_configured: boolean;
   gemini_model: string;
@@ -314,12 +347,19 @@ export interface VerifyResponse {
 export type PlanTier = "free" | "starter" | "growth" | "agency";
 
 export interface UserProfile {
+  subscription_open?: boolean;
   id: string;
   email: string;
   name: string;
   plan_tier: PlanTier;
   scans_used_this_month: number;
   monthly_scan_quota: number;
+  probes_used_this_month?: number;
+  monthly_probe_quota?: number;
+  scheduled_brands?: number;
+  max_brands?: number;
+  /** First day of next UTC month (ISO date), when monthly counts reset. */
+  usage_resets_at?: string;
   created_at: string;
 }
 
@@ -330,6 +370,7 @@ export interface AuthResponse {
 }
 
 export interface BillingPlan {
+  billing_ready?: boolean;
   tier: PlanTier;
   monthly_price_usd: number;
   annual_price_usd: number;
@@ -345,11 +386,12 @@ export interface BillingPlan {
 }
 
 export interface QuickAuditResponse {
+  page_checks?: PageCheck[];
   url: string;
   final_url: string;
   readiness_score: number;
   score_breakdown: ScoreComponent[];
-  bots: Array<{ name: string; allowed: boolean }>;
+  bots: Array<{ name: string; allowed: boolean; purpose?: "search" | "training" }>;
   has_llms_txt: boolean;
   jsonld_types: string[];
   price_visible_in_html: boolean;

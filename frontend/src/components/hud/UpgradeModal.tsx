@@ -1,6 +1,8 @@
 "use client";
 
+import { supportEmail } from "@/lib/site";
 import { Check, Loader2, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/Badge";
@@ -38,9 +40,10 @@ const UPGRADE_TIERS: Array<{
 
 export function UpgradeModal() {
   const modal = useAiseoStore((s) => s.upgradeModal);
+  const billingReady = useAiseoStore((s) => s.health?.billing_ready);
   const user = useAiseoStore((s) => s.user);
   const setUpgradeModal = useAiseoStore((s) => s.setUpgradeModal);
-  const setAuthModalOpen = useAiseoStore((s) => s.setAuthModalOpen);
+  const router = useRouter();
 
   const [loadingTier, setLoadingTier] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +56,9 @@ export function UpgradeModal() {
 
   const handleUpgrade = async (tier: PlanTier) => {
     if (!user) {
+      // Not signed in: create an account on the full page, which then continues to checkout for this plan.
       close();
-      setAuthModalOpen(true);
+      router.push(`/signup?plan=${encodeURIComponent(tier)}`);
       return;
     }
     setLoadingTier(tier);
@@ -78,7 +82,7 @@ export function UpgradeModal() {
     <Dialog
       open={modal.open}
       onClose={close}
-      title="Upgrade your OpticGEO plan"
+      title={billingReady ? "Upgrade your OpticGEO plan" : "Paid plans are coming after beta"}
       description={
         modal.reason ||
         "Unlock multi-engine AI probes, headless JS-vs-HTML diffing, and higher scan quotas."
@@ -98,9 +102,9 @@ export function UpgradeModal() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-semibold text-ink">{item.name}</span>
-                  <span className="font-mono text-[13px] text-accent">{item.price}</span>
+                  <span className="text-[13px] text-accent">{item.price}</span>
                   {isRecommended && (
-                    <Badge tone="accent" mono>
+                    <Badge tone="accent">
                       <Sparkles className="mr-1 h-3 w-3" />
                       Required
                     </Badge>
@@ -110,11 +114,11 @@ export function UpgradeModal() {
                   type="button"
                   size="sm"
                   variant={isRecommended ? "primary" : "secondary"}
-                  disabled={isCurrent || loadingTier !== null}
+                  disabled={!billingReady || isCurrent || loadingTier !== null}
                   onClick={() => handleUpgrade(item.tier)}
                 >
                   {loadingTier === item.tier && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{isCurrent ? "Current Plan" : user ? `Switch to ${item.name}` : "Sign in to Upgrade"}</span>
+                  <span>{isCurrent ? "Current Plan" : !billingReady ? "Coming after beta" : user ? `Switch to ${item.name}` : "Sign in to Upgrade"}</span>
                 </Button>
               </div>
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
@@ -132,7 +136,7 @@ export function UpgradeModal() {
         {billingUnconfigured && (
           <div className="rounded-[8px] border border-line bg-subtle px-3 py-2 text-[12px] text-ink-2">
             Billing isn&apos;t configured yet.{" "}
-            <a href="mailto:support@opticgeo.dev" className="font-medium text-accent underline">
+            <a href={`mailto:${supportEmail}`} className="font-medium text-accent underline">
               Contact us
             </a>{" "}
             to activate this plan.

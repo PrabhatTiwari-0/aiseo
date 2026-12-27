@@ -1,4 +1,4 @@
-"""Tier-based pricing entitlements and quota checks aligned with the AISEO pricing plans."""
+"""Tier-based pricing entitlements and quota checks aligned with the OpticGEO pricing plans."""
 
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+import { supportEmail } from "@/lib/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -29,8 +30,8 @@ const SECTIONS = [
   {
     title: "3. Plans, usage limits & billing",
     body: [
-      "Monthly scan quotas, AI check limits, brand workspaces, and engine access are governed by your active plan tier as published on our Pricing section and API.",
-      "Paid subscriptions renew monthly or annually until canceled. You may upgrade, downgrade, or cancel future renewals before the next billing period.",
+      "Monthly scan quotas, AI check limits, brand workspaces, and engine access are governed by your active plan tier as published on our Pricing page.",
+      "Paid subscriptions renew monthly or annually until canceled. Use Manage billing in Settings to change plans or cancel renewal. Access continues through the paid period for scheduled cancellations. Past-due subscriptions revert to Free until payment is resolved.",
     ],
   },
   {
@@ -44,7 +45,7 @@ const SECTIONS = [
     title: "5. Limitation of liability & contact",
     body: [
       "OpticGEO is provided on an as-is basis without guarantee of specific search rankings or third-party AI citation placement.",
-      "Questions about these terms can be sent to support@opticgeo.dev.",
+      `Questions about these terms can be sent to ${supportEmail}.`,
     ],
   },
 ];
@@ -53,9 +54,9 @@ export default function TermsPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <Navbar />
-      <main className="flex-1 py-16 sm:py-20">
+      <main className="legal-page flex-1 py-12 sm:py-20">
         <Container className="max-w-3xl">
-          <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">Legal</p>
+          <p className="eyebrow">Legal</p>
           <h1 className="mt-2 font-display text-[36px] font-medium leading-[1.1] tracking-[-0.02em] text-ink sm:text-[44px]">
             Terms of Service
           </h1>

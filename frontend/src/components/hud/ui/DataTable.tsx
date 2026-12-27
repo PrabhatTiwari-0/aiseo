@@ -7,6 +7,8 @@ import { SkeletonTableRows } from "@/components/hud/ui/Skeleton";
 export interface DataTableColumn<T> {
   key: string;
   header: string;
+  /** Screen-reader-only header text when the visible header is empty (e.g. checkbox or actions columns). */
+  srHeader?: string;
   align?: "left" | "right";
   width?: string;
   render: (row: T) => ReactNode;
@@ -143,7 +145,7 @@ export function DataTable<T>({
                     col.align === "right" ? "text-right" : "text-left"
                   }`}
                 >
-                  {col.header}
+                  {col.header || (col.srHeader ? <span className="sr-only">{col.srHeader}</span> : null)}
                 </th>
               ))}
             </tr>

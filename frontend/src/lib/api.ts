@@ -45,6 +45,29 @@ export class PaymentRequiredError extends Error {
   }
 }
 
+/** Why the site itself could not be loaded (from the backend's `reason` code). */
+export type QuickAuditFetchReason =
+  | "blocked"
+  | "not_found"
+  | "server_error"
+  | "dns"
+  | "timeout"
+  | "redirects"
+  | "tls"
+  | "unreachable";
+
+export class QuickAuditFetchError extends Error {
+  reason: QuickAuditFetchReason | string;
+  status: number | null;
+
+  constructor(reason: string, status: number | null) {
+    super(reason);
+    this.name = "QuickAuditFetchError";
+    this.reason = reason;
+    this.status = status;
+  }
+}
+
 export class QuickAuditRateLimitError extends Error {
   retryAfter: number;
 
@@ -71,8 +94,15 @@ export async function quickAudit(url: string): Promise<QuickAuditResponse> {
     throw new QuickAuditRateLimitError(msg, retryAfter);
   }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: "Couldn't reach that site. Check the URL." }));
-    throw new Error(typeof err.detail === "string" ? err.detail : "Couldn't reach that site. Check the URL.");
+    const err = await res.json().catch(() => null);
+    const detail = err?.detail;
+    if (detail && typeof detail === "object" && typeof detail.reason === "string") {
+      throw new QuickAuditFetchError(detail.reason, typeof detail.status === "number" ? detail.status : null);
+    }
+    if (res.status === 400) {
+      throw new Error(detail === "not_a_url" ? "not_a_url" : "not_public");
+    }
+    throw new Error("service_unavailable");
   }
   return res.json();
 }
@@ -202,7 +232,18 @@ export async function upgradePlan(plan_tier: PlanTier, annual = false): Promise<
   return res.json();
 }
 
+export async function setWeeklyEmail(id: string, enabled: boolean): Promise<void> {
+  const res = await fetch(`/api/schedules/${encodeURIComponent(id)}/digest?enabled=${enabled}`, {
+    method: "PUT", headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error("Could not update weekly emails. Please try again.");
+}
+
 export interface ScanSchedule {
+  monitor_crawl?: string;
+  last_result?: string;
+  last_check?: string;
+  digest?: string;
   id: string;
   user_id: string;
   url: string;
@@ -219,6 +260,7 @@ export async function fetchSchedules(): Promise<ScanSchedule[]> {
 }
 
 export async function createSchedule(payload: {
+  monitor_crawl?: boolean;
   url: string;
   brand_name: string;
   cadence: "daily" | "weekly";
@@ -228,7 +270,10 @@ export async function createSchedule(payload: {
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to save schedule");
+  if (!res.ok) {
+    const data=await res.json().catch(()=>null);
+    throw new Error(typeof data?.detail==="string"?data.detail:"Failed to save schedule");
+  }
   return res.json();
 }
 
@@ -291,17 +336,22 @@ export async function fetchScanWithGraph(
   return { report, graph };
 }
 
-export async function fetchBrandTrends(brandName: string): Promise<BrandTrendPoint[]> {
-  const res = await fetch(`/api/brands/${encodeURIComponent(brandName)}/trends`, {
-    headers: authHeaders(),
-  });
+export async function fetchBrandTrends(brandName: string, scanId?: string): Promise<BrandTrendPoint[]> {
+  // The example report has its own labelled history, never a real brand's scans.
+  const url =
+    scanId === EXAMPLE_SCAN_ID
+      ? "/api/demo/sandbox/trends"
+      : `/api/brands/${encodeURIComponent(brandName)}/trends`;
+  const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load brand trends");
   return res.json();
 }
 
-export async function fetchOutreach(brandName?: string): Promise<OutreachTarget[]> {
+export async function fetchOutreach(brandName?: string, scanId?: string): Promise<OutreachTarget[]> {
   const query = brandName ? `?brand_name=${encodeURIComponent(brandName)}` : "";
-  const res = await fetch(`/api/outreach${query}`, { headers: authHeaders() });
+  // The example report shows read-only sample rows instead of anyone's saved targets.
+  const url = scanId === EXAMPLE_SCAN_ID ? "/api/demo/sandbox/outreach" : `/api/outreach${query}`;
+  const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error("Failed to load outreach targets");
   return res.json();
 }

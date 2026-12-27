@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AnswerDrawer } from "@/components/hud/AnswerDrawer";
-import { Citation2DFallback } from "@/components/hud/Citation2DFallback";
+import { CompetitorTable } from "@/components/hud/CompetitorTable";
 import { PromptSimulatorBar } from "@/components/hud/PromptSimulatorBar";
 import {
   DataTable,
@@ -16,17 +16,17 @@ import {
   type KpiTileProps,
   PageHeader,
   Segmented,
+  SimulatedBanner,
   StatusPill,
 } from "@/components/hud/ui";
 import { SiteIcon } from "@/components/hud/ui/SiteIcon";
-import { DynamicAnswerOrbit } from "@/components/three/DynamicScenes";
-import { WebGLGuard } from "@/components/three/WebGLGuard";
+import { RepeatCount, mentionTotals } from "@/lib/answerText";
 import { visibilityState } from "@/lib/layers";
 import { useAiseoStore, type EngineFilter } from "@/store/useAiseoStore";
-import type { GraphPayload, PromptProbeResult, ScanReport } from "@/types/aiseo";
+import type { PromptProbeResult, ScanReport } from "@/types/aiseo";
 
 type MentionFilter = "all" | "mentioned" | "absent";
-type ViewMode = "grid" | "table" | "orbit";
+type ViewMode = "grid" | "table";
 
 interface AnswerRow {
   id: string;
@@ -34,24 +34,15 @@ interface AnswerRow {
   probe: PromptProbeResult;
 }
 
-export function AnswersView({
-  report,
-  graph,
-}: {
-  report: ScanReport;
-  graph: GraphPayload;
-}) {
+export function AnswersView({ report }: { report: ScanReport }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const renderDimension = useAiseoStore((s) => s.renderDimension);
-  const setRenderDimension = useAiseoStore((s) => s.setRenderDimension);
   const engineFilter = useAiseoStore((s) => s.engineFilter);
   const setEngineFilter = useAiseoStore((s) => s.setEngineFilter);
-  const triggerCameraPreset = useAiseoStore((s) => s.triggerCameraPreset);
   const setScanModalOpen = useAiseoStore((s) => s.setScanModalOpen);
 
   const [mentionFilter, setMentionFilter] = useState<MentionFilter>("all");
-  const [twoDMode, setTwoDMode] = useState<"grid" | "table">("grid");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
   const itemParam = searchParams.get("item");
@@ -73,6 +64,7 @@ export function AnswersView({
   const isUnconfigured = visState === "unconfigured";
   const isSimulated = visState === "simulated";
   const allProbes = report.visibility.prompt_results;
+  const usable = useMemo(() => allProbes.filter(p => p.mode !== "demo" && !p.error), [allProbes]);
 
   // Row ids come from each answer's position in the full list, before any filtering,
   // so the same id always means the same answer (drawer lookup, ?item= links).
@@ -86,15 +78,16 @@ export function AnswersView({
     [indexedProbes, engineFilter],
   );
 
-  const mentionedCount = byEngine.filter((r) => r.probe.brand_mentioned).length;
-  const absentCount = byEngine.length - mentionedCount;
+  const validRows = byEngine.filter(r => !r.probe.error && r.probe.mode !== "demo");
+  const mentionedCount = validRows.filter(r => r.probe.brand_mentioned).length;
+  const absentCount = validRows.length - mentionedCount;
 
   const rows: AnswerRow[] = useMemo(
     () =>
       byEngine.filter((r) =>
         mentionFilter === "all"
           ? true
-          : mentionFilter === "mentioned"
+          : r.probe.error || r.probe.mode === "demo" ? false : mentionFilter === "mentioned"
             ? r.probe.brand_mentioned
             : !r.probe.brand_mentioned,
       ),
@@ -107,7 +100,7 @@ export function AnswersView({
   );
 
   const kpis: KpiTileProps[] = useMemo(() => {
-    if (isUnconfigured) {
+    if (isUnconfigured || isSimulated) {
       const openKeys = () => setScanModalOpen(true, true);
       return [
         { label: "Mentioned in", empty: { message: "Not measured", ctaLabel: "Connect engine", onCta: openKeys } },
@@ -117,8 +110,8 @@ export function AnswersView({
       ];
     }
 
-    const totalMentioned = allProbes.filter((p) => p.brand_mentioned).length;
-    const ranks = allProbes.map((p) => p.brand_rank).filter((r): r is number => typeof r === "number");
+    const mentionTotal = mentionTotals(usable);
+    const ranks = usable.map((p) => p.brand_rank).filter((r): r is number => typeof r === "number");
     const avgVal = ranks.length ? ranks.reduce((a, b) => a + b, 0) / ranks.length : null;
     const avgRank = avgVal === null ? null : Number.isInteger(avgVal) ? String(avgVal) : avgVal.toFixed(1);
     const isPlaceholderComp = (name: string) => /^competitor\s+[a-z0-9]$/i.test(name.trim());
@@ -126,14 +119,14 @@ export function AnswersView({
       .filter((s) => !s.is_target_brand && !isPlaceholderComp(s.name))
       .sort((a, b) => b.mentions - a.mentions)[0];
     const citedCount = new Set(
-      allProbes.flatMap((p) => p.cited_sources.map((s) => s.url)).filter(Boolean),
+      usable.flatMap((p) => p.cited_sources.map((s) => s.url)).filter(Boolean),
     ).size;
 
     return [
       {
         label: "Mentioned in",
-        value: `${totalMentioned} of ${allProbes.length}`,
-        status: isSimulated ? undefined : totalMentioned > 0 ? "success" : "error",
+        value: mentionTotal.label,
+        status: isSimulated ? undefined : mentionTotal.hits > 0 ? "success" : "error",
       },
       {
         label: "Average rank",
@@ -158,7 +151,7 @@ export function AnswersView({
         value: citedCount,
       },
     ];
-  }, [allProbes, isSimulated, isUnconfigured, report.visibility.competitor_shares, setScanModalOpen]);
+  }, [usable, isSimulated, isUnconfigured, report.visibility.competitor_shares, setScanModalOpen]);
 
   const columns: Array<DataTableColumn<AnswerRow>> = [
     {
@@ -186,12 +179,17 @@ export function AnswersView({
       header: "You",
       width: "150px",
       render: (r) => {
+        if (r.probe.mode === "demo") return <StatusPill tone="simulated">Sample</StatusPill>;
         if (r.probe.error) return <StatusPill tone="warning">Failed</StatusPill>;
-        if (!r.probe.brand_mentioned) return <StatusPill tone="error">Not mentioned</StatusPill>;
         return (
-          <StatusPill tone="success">
-            {r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}
-          </StatusPill>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            {r.probe.brand_mentioned ? (
+              <StatusPill tone="success">{r.probe.brand_rank ? `#${r.probe.brand_rank}` : "Mentioned"}</StatusPill>
+            ) : (
+              <StatusPill tone="error">Not mentioned</StatusPill>
+            )}
+            <RepeatCount probe={r.probe} compact />
+          </span>
         );
       },
     },
@@ -269,30 +267,26 @@ export function AnswersView({
     return Array.from(byPrompt.entries()).map(([prompt, cells]) => ({ prompt, cells }));
   }, [rows]);
 
-  const viewMode: ViewMode = renderDimension === "3d" ? "orbit" : twoDMode;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="AI answers"
-        badge={
-          isSimulated ? (
-            <StatusPill
-              tone="simulated"
-              title="Simulated answers preview what AI engines look for when no live API key is connected. Add a Gemini, Perplexity, or OpenAI key in Scan settings for measured results."
-            >
-              Simulated
-            </StatusPill>
-          ) : undefined
-        }
-        tooltip="Buyer questions probed across configured AI search engines."
-        kpis={kpis}
+        tooltip="Compare answers, mentions and sources for each buyer question."
+        kpis={isSimulated ? [] : kpis}
       />
+
+      {isSimulated && (
+        <SimulatedBanner
+          text="Answers on this page are simulated. Connect an engine to see real ones."
+          onConnect={() => setScanModalOpen(true, true)}
+        />
+      )}
 
       {/* Toolbar (one row) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <Segmented<MentionFilter>
+          {!isSimulated && <Segmented<MentionFilter>
             ariaLabel="Filter by brand mention"
             value={mentionFilter}
             onChange={setMentionFilter}
@@ -301,7 +295,7 @@ export function AnswersView({
               { id: "mentioned", label: "Mentioned", count: mentionedCount },
               { id: "absent", label: "Not mentioned", count: absentCount },
             ]}
-          />
+          />}
 
           {availableEngines.length > 1 && (
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by engine">
@@ -338,58 +332,29 @@ export function AnswersView({
           )}
         </div>
 
-        <Segmented<ViewMode>
-          ariaLabel="Answers view mode"
-          value={viewMode}
-          onChange={(mode) => {
-            if (mode === "orbit") {
-              setRenderDimension("3d");
-            } else {
-              setTwoDMode(mode);
-              setRenderDimension("2d");
-            }
-          }}
-          options={[
-            { id: "grid", label: "Grid" },
-            { id: "table", label: "Table" },
-            { id: "orbit", label: "Orbit" },
-          ]}
-        />
+        <div className="hidden md:block">
+          <Segmented<ViewMode>
+            ariaLabel="Answers view mode"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { id: "grid", label: "Grid" },
+              { id: "table", label: "Table" },
+            ]}
+          />
+        </div>
       </div>
 
       {isUnconfigured ? (
         <EmptyState
           title="No AI answers yet"
-          body="Connect Gemini, Perplexity, or OpenAI to probe buyer questions."
+          body="Connect Gemini, Perplexity, or ChatGPT to probe buyer questions."
           ctaLabel="Connect engine"
           onCta={() => setScanModalOpen(true, true)}
           showEngines
         />
-      ) : viewMode === "orbit" ? (
-        <div className="relative h-[560px] overflow-hidden rounded-card border border-line bg-surface">
-          <WebGLGuard fallback={<Citation2DFallback report={report} graph={graph} />}>
-            <DynamicAnswerOrbit report={report} />
-          </WebGLGuard>
-
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2 sm:inset-x-4 sm:bottom-4 sm:gap-3">
-            <div className="pointer-events-auto flex items-center gap-1 rounded-btn border border-line bg-surface/95 p-1 shadow-quiet backdrop-blur-md">
-              {(["iso", "top", "reset"] as const).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => triggerCameraPreset(preset)}
-                  className="min-h-[32px] rounded-control px-2.5 py-1 text-caption capitalize text-ink-2 transition-colors hover:bg-neutral-subtle hover:text-ink"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <PromptSimulatorBar />
-          </div>
-        </div>
       ) : viewMode === "grid" ? (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+        <div className="hidden overflow-x-auto rounded-card border border-line bg-surface md:block">
           {gridQuestions.length === 0 ? (
             <div className="p-6 text-center text-body-sm text-ink-2">
               No buyer questions matched this filter.
@@ -452,7 +417,7 @@ export function AnswersView({
                               }`}
                               aria-hidden
                             />
-                            <span className="tabular-nums">
+                            <span className="whitespace-nowrap tabular-nums">
                               {p.error
                                 ? "Failed"
                                 : p.brand_mentioned
@@ -461,6 +426,7 @@ export function AnswersView({
                                     : "Mentioned"
                                   : "Not mentioned"}
                             </span>
+                            <RepeatCount probe={p} compact />
                           </button>
                         </td>
                       );
@@ -472,13 +438,74 @@ export function AnswersView({
           )}
         </div>
       ) : (
-        <DataTable<AnswerRow>
-          rows={rows}
-          columns={columns}
-          rowKey={(r) => r.id}
-          selectedKey={selectedRowId}
-          onSelectRow={(r) => setSelectedWithUrl(r.id)}
-        />
+        <div className="hidden md:block">
+          <DataTable<AnswerRow>
+            rows={rows}
+            columns={columns}
+            rowKey={(r) => r.id}
+            selectedKey={selectedRowId}
+            onSelectRow={(r) => setSelectedWithUrl(r.id)}
+          />
+        </div>
+      )}
+
+      {/* Phones: one card per question, one chip per engine */}
+      {!isUnconfigured && (
+        <ul className="space-y-3 md:hidden" aria-label="Answers by question">
+          {gridQuestions.length === 0 ? (
+            <li className="rounded-card border border-line bg-surface p-5 text-center text-body-sm text-ink-2">
+              No buyer questions matched this filter.
+            </li>
+          ) : (
+            gridQuestions.map(({ prompt, cells }) => (
+              <li key={prompt} className="rounded-card border border-line bg-surface p-4">
+                <div className="text-body font-medium text-ink">{prompt}</div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {gridEngines.map((eng) => {
+                    const cell = cells[eng];
+                    if (!cell) return null;
+                    const p = cell.probe;
+                    return (
+                      <button
+                        key={eng}
+                        type="button"
+                        onClick={() => setSelectedWithUrl(cell.id)}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-control border px-2.5 text-body-sm font-medium ${
+                          p.error
+                            ? "border-warning/40 bg-warning-subtle/40 text-warning-ink"
+                            : p.brand_mentioned
+                              ? "border-success/40 bg-success-subtle/40 text-success-ink"
+                              : "border-line bg-canvas text-ink-2"
+                        }`}
+                      >
+                        <EngineLogo engine={eng} size={14} />
+                        <span>
+                          {p.error
+                            ? "Failed"
+                            : p.brand_mentioned
+                              ? p.brand_rank
+                                ? `Mentioned #${p.brand_rank}`
+                                : "Mentioned"
+                              : "Not mentioned"}
+                        </span>
+                        <RepeatCount probe={p} compact />
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+
+      {usable.length > 0 && <CompetitorTable brandName={report.brand_name} probes={usable} />}
+
+      {!isUnconfigured && (
+        <div className="space-y-2">
+          <h2 className="text-title-sm text-ink">Ask another buyer question</h2>
+          <PromptSimulatorBar />
+        </div>
       )}
 
       <AnswerDrawer

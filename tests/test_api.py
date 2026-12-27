@@ -68,9 +68,8 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
 
-        dashboard = client.get("/")
-        assert dashboard.status_code == 200
-        assert "OpticGEO" in dashboard.text
+        # Legacy static UI at / was removed (Next.js serves frontend on :3000)
+        assert client.get("/").status_code == 404
 
         scan_resp = client.post(
             "/api/scan",
@@ -144,6 +143,18 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
         assert sandbox.status_code == 200
         assert sandbox.json()["report"]["brand_name"] == "Kova CRM"
         assert len(sandbox.json()["graph"]["links"]) > 0
+        sandbox_readiness = sandbox.json()["report"]["technical_audit"]["readiness_score"]
+
+        # The example report shows every feature: read-only outreach rows and a short history.
+        example_outreach = client.get("/api/demo/sandbox/outreach").json()
+        assert 3 <= len(example_outreach) <= 6
+        assert {r["status"] for r in example_outreach} == {"discovered", "pitched", "featured"}
+        assert all("kovacrm.com" not in r["domain"] for r in example_outreach)
+        example_trends = client.get("/api/demo/sandbox/trends").json()
+        assert len(example_trends) == 3
+        scores = [p["readiness_score"] for p in example_trends]
+        assert scores == sorted(scores) and scores[-1] == sandbox_readiness
+        assert example_trends[-1]["scan_id"] == "kova-sandbox"
 
         followup_sandbox = client.post(
             "/api/scans/kova-sandbox/probe",
@@ -176,7 +187,7 @@ def test_full_scan_lifecycle(tmp_path: Path) -> None:
 
         md_resp = client.get(f"/api/scans/{scan_id}/report.md")
         assert md_resp.status_code == 200
-        assert "# OpticGEO / GEO Audit & Visibility Report: Kova CRM" in md_resp.text
+        assert "# AI Visibility & Readiness Report: Kova CRM" in md_resp.text
 
         del_resp = client.delete(f"/api/scans/{scan_id}")
         assert del_resp.status_code == 204

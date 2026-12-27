@@ -1,4 +1,4 @@
-"""Public schema exports for the AISEO domain."""
+"""Public schema exports for the OpticGEO domain."""
 
 from app.models.actions import (
     ActionCategory,
@@ -26,6 +26,7 @@ from app.models.audit import (
     CrawlerRuleStatus,
     ExtractedSiteContext,
     LlmsTxtCheck,
+    SitemapCheck,
     QuickAuditBot,
     QuickAuditIssue,
     QuickAuditRequest,
@@ -85,6 +86,7 @@ __all__ = [
     "GraphNode",
     "GraphPayload",
     "LlmsTxtCheck",
+    "SitemapCheck",
     "LoginRequest",
     "OutreachCreateRequest",
     "OutreachStatus",

@@ -2,6 +2,7 @@
 
 import {
   Box,
+  CircleHelp,
   CheckSquare,
   Compass,
   FileSearch,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useLens } from "@/components/lens/lensStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { fetchSandbox, fetchScanWithGraph } from "@/lib/api";
 import { useAiseoStore, type ActiveWorkspace } from "@/store/useAiseoStore";
@@ -169,24 +171,24 @@ export function CommandBar() {
       icon: Send,
       run: () => setActiveWorkspace("outreach"),
     },
-    ...(activeWorkspace === "constellation" || activeWorkspace === "xray"
+    ...(activeWorkspace === "xray"
       ? [
           {
             id: "toggle-dim",
-            label:
-              activeWorkspace === "constellation"
-                ? renderDimension === "3d"
-                  ? "Show answers table"
-                  : "Show 3D orbit"
-                : renderDimension === "3d"
-                  ? "Show audit list"
-                  : "Show 3D stack",
+            label: renderDimension === "3d" ? "Show audit list" : "Show 3D stack",
             shortcut: "",
             icon: Box,
             run: () => setRenderDimension(renderDimension === "3d" ? "2d" : "3d"),
           },
         ]
       : []),
+    {
+      id: "lens-tour",
+      label: "Show me around (tour with Lens)",
+      shortcut: "",
+      icon: CircleHelp,
+      run: () => useLens.getState().startTour(true),
+    },
     {
       id: "toggle-theme",
       label: `Switch to ${theme === "light" ? "dark" : "light"} theme`,
@@ -234,7 +236,7 @@ export function CommandBar() {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Jump to view, load scan, or run command..."
+                placeholder="Jump to view, load scan, or run command…"
                 className="w-full bg-transparent text-body text-ink placeholder:text-muted focus:outline-none"
               />
               <span className="rounded-control border border-line px-1.5 py-0.5 font-mono text-caption text-muted">

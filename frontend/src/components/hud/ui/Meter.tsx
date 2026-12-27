@@ -34,7 +34,7 @@ export function Meter({
       className={`h-1.5 w-full overflow-hidden rounded-full ${trackClass} ${className}`}
     >
       <div
-        className={`h-full rounded-full transition-all duration-300 ${fillClass}`}
+        className={`h-full rounded-full transition-[width,background-color] duration-300 ${fillClass}`}
         style={{ width: `${pct}%` }}
       />
     </div>
