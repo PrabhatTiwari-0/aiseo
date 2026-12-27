@@ -323,7 +323,7 @@ a {
   .reading-step { display: flex; flex-direction: column; justify-content: center; min-height: 44vh; }
   .reading-step[data-current="true"] { border-color: var(--accent); }
   .reading-stage { display: block; position: sticky; align-self: start; top: calc(50vh - 155px); }
-  .reading-frame { min-height: 300px; animation: reading-change 220ms ease-out; }
+  .reading-frame { min-height: 300px; }
   .reading-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @keyframes reading-change {

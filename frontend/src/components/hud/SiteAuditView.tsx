@@ -329,7 +329,7 @@ export function SiteAuditView({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Site audit"
-        tooltip="Select a layer to see what crawlers can read and how to improve it."
+        tooltip="Expand Site crawl to check more pages and broken links. The layers below explain the readiness score for one page."
         actions={
           <div className="flex items-center gap-3">
             <span className="text-body-sm font-medium tabular-nums text-ink-2">

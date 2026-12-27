@@ -70,7 +70,7 @@ function AuditSheet({ result, site, signedIn }: {
       <p className="mt-4 text-[13px] leading-relaxed">
         {fixes.length === 0 ? "No point deductions in this check. " : ""}
         {result ? "AI recommendations were not measured. " : ""}
-        {gain ? "Only a new audit can confirm these gains." : "Points show the maximum potential gain."}
+        {gain ? "Only a new audit can confirm these gains." : "Points estimate how much easier the page could be for AI to read."}
       </p>
     </section>
   );
@@ -201,10 +201,10 @@ export function Hero() {
       <Container>
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="min-w-0">
-            <p className="eyebrow flex items-center gap-3"><span className="lens-dot" aria-hidden /> Website diagnostics</p>
-            <h1>See what AI<br /><em>can read.</em></h1>
+            <p className="eyebrow flex items-center gap-3"><span className="lens-dot" aria-hidden /> Website health check</p>
+            <h1>Know what<br /><em>to fix first.</em></h1>
             <p className="mt-5 max-w-md text-base leading-relaxed text-ink-2 sm:text-lg">
-              Check how your page appears to crawlers. Find fixes for search, accessibility, mobile layouts and shared links.
+              Check one page for search, accessibility and AI readiness. Save your results to find broken links across your site and get a step-by-step plan.
             </p>
             <form onSubmit={handleSubmit} className="site-check">
               <label htmlFor="hero-url-input" className="sr-only">
@@ -255,7 +255,7 @@ export function Hero() {
             )}
 
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-              <span className="text-ink-2">Free · No signup required</span>
+              <span className="text-ink-2">Free page check · No signup required</span>
               <Link href="/workspace?scan=kova-sandbox" className="font-medium text-accent-ink underline-offset-4 hover:underline">
                 See an example report →
               </Link>

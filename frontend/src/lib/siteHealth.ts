@@ -66,7 +66,7 @@ export const goals: Record<string, [string, number, string]> = {
 export const format = (key: string, n: number) =>
   key === "CLS" ? n.toFixed(3) : Math.round(n) + " ms";
 
-type Task = {
+export type Task = {
   title: string;
   area: string;
   reason: string;

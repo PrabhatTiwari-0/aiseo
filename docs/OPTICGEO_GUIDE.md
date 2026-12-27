@@ -1,0 +1,38 @@
+# OpticGEO in five minutes
+
+**What should I fix on my website first?** OpticGEO inspects public pages, puts problems in order and gives you a short plan you can hand to the person who edits the site. You stay in control of publishing changes.
+
+## Your first check
+
+1. Paste the address of a page you manage into **Check my site**. Start with a page customers depend on, such as pricing, signup or contact.
+2. Read the page findings. Selecting an edit previews its potential score change. The website itself stays unchanged.
+3. Choose **Show my fixes for free** and save a scan. If you only want a website check, confirm the website and brand and choose **Skip & run now**. Add questions and competitors later.
+4. Open **Overview**. Select a metric for its explanation. For a wider check, open **Site audit → Site crawl, broken links & Web Vitals**. Start with 25 URLs. Look at how many destinations were actually checked.
+5. Open **Action plan**. Choose one of the first three tasks. Expand it to see the evidence. Use **Show all** or filter by area for the rest. **Print or save brief** gives you the top three across all areas, even when a filter is active. Preview the brief before sharing.
+6. Make the edit in your own site builder or code. Publish it and follow the check below.
+
+## Where to go
+
+| You want to know | Open | What to do |
+| --- | --- | --- |
+| Where should I start? | Overview | Read the recommended fix. A blank measurement means the data is missing. |
+| Which link leads nowhere? | Site audit → Broken links | Open the source, replace its destination and rerun the crawl. A restricted page may still work for a signed-in customer. |
+| Why is a page slow? | Site audit → Performance | Look for repeated delays. A second to response headers is a diagnostic clue. It includes the connection and excludes images and other page resources. |
+| What are visitors experiencing? | Site audit → Web Vitals | Install the optional script on the exact website origin with appropriate consent. Compare mobile and desktop separately. The local Chrome test is a separate lab snapshot. |
+| Can search tools understand a page? | Overview → Page checks | Inspect the page title, heading, image descriptions, field labels, mobile layout settings and social preview. Confirm accessibility manually too. |
+| What does a readiness deduction mean? | Site audit → List or 3D | Explore crawler access, page content, structured data, the optional llms.txt guide and how clearly the page answers questions. The 3D view shows the same layers as the list. |
+| How do I confirm a fix? | Action plan → Readiness fixes | Review generated snippets before using them. Mark work shipped, then verify the published page. Re-scan for fresh page findings. Re-crawl for site-wide changes. |
+| Do AI assistants mention us? | AI answers | A connected engine is needed. Compare the actual question, answer, competing brands and cited pages. Example answers are demonstrations. |
+| Which publisher should I follow up with? | Outreach | Review relevant sources and track your own contact attempts where your plan allows. |
+| Did our work help? | Trends | Compare saved scans of the same page with comparable settings. Use scheduled checks where available. A score change alone cannot tell you whether sales improved. |
+| What can I share? | Action plan or sharing controls | Print the short brief for a meeting. A public scorecard can be opened by anyone with the link until you stop sharing. Keep raw exports private. |
+
+## Three numbers worth understanding
+
+**Readiness** scores how easily tools can access and interpret the submitted page. **AI visibility** reflects the questions actually tested with connected engines. **Crawl coverage** counts checked destinations against the ones discovered. None of these measures revenue or guarantees that the site will rank.
+
+For visitor speed, LCP measures when the main content appears, INP measures how quickly the page responds to input and CLS measures unwanted movement. The 75th percentile means three quarters of observations were at or below that value. No interactions can mean no INP.
+
+## Example
+
+A pricing page links to a deleted signup form. Start by updating the link and confirming the form works on a phone. Run the crawl again. Once customers can sign up, improve the pricing heading and description. Use your analytics to check completed signups separately.

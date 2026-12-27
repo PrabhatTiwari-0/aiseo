@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Container } from "@/components/layout/Container";
 import { useReadingStep } from "./useReadingStep";
 
@@ -40,6 +41,34 @@ function Example({ index }: { index: number }) {
 
 export function WorkflowSection() {
   const { active, list } = useReadingStep();
+  const stage = useRef<HTMLDivElement>(null);
+  const previous = useRef(0);
+  useEffect(() => {
+    const node = stage.current;
+    if (!node) return;
+    const media = window.matchMedia("(min-width: 1024px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)");
+    let dispose: (() => void) | undefined;
+    let stopped = false;
+    const animate = async () => {
+      dispose?.();
+      if (!media.matches) return;
+      const { gsap } = await import("gsap");
+      if (stopped || !media.matches) return;
+      const context = gsap.context(() => {
+        gsap.from(".reading-frame", { y: 12, rotationX: -5, transformPerspective: 850, duration: 0.38, ease: "power2.out", clearProps: "transform" });
+        gsap.fromTo(".reading-progress", {scaleX: previous.current}, {scaleX: (active + 1) / steps.length, duration: 0.38, ease: "power2.out"});
+        previous.current = (active + 1) / steps.length;
+      }, node);
+      dispose = () => context.revert();
+    };
+    media.addEventListener("change", animate);
+    void animate();
+    return () => {
+      stopped = true;
+      media.removeEventListener("change", animate);
+      dispose?.();
+    };
+  }, [active]);
   return (
     <section id="how-it-works" className="border-t border-line py-12 lg:py-20">
       <Container>
@@ -56,7 +85,10 @@ export function WorkflowSection() {
               </li>
             ))}
           </ol>
-          <div className="reading-stage" aria-hidden="true">
+          <div ref={stage} className="reading-stage" aria-hidden="true">
+            <div className="mb-3 h-1 overflow-hidden rounded-full bg-line">
+              <div className="reading-progress h-full origin-left bg-accent" style={{ transform: "scaleX(0)" }} />
+            </div>
             <Example key={active} index={active} />
           </div>
         </div>

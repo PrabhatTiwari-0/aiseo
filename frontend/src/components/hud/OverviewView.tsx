@@ -167,8 +167,10 @@ export function OverviewView() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Overview"
-        tooltip="Your page checks, AI visibility and next recommended fix."
+        tooltip="Start with the suggested fix. Select any check to learn what it means."
       />
+
+      <SiteHealth key={report.id} report={report} items={allActions} loading={actionsLoading} failed={!!actionsError} />
 
       {/* Row 1: one headline score card, then mention metrics (3 tiles measured, 2 simulated) */}
       <section
@@ -263,15 +265,15 @@ export function OverviewView() {
         )}
       </section>
 
-      <SiteHealth key={report.id} report={report} items={allActions} loading={actionsLoading} failed={!!actionsError} />
       <PageChecks url={report.technical_audit.render_check.final_url} rows={report.technical_audit.render_check.page_checks ?? []} example={report.id === EXAMPLE_SCAN_ID} />
       {report.id !== EXAMPLE_SCAN_ID && !checklistDismissed && (
-        <section className="rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Getting started checklist">
+        <details className="rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Getting started checklist">
+          <summary className="cursor-pointer font-medium">Optional setup and follow-up checks</summary>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-body font-semibold text-ink">Getting started</h2>
               <p className="text-caption text-ink-2">
-                Complete the 5-step loop to measure and improve how AI assistants recommend you.
+                Track your changes, review sources and schedule the next check.
               </p>
             </div>
             <button
@@ -348,7 +350,7 @@ export function OverviewView() {
               </div>
             );
           })()}
-        </section>
+        </details>
       )}
 
       {/* Row 2a: Featured AI answer & Sources cited (§8.1) */}

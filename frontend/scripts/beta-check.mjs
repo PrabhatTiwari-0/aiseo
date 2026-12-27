@@ -107,6 +107,16 @@ async function journey(width, height) {
   await has("What to fix first");
   await click("What to fix first");
   await has("Select fixes to estimate");
+  await has("Print or save brief");
+  const planSelector = '[aria-label="Prioritized actions"]';
+  const shown = await p.$$eval(planSelector + ' ol > li', rows => rows.length);
+  assert(shown > 0 && shown <= 3);
+  assert.equal(await p.$$eval(".site-brief section", rows => rows.length), shown);
+  await p.emulateMediaType("print");
+  assert(await p.evaluate(() => document.querySelector(".site-brief").offsetWidth > 0 &&
+    !document.querySelector("main")?.offsetWidth));
+  await p.emulateMediaType("screen");
+  assert.equal(await p.$eval(".site-brief", e => e.offsetWidth), 0);
   await capture(p, "plan-" + width);
   await p.goto(base + "/pricing",{waitUntil:"networkidle2"});
   await has("Free beta is open");

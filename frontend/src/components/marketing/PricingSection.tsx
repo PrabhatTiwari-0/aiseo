@@ -241,13 +241,13 @@ export function PricingSection({
         values: tuple((p) =>
           p.allowed_engines.length >= 3
             ? p.allow_byok
-              ? "All 3 + BYOK"
+              ? "All 3 + your own API keys"
               : "All 3 engines"
             : `${p.allowed_engines.length} engine${p.allowed_engines.length > 1 ? "s" : ""}`,
         ),
       },
       {
-        feature: "Live browser vs raw HTML diff",
+        feature: "Compare a rendered page with its source",
         values: tuple((p) => p.allow_js_diff),
       },
       {
@@ -255,7 +255,7 @@ export function PricingSection({
         values: tuple((p) => p.allow_outreach),
       },
       {
-        feature: "Executive PDF gap reports",
+        feature: "Full executive PDF report",
         values: tuple((p) => p.allow_pdf_export),
       },
     ];
@@ -487,7 +487,7 @@ export function PricingSection({
               <div>
                 <strong className="font-medium text-ink">Running a productized GEO agency?</strong>{" "}
                 <span className="text-ink-2">
-                  Use the PDF Gap Report, Outreach Board &amp; Action Plan fixes to deliver fixed-scope AI Readiness Sprints across up to 25 client brands.
+                  Manage up to 25 client brands. Send each client a report, organize follow-ups and check fixes after publication.
                 </span>
               </div>
               <ButtonLink href="/workspace?plan=agency" variant="outline" size="sm">

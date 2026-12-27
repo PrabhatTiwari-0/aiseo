@@ -10,17 +10,17 @@ const WHAT_YOU_GET = [
   {
     icon: Globe,
     title: "Can AI read your site?",
-    body: "A 0–100 readiness score covering AI crawlers, raw HTML text, structured data, /llms.txt, and answer-ready copy.",
+    body: "Find out whether search tools can reach your page and understand what you offer.",
   },
   {
     icon: Network,
     title: "What AI tells buyers",
-    body: "See whether Gemini, Perplexity, and ChatGPT recommend you, at what rank, and which sources they quote.",
+    body: "Connect an AI engine to test buyer questions. You can check the website without an API key.",
   },
   {
     icon: FileCode2,
     title: "What to fix first",
-    body: "An action plan ordered by impact, with ready-to-paste code and live verification.",
+    body: "Start with three priorities. Open any task for instructions or save a brief for your team.",
   },
 ];
 
@@ -36,7 +36,7 @@ export function FirstAuditView() {
               Run your first audit
             </h1>
             <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-2">
-              Confirm your details to start. Competitors and buyer questions are optional.
+              Confirm your website and brand, then choose “Skip & run now” for a page check. Use Next to add competitors and questions.
             </p>
           </div>
         </div>

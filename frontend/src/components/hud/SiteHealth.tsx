@@ -1,4 +1,5 @@
 "use client";
+import { ClientBrief } from "./ClientBrief";
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { EXAMPLE_SCAN_ID, authHeaders } from "@/lib/api";
@@ -27,6 +28,8 @@ export function SiteHealth({
   const [data, setData] = useState<Data>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [topic, setTopic] = useState("");
   const [filter, setFilter] = useState("All");
   const example = report.id === EXAMPLE_SCAN_ID;
   const workspace = useAiseoStore((s) => s.setActiveWorkspace);
@@ -90,17 +93,35 @@ export function SiteHealth({
   const top = tasks[0];
   const highlighted = new Set([
     broken.length && "Broken links",
-    slow.length && "Headers ≥ 1 s",
+    slow.length && "Slow responses",
     vitals.some((v) => v.p75 > v.target) && "Web Vitals",
     ...issues.map((t) => t.area),
   ]);
+  const explanations: Record<string, string> = {
+    "Crawl coverage":
+      "Destinations checked out of those discovered. Open Site audit to scan more pages or check the crawl limits.",
+    "Broken links":
+      "Links that lead to a missing page or a redirect loop. Open Action plan for the source and destination.",
+    "Slow responses":
+      "Pages that took a second or more to start responding during the crawl. Connection time is included. Check Performance in Site audit.",
+    "Web Vitals":
+      "Visitor measurements of loading speed, responsiveness and layout stability. Set up monitoring in Site audit to collect samples.",
+    Search:
+      "Checks page titles, descriptions and main headings. Open Page checks below to see what to change on the submitted page.",
+    Accessibility:
+      "Checks page language, image descriptions and form labels. Test the actual page with a keyboard and screen reader too.",
+    Mobile:
+      "Looks for mobile layout and zoom settings in the page code. Try the live page on a phone to confirm it works.",
+    "AI visibility":
+      "Based on recorded answers to your buyer questions. Open AI answers to see the sources. Without a connected engine, this stays unmeasured.",
+  };
   const stats = [
     [
       "Crawl coverage",
       crawl ? crawl.checked + " / " + crawl.discovered : missing,
     ],
     ["Broken links", crawl ? String(broken.length) : missing],
-    ["Headers ≥ 1 s", crawl ? String(slow.length) : missing],
+    ["Slow responses", crawl ? String(slow.length) : missing],
     [
       "Web Vitals",
       vitals.length
@@ -125,6 +146,7 @@ export function SiteHealth({
           : "Unmeasured",
     ],
   ];
+  const limit = filter === "All" && !expanded ? 3 : visible.length;
   return (
     <section
       aria-label={plan ? "Prioritized actions" : "Website health"}
@@ -165,8 +187,24 @@ export function SiteHealth({
         <>
           <dl className="mx-4 my-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:mx-5 lg:grid-cols-4">
             {stats.map(([name, value]) => (
-              <div key={name} className="bg-canvas p-3">
-                <dt className="text-xs text-ink-2">{name}</dt>
+              <div
+                key={name}
+                className={
+                  "relative p-3 hover:bg-neutral-subtle " +
+                  (topic === name ? "bg-accent/10" : "bg-canvas")
+                }
+              >
+                <dt className="text-xs text-ink-2">
+                  <button
+                    type="button"
+                    aria-expanded={topic === name}
+                    onClick={() => setTopic(topic === name ? "" : name)}
+                    className="text-left after:absolute after:inset-0"
+                  >
+                    {name}{" "}
+                    <span aria-hidden="true">{topic === name ? "−" : "+"}</span>
+                  </button>
+                </dt>
                 <dd
                   className={
                     "mt-1 font-medium tabular-nums sm:text-base " +
@@ -178,6 +216,14 @@ export function SiteHealth({
               </div>
             ))}
           </dl>
+          {topic && (
+            <p
+              role="status"
+              className="mx-4 mb-3 rounded-lg bg-canvas p-3 sm:mx-5"
+            >
+              <strong>{topic}</strong> · {explanations[topic]}
+            </p>
+          )}
           <p className="px-4 pb-3 text-xs text-ink-2 sm:px-5">
             {crawl
               ? "Last crawl · " +
@@ -192,8 +238,13 @@ export function SiteHealth({
           {vitals.length > 0 && (
             <details className="px-4 pb-4">
               <summary className="cursor-pointer">
-                Visitor measurements · 28-day p75
+                Visitor experience over 28 days
               </summary>
+              <p className="py-2 text-ink-2">
+                For each metric, 75% of samples were at or below the value
+                shown. LCP tracks loading, INP measures response to input and
+                CLS tracks unexpected movement.
+              </p>
               {vitals.map((v) => (
                 <p key={v.device + v.key}>
                   {v.device} · {v.key} {format(v.key, v.p75)} · {v.n}{" "}
@@ -235,16 +286,28 @@ export function SiteHealth({
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-5">
             <p className="max-w-xl text-ink-2">
-              Availability comes first, then access and visitor experience.
-              Within each priority, wider impact comes first. Readiness fixes
-              use estimated gain.
+              Start with broken pages, then fix barriers for visitors. Open a
+              task for instructions. The brief includes the first three
+              priorities across all areas.
             </p>
+            {!waiting && !loading && !error && !failed && (
+              <ClientBrief
+                scan={report}
+                tasks={tasks}
+                crawl={crawl}
+                measured={measured}
+                example={example}
+              />
+            )}
             <label>
               Area{" "}
               <select
                 className="min-h-11 max-w-full rounded-lg border border-line bg-canvas px-2"
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setExpanded(false);
+                }}
               >
                 {[
                   "All",
@@ -269,7 +332,7 @@ export function SiteHealth({
             </p>
           ) : (
             <ol className="divide-y divide-line border-t border-line">
-              {visible.map((t) => (
+              {visible.slice(0, limit).map((t) => (
                 <li key={t.area + t.title}>
                   <details className="group">
                     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-neutral-subtle sm:px-5">
@@ -324,6 +387,18 @@ export function SiteHealth({
                 </li>
               ))}
             </ol>
+          )}
+          {!waiting && !loading && filter === "All" && visible.length > 3 && (
+            <button
+              className={link + " mx-4 sm:mx-5"}
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              aria-expanded={expanded}
+            >
+              {expanded
+                ? "Show top three"
+                : "Show all " + visible.length + " actions"}
+            </button>
           )}
         </>
       )}

@@ -496,7 +496,7 @@ export function OutreachBoard({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Outreach"
-        tooltip="Review cited pages and track the publishers you contact."
+        tooltip="Find publishers that AI answers cite. Record who you contacted and when to follow up."
         kpis={kpis}
         actions={
           <div className="relative">

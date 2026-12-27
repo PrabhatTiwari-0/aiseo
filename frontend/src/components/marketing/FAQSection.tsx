@@ -5,13 +5,23 @@ const FAQ_ITEMS: AccordionItem[] = [
   {
     id: "scope",
     question: "Does one check cover the entire website?",
-    answer: "The free check reviews the URL you enter and site-wide crawler rules. Check other pages separately. The 12 page checks inspect HTML, so you’ll still want to test on real devices and with assistive technology.",
+    answer: "The free check starts with one page. Save a scan, open Site audit and expand Site crawl to follow links and sitemaps. Each run checks up to 200 site URLs within 150 seconds. The report shows how much was covered.",
+  },
+  {
+    id: "actions",
+    question: "What should I do with my results?",
+    answer: "Open Action plan for the first three priorities. Expand a task for instructions, or choose Print or save brief to hand it to a teammate. Publish the change on your website. Verify checks readiness fixes. Repeat the crawl to check links and page issues.",
+  },
+  {
+    id: "speed",
+    question: "Why do I see speed results but no Web Vitals?",
+    answer: "The crawler times the server response. Web Vitals describe how quickly content appears, how responsive the page feels and whether the layout moves for real visitors. Those results need visitor samples. A local Chrome test is also available in Site audit.",
   },
   {
     id: "llms-txt",
     question: "Is /llms.txt alone enough?",
     answer:
-      "No. /llms.txt is 5% of Readiness. AI engines also rely on server-rendered HTML, JSON-LD, and third-party citations like G2 and Reddit.",
+      "No. This optional file is a short guide to key pages. First make sure visitors and crawlers can reach those pages and read your offer.",
   },
   {
     id: "grounded-search",
@@ -29,7 +39,7 @@ const FAQ_ITEMS: AccordionItem[] = [
     id: "api-keys",
     question: "Do I need any technical setup?",
     answer:
-      "No. If live AI answers aren't available on your plan yet, you see clearly labelled simulated answers, never made-up results. Growth and Agency can connect their own AI keys.",
+      "You only need a public URL for a page check. Site crawling needs a saved scan. Live AI answers need a connected engine. Measuring real visitor speed requires adding a monitoring script with appropriate consent.",
   },
   {
     id: "seo-aeo-geo",

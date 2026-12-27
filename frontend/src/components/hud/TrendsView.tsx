@@ -376,7 +376,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Trends"
-        tooltip="Compare scores across saved scans."
+        tooltip="Run a second scan after publishing changes to see whether your scores improved."
         kpis={kpis}
       />
 

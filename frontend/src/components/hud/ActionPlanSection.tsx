@@ -446,7 +446,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Action plan"
-        tooltip="Select fixes to preview your score. Verify checks the published page."
+        tooltip="Choose a priority, publish the change, then check it again."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -553,6 +553,7 @@ export function ActionPlanSection({ report }: { report: ScanReport }) {
             </div>
           </section>
 
+          <h2 className="text-lg font-semibold">Readiness fixes and verification</h2>
           <p className="text-body-sm text-ink-2">Select fixes to estimate your score. Verification applies to readiness fixes only. Rerun the site crawl to refresh link and markup findings.</p>
           {/* Linear-style collapsible fix rows (single grid template on desktop, two-line list on mobile) */}
           <section className="overflow-hidden rounded-card border border-line bg-surface">

@@ -132,3 +132,16 @@
   .instrument output { min-height:38px; }
   .score-dial span { font-size:9px; letter-spacing:.02em; }
 }
+
+.site-brief { display: none; }
+@media print {
+  body:has(> .site-brief) { overflow: visible !important; height: auto !important; background: white !important; }
+  body:has(> .site-brief) > :not(.site-brief) { display: none !important; }
+  .site-brief { display: block; color: #152521; font: 11pt/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .site-brief h1 { font-size: 25pt; font-weight: 650; margin: 8pt 0; }
+  .site-brief h2 { font-size: 16pt; margin-top: 18pt; }
+  .site-brief h3 { font-size: 13pt; font-weight: 650; }
+  .site-brief p { margin: 4pt 0; }
+  .site-brief section, .site-brief footer { break-inside: avoid; border-top: 1pt solid #b7c7be; padding-top: 9pt; margin-top: 10pt; }
+  .site-brief header, .site-brief footer { font-size: 10pt; color: #345f50; }
+}
