@@ -54,13 +54,16 @@ async def send_password_reset_email(to_email: str, reset_link: str, settings: Se
 
 
 async def send_digest(settings: Settings, recipient: str, brand: str, score: int,
-                      previous: str, scan_id: str) -> bool:
+                      previous: str, scan_id: str, note: str = "") -> bool:
     from html import escape
     from urllib.parse import quote
 
     change = f" ({score - int(previous):+d} since your last email)" if previous else " (first weekly report)"
     link = f"{settings.app_base_url.rstrip('/')}/workspace?scan={quote(scan_id, safe='')}"
     text = f"{brand} site readiness: {score}/100{change}."
+    if note:
+        text += " Changes to review: " + note
+        link += "&tab=trends"
     footer = "You can turn off weekly emails in Workspace settings under Scheduled scans."
     return await _deliver(settings, recipient, "Your weekly OpticGEO site check",
                           f"{text}\nOpen your report: {link}\n{footer}",

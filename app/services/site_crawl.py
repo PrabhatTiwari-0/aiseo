@@ -162,7 +162,9 @@ async def crawl(start, limit, external=False, progress=None, request=fetch, inte
                 elif row["internal"] and "html" in headers.get("content-type", "").lower():
                     soup = BeautifulSoup(body, "html.parser")
                     row["title"] = soup.title.get_text(strip=True)[:160] if soup.title else ""
-                    row["issues"] = [c.model_dump() for c in inspect_page(soup) if c.state == "review"]
+                    checks = inspect_page(soup)
+                    row["passes"] = [c.area+" · "+c.label for c in checks if c.state=="found"]
+                    row["issues"] = [c.model_dump() for c in checks if c.state == "review"]
                     row["scripts"] = len(soup.select("script[src]"))
                     base = soup.find("base", href=True)
                     base_url = clean(target, base["href"]) if base else target

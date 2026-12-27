@@ -463,7 +463,7 @@ export default function WorkspaceSettingsPage() {
                             setSavingDigest(false);
                           }
                         }} />
-                      Email my weekly readiness score
+                      Email my weekly score and change summary
                     </label>
                   )}
                   <Button

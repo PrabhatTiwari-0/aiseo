@@ -240,6 +240,9 @@ export async function setWeeklyEmail(id: string, enabled: boolean): Promise<void
 }
 
 export interface ScanSchedule {
+  monitor_crawl?: string;
+  last_result?: string;
+  last_check?: string;
   digest?: string;
   id: string;
   user_id: string;
@@ -257,6 +260,7 @@ export async function fetchSchedules(): Promise<ScanSchedule[]> {
 }
 
 export async function createSchedule(payload: {
+  monitor_crawl?: boolean;
   url: string;
   brand_name: string;
   cadence: "daily" | "weekly";
@@ -266,7 +270,10 @@ export async function createSchedule(payload: {
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to save schedule");
+  if (!res.ok) {
+    const data=await res.json().catch(()=>null);
+    throw new Error(typeof data?.detail==="string"?data.detail:"Failed to save schedule");
+  }
   return res.json();
 }
 

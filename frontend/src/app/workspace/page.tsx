@@ -203,6 +203,10 @@ function WorkspaceShell() {
       return;
     }
     params.delete("url");
+    if (activeWorkspace !== "trends" || params.get("scan") !== reportId) {
+      params.delete("after");
+      params.delete("kind");
+    }
     params.set("scan", reportId);
     params.set("tab", canonicalTab);
     if (desiredItem) params.set("item", desiredItem);

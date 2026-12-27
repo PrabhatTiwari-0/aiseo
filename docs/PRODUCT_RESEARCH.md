@@ -37,7 +37,7 @@ Pinterest searches did not surface usable dashboard pins. [Pinterest Analytics](
 
 1. Recruit five people who maintain at least three client sites. Observe their last reporting process and record the time it took. Do not ask whether they like a hypothetical feature.
 2. Have each person run a scan, choose a priority, publish a correction and prepare a brief without coaching. Record where they hesitate, whether they choose a relevant fix and how long the report takes.
-3. Return a week later. Compare equivalent crawls, separating unchecked URLs from resolved problems. A smaller crawl must never turn an untested issue into a success. This comparison is proposed work. The current crawler retains the latest completed result.
+3. Return a week later. Compare equivalent crawls, separating unchecked URLs from resolved problems. A smaller crawl must never turn an untested issue into a success. Use the before-and-after comparison in Trends and check coverage before drawing conclusions.
 4. Offer a pilot at $29 per month for up to five sites with weekly change summaries. This is a pricing hypothesis. No billing settings were changed. Check processing costs and support time before promising limits.
 5. A suggested decision rule is to continue if at least three participants return and at least two will pay for a second month. A small pilot guides the next decision and cannot establish market-wide demand.
 

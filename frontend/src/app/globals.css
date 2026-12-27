@@ -327,7 +327,7 @@ a {
   .reading-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @keyframes reading-change {
-  from { opacity: .65; transform: translateY(5px); }
+  from { transform: translateY(5px); }
 }
 @media (max-width: 539px) {
   .comparison tr, .comparison td { display: block; }

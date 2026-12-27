@@ -179,7 +179,9 @@ class SQLiteScanRepository:
                 """
             )
             schedule_cols = {row["name"] for row in conn.execute("PRAGMA table_info(scheduled_scans)")}
-            for column in ("digest", "last_digest_at", "last_digest_score"):
+            from app.services.monitoring import initialize
+            initialize(conn)
+            for column in ("digest", "last_digest_at", "last_digest_score", "monitor_crawl", "last_result", "last_check"):
                 if column not in schedule_cols:
                     conn.execute(f"ALTER TABLE scheduled_scans ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             conn.execute("DELETE FROM scheduled_scans WHERE TRIM(user_id) = ''")
@@ -235,10 +237,12 @@ class SQLiteScanRepository:
                         (srow["id"], bdom),
                     )
 
-    def assign_scan_owner(self, scan_id: str, user_id: str) -> None:
+    def assign_scan_owner(self, scan_id: str, user_id: str, source: str = "manual") -> str | None:
         """Associate a saved scan with an authenticated user."""
         with self._connect() as conn:
+            from app.services.monitoring import record_page
             conn.execute("UPDATE scans SET user_id = ? WHERE id = ?", (user_id, scan_id))
+            return record_page(conn,scan_id,source)
 
     @staticmethod
     def _decode_visibility(val: int | None) -> int | None:
@@ -342,6 +346,8 @@ class SQLiteScanRepository:
     def delete(self, scan_id: str) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+            conn.execute("UPDATE observations SET alert='',previous=NULL WHERE previous IN (SELECT id FROM observations WHERE scan_id=?)", (scan_id,))
+            conn.execute("DELETE FROM observations WHERE scan_id=?", (scan_id,))
             conn.execute("DELETE FROM diagnostics WHERE scan_id=?", (scan_id,))
             conn.execute("DELETE FROM vitals WHERE scan_id=?", (scan_id,))
             conn.execute("DELETE FROM action_status WHERE scan_id = ?", (scan_id,))
@@ -760,6 +766,7 @@ class SQLiteScanRepository:
         url: str,
         brand_name: str,
         cadence: str = "weekly",
+        monitor_crawl: bool = False,
     ) -> dict[str, str]:
         """Persist a recurring scan schedule for a brand."""
         now = datetime.now(UTC)
@@ -768,10 +775,10 @@ class SQLiteScanRepository:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO scheduled_scans (id, user_id, url, brand_name, cadence, next_run_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO scheduled_scans (id, user_id, url, brand_name, cadence, next_run_at, created_at, monitor_crawl)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (schedule_id, user_id, url, brand_name, cadence, next_run, now.isoformat()),
+                (schedule_id, user_id, url, brand_name, cadence, next_run, now.isoformat(), "yes" if monitor_crawl else ""),
             )
             row = conn.execute("SELECT * FROM scheduled_scans WHERE id = ?", (schedule_id,)).fetchone()
         return dict(row)
@@ -832,3 +839,15 @@ class SQLiteScanRepository:
                 "UPDATE scheduled_scans SET next_run_at = ? WHERE id = ?",
                 (next_run, schedule_id),
             )
+
+    def claim_schedule(self, schedule: dict[str,str], now: datetime) -> bool:
+        """Compare and advance the due date in one write across scheduler workers."""
+        due=(now+timedelta(days=1 if schedule["cadence"]=="daily" else 7)).isoformat()
+        with self._connect() as db:
+            return db.execute("""UPDATE scheduled_scans SET next_run_at=?,last_check=?,last_result='running'
+                WHERE id=? AND user_id=? AND next_run_at=?""",
+                (due,now.isoformat(),schedule["id"],schedule["user_id"],schedule["next_run_at"])).rowcount==1
+
+    def schedule_result(self, sid: str, result: str) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE scheduled_scans SET last_result=? WHERE id=?",(result,sid))

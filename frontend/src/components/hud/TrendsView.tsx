@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock } from "lucide-react";
+import { Monitoring } from "./Monitoring";
 import { useEffect, useState } from "react";
 
 import {
@@ -15,13 +15,9 @@ import {
   pushToast,
 } from "@/components/hud/ui";
 import {
-  createSchedule,
-  deleteSchedule,
   EXAMPLE_SCAN_ID,
   fetchBrandTrends,
-  fetchSchedules,
   fetchScanWithGraph,
-  type ScanSchedule,
 } from "@/lib/api";
 import { visibilityState } from "@/lib/layers";
 import { useAiseoStore } from "@/store/useAiseoStore";
@@ -215,23 +211,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
   const [points, setPoints] = useState<BrandTrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [showTarget, setShowTarget] = useState(false);
-  const [schedule, setSchedule] = useState<ScanSchedule | null>(null);
-  const [togglingSchedule, setTogglingSchedule] = useState(false);
-
   const isExample = report.id === EXAMPLE_SCAN_ID;
-
-  useEffect(() => {
-    if (isExample) {
-      setSchedule(null);
-      return;
-    }
-    fetchSchedules()
-      .then((list) => {
-        const match = list.find((s) => s.brand_name.toLowerCase() === report.brand_name.toLowerCase()) ?? null;
-        setSchedule(match);
-      })
-      .catch(() => {});
-  }, [isExample, report.brand_name]);
 
   useEffect(() => {
     setLoading(true);
@@ -240,30 +220,6 @@ export function TrendsView({ report }: { report: ScanReport }) {
       .catch(() => setPoints([]))
       .finally(() => setLoading(false));
   }, [report.brand_name, report.id]);
-
-  const handleToggleSchedule = async () => {
-    if (togglingSchedule || isExample) return;
-    setTogglingSchedule(true);
-    try {
-      if (schedule) {
-        await deleteSchedule(schedule.id);
-        setSchedule(null);
-        pushToast("Weekly schedule paused", { tone: "info" });
-      } else {
-        const created = await createSchedule({
-          url: report.url,
-          brand_name: report.brand_name,
-          cadence: "weekly",
-        });
-        setSchedule(created);
-        pushToast("Weekly auto-track enabled", { tone: "success" });
-      }
-    } catch {
-      pushToast("Could not update schedule", { tone: "error" });
-    } finally {
-      setTogglingSchedule(false);
-    }
-  };
 
   const openScan = async (scanId: string) => {
     try {
@@ -317,7 +273,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
     {
       label: "Scans tracked",
       value: points.length,
-      sublabel: schedule ? "Weekly scans on" : "No schedule yet",
+      sublabel: "Saved for this brand",
     },
   ];
 
@@ -379,6 +335,7 @@ export function TrendsView({ report }: { report: ScanReport }) {
         tooltip="Run a second scan after publishing changes to see whether your scores improved."
         kpis={kpis}
       />
+      {isExample ? <p className="text-sm text-ink-2">Save your own scan to compare checks and enable weekly monitoring.</p> : <Monitoring key={report.id} report={report}/>}
 
       {visState === "simulated" && (
         <SimulatedBanner
@@ -491,37 +448,6 @@ export function TrendsView({ report }: { report: ScanReport }) {
                 </div>
               }
             />
-            <div className="flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                disabled={togglingSchedule || isExample}
-                title={
-                  isExample
-                    ? "Example report is read-only. Run your own scan to schedule weekly tracking."
-                    : undefined
-                }
-                onClick={() => void handleToggleSchedule()}
-                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-btn border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  schedule
-                    ? "border-accent bg-neutral-subtle text-accent-ink"
-                    : "border-line bg-canvas text-ink hover:bg-neutral-subtle"
-                }`}
-              >
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden />
-                <span>
-                  {isExample
-                    ? "Schedule weekly scan (read-only)"
-                    : schedule
-                      ? "Weekly scan: On"
-                      : "Schedule weekly scan"}
-                </span>
-              </button>
-              {isExample && (
-                <span className="text-caption text-muted">
-                  Example report is read-only — run your own scan to schedule weekly tracking.
-                </span>
-              )}
-            </div>
           </div>
         ) : (
           <TrendLineChart

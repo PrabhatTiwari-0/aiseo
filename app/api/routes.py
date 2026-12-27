@@ -1182,6 +1182,7 @@ class ScheduleCreateRequest(BaseModel):
 
     url: str = Field(..., min_length=3)
     brand_name: str = Field(..., min_length=1, max_length=120)
+    monitor_crawl: bool = False
     cadence: str = Field(default="weekly", pattern="^(daily|weekly)$")
 
 
@@ -1224,6 +1225,9 @@ async def create_schedule(
         )
     if hasattr(repo, "list_schedules"):
         existing = repo.list_schedules(user["id"])
+        from app.services.monitoring import site_key
+        if any(site_key(row["url"])==site_key(normalized_url) for row in existing):
+            raise HTTPException(409,"This page already has a schedule.")
         if len(existing) >= ent.max_brands:
             if tier in {"free", "starter"}:
                 return JSONResponse(
@@ -1253,6 +1257,7 @@ async def create_schedule(
         url=normalized_url,
         brand_name=payload.brand_name,
         cadence=payload.cadence,
+        monitor_crawl=payload.monitor_crawl,
     )  # type: ignore[no-any-return]
 
 

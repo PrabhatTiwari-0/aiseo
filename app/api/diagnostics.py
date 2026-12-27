@@ -11,7 +11,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
-from app.api.dependencies import require_current_user, get_scan_repository
+from app.api.dependencies import get_scan_repository, require_current_user
+from app.services.monitoring import compare, record_crawl, site_key
 from app.services.site_crawl import clean, crawl, origin
 
 router = APIRouter(prefix="/api")
@@ -111,11 +112,13 @@ async def start(scan_id: str, options: Options, account=Depends(owner)):
         except (Exception, asyncio.CancelledError):
             status, payload = "interrupted", None
         with repo._connect() as db:
-            db.execute(
+            updated = db.execute(
                 """UPDATE diagnostics SET status=?,result=COALESCE(?,result)
                           WHERE scan_id=? AND started=? AND status='running'""",
                 (status, payload, scan_id, now),
             )
+            if updated.rowcount and payload:
+                record_crawl(db, scan_id, result)
 
     task = asyncio.create_task(job())
     tasks.add(task)
@@ -190,12 +193,15 @@ async def collect(token: str, request: Request, repo=Depends(get_scan_repository
         scan = row["scan_id"]
         db.execute("DELETE FROM vitals WHERE scan_id=? AND at<?", (scan, now - 28 * 86400))
         if (
-            db.execute("SELECT COUNT(*) FROM vitals WHERE scan_id=? AND at>?", (scan, now - 60)).fetchone()[0]
+            db.execute(
+                "SELECT COUNT(*) FROM vitals WHERE scan_id=? AND at>?", (scan, now - 60)
+            ).fetchone()[0]
             >= 600
         ):
             raise HTTPException(429)
         db.execute(
-            "INSERT OR REPLACE INTO vitals VALUES (?,?,?,?,?,?)", (scan, m.name, m.device, m.id, m.value, now)
+            "INSERT OR REPLACE INTO vitals VALUES (?,?,?,?,?,?)",
+            (scan, m.name, m.device, m.id, m.value, now),
         )
         db.execute(
             """DELETE FROM vitals WHERE rowid IN (SELECT rowid FROM vitals
@@ -203,3 +209,89 @@ async def collect(token: str, request: Request, repo=Depends(get_scan_repository
             (scan,),
         )
     return Response(status_code=204)
+
+
+@router.get("/scans/{scan_id}/changes")
+def changes(
+    scan_id: str,
+    kind: Literal["page", "crawl"] = "page",
+    before: int | None = None,
+    after: int | None = None,
+    account=Depends(owner),
+):
+    repo, _, uid = account
+    with repo._connect() as db:
+        db.execute("BEGIN")
+        target = db.execute("SELECT url FROM scans WHERE id=? AND user_id=?", (scan_id, uid)).fetchone()
+        if not target:
+            raise HTTPException(404, "Scan not found")
+        page = site_key(target["url"])
+        rows = db.execute(
+            """SELECT id,at,summary,alert,seen,source,scan_id,previous FROM observations
+             WHERE owner=? AND site=? AND kind=? ORDER BY at DESC,id DESC""",
+            (uid, page, kind),
+        ).fetchall()
+        ids = [row["id"] for row in rows]
+        if (before is not None and before not in ids) or (after is not None and after not in ids):
+            raise HTTPException(404, "Check not found")
+        end = ids.index(after) if after is not None else 0
+        start = ids.index(before) if before is not None else end + 1
+        if start <= end:
+            raise HTTPException(400, "Choose an earlier baseline")
+        diff = None
+        if start < len(ids):
+
+            def load(index):
+                return json.loads(
+                    db.execute(
+                        "SELECT body FROM observations WHERE id=? AND owner=?", (ids[index], uid)
+                    ).fetchone()["body"]
+                )
+
+            diff = compare(kind, load(start), load(end))
+        history = [{**dict(row), "summary": json.loads(row["summary"])} for row in rows]
+        return {
+            "history": history,
+            "before": ids[start] if start < len(ids) else None,
+            "after": ids[end] if ids else None,
+            "changes": diff,
+        }
+
+
+@router.get("/monitoring/alerts")
+def alerts(repo=Depends(get_scan_repository), user=Depends(require_current_user)):
+    with repo._connect() as db:
+        return [
+            dict(r)
+            for r in db.execute(
+                """SELECT id,scan_id,site,kind,at,alert,previous FROM observations
+            WHERE owner=? AND alert<>'' AND seen=0 ORDER BY at DESC,id DESC LIMIT 50""",
+                (user["id"],),
+            )
+        ]
+
+
+@router.put("/monitoring/alerts/{item_id}/seen")
+def acknowledge(item_id: int, repo=Depends(get_scan_repository), user=Depends(require_current_user)):
+    with repo._connect() as db:
+        if not db.execute(
+            "UPDATE observations SET seen=1 WHERE id=? AND owner=? AND alert<>''", (item_id, user["id"])
+        ).rowcount:
+            raise HTTPException(404, "Alert not found")
+    return {"seen": True}
+
+
+@router.put("/schedules/{schedule_id}/crawl")
+def toggle_crawl(
+    schedule_id: str,
+    enabled: bool,
+    repo=Depends(get_scan_repository),
+    user=Depends(require_current_user),
+):
+    with repo._connect() as db:
+        if not db.execute(
+            "UPDATE scheduled_scans SET monitor_crawl=? WHERE id=? AND user_id=? AND cadence='weekly'",
+            ("yes" if enabled else "", schedule_id, user["id"]),
+        ).rowcount:
+            raise HTTPException(404, "Weekly schedule not found")
+    return {"enabled": enabled}

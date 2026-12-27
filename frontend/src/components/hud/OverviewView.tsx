@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertInbox } from "./Monitoring";
 import { SiteHealth } from "./SiteHealth";
 
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Circle, X } from "lucide-react";
@@ -170,6 +171,7 @@ export function OverviewView() {
         tooltip="Start with the suggested fix. Select any check to learn what it means."
       />
 
+      {report.id !== EXAMPLE_SCAN_ID && <AlertInbox key={report.id}/>}
       <SiteHealth key={report.id} report={report} items={allActions} loading={actionsLoading} failed={!!actionsError} />
 
       {/* Row 1: one headline score card, then mention metrics (3 tiles measured, 2 simulated) */}

@@ -36,3 +36,26 @@ For visitor speed, LCP measures when the main content appears, INP measures how 
 ## Example
 
 A pricing page links to a deleted signup form. Start by updating the link and confirming the form works on a phone. Run the crawl again. Once customers can sign up, improve the pricing heading and description. Use your analytics to check completed signups separately.
+
+## Compare checks and monitor a site
+
+1. Sign in, open a saved scan and choose **Trends**. **Before and after** matches the same website address under your account. Different paths and query strings have separate histories. The example workspace is read-only.
+2. Choose **Page scans** for readiness, crawler access, search metadata and page checks. Choose **Site crawls** for link destinations, server errors, page flags and response times. If the list is empty, complete a crawl in **Site audit** first.
+3. Select the earlier and later checks. By default you see the latest two. **Download comparison** saves a text report. Check for sensitive URLs and query parameters before sharing it.
+4. Choose **Start weekly monitoring**. If authorized, tick **Include up to 25 site URLs** to follow internal links on each weekly run. You can change this choice later. The first scheduled check is due in seven days and uses one scan from your plan. The app checks for due work about every five minutes while the API is running.
+5. Check **Overview** for unread alerts across your account. Open an alert for the relevant check or mark it read. Trends shows the latest run status and next scheduled time. **Stop monitoring** cancels future checks and weekly emails. Saved results remain available.
+
+### How to interpret the changes
+
+- **Regressions** were working or scored higher before. Review these first.
+- **New findings** may reflect a newly discovered URL or a check that had no previous result.
+- **Improved** means a check passed, a score component went up or a previously failing destination responded successfully.
+- **Still open** means both checks found a problem.
+- **Unverified** means there is not enough evidence to call something fixed. A page omitted from a smaller crawl belongs here.
+- **Page details changed** shows edits to titles, search descriptions, canonical addresses and redirect destinations. An edit alone does not trigger an alert.
+
+Timing changes must cross one second to response headers and differ by at least 300 ms. Treat a single change as a reason to retest. These server timings are separate from visitor Web Vitals. AI mention counts are excluded from regression alerts.
+
+The comparison view retains up to 26 checks of each type per address. When upgrading, it imports saved scans and the latest available crawl for each scan. Previously overwritten results cannot be reconstructed. Deleting a scan also deletes its observations.
+
+The site checks and private alerts work without AI or email keys. To receive a weekly email summary, configure SMTP or an existing email provider and turn on the schedule’s email option in Settings. Nothing is sent by default. Keep the API running with a persistent database for unattended checks. If the server is offline, the next scheduler cycle processes an overdue check once.
