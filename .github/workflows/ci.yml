@@ -30,6 +30,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: node --experimental-strip-types --test scripts/site-health.test.mjs
       - run: npx tsc --noEmit
       - run: npm run build
 
@@ -59,9 +60,12 @@ jobs:
         working-directory: frontend
       - name: Start API and app
         run: |
-          echo "SCORECARD_ID=$(uv run python scripts/seed_a11y_fixture.py)" >> "$GITHUB_ENV"
-          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
-          (cd frontend && nohup npm run start > "$RUNNER_TEMP/web.log" 2>&1 &)
+          echo "SCORECARD_ID=$(.venv/bin/python scripts/seed_a11y_fixture.py)" >> "$GITHUB_ENV"
+          # Keep long-running servers outside uv so post-job cache pruning can run.
+          nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "API_PID=$!" >> "$GITHUB_ENV"
+          nohup frontend/node_modules/.bin/next start frontend -H 127.0.0.1 -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
+          echo "WEB_PID=$!" >> "$GITHUB_ENV"
           for i in $(seq 1 60); do
             curl -sf http://127.0.0.1:8000/api/health > /dev/null && curl -sf http://127.0.0.1:3000/ > /dev/null && exit 0
             sleep 1
@@ -75,6 +79,17 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:3000
           CHROME_PATH: /usr/bin/google-chrome
+      - name: Mobile scorecard hydration
+        run: node scripts/scorecard-hydration.mjs
+        working-directory: frontend
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
       - name: Server logs
         if: failure()
         run: tail -100 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"
+      - name: Stop QA servers
+        if: always()
+        run: |
+          for pid in "${API_PID:-}" "${WEB_PID:-}"; do
+            if [[ "$pid" =~ ^[0-9]+$ ]]; then kill -TERM "$pid" || true; fi
+          done
